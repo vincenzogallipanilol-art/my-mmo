@@ -116,3 +116,37 @@ export async function caricaFileDatabase(fileModule: number | string | { uri: st
     return [];
   }
 }
+
+export function normalizzaRecordDatabase(record: Record<string, unknown>) {
+  const tipoBase =
+    typeof record.tipo === "string"
+      ? record.tipo
+      : typeof record.type === "string"
+        ? record.type
+        : typeof record.category === "string"
+          ? record.category
+          : "";
+
+  const normalizedTipo = normalizeKey(tipoBase);
+  const tipo =
+    normalizedTipo === "razza" || normalizedTipo === "razze"
+      ? "razza"
+      : normalizedTipo === "archetipo" ||
+          normalizedTipo === "classe" ||
+          normalizedTipo === "classi"
+        ? "archetipo"
+        : normalizedTipo === "item" || normalizedTipo === "oggetto"
+          ? "item"
+          : tipoBase || "item";
+
+  return {
+    ...record,
+    tipo,
+    nome:
+      typeof record.nome === "string"
+        ? record.nome
+        : typeof record.name === "string"
+          ? record.name
+          : "",
+  };
+}

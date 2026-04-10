@@ -14,10 +14,7 @@ import {
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useGioco } from "@/src/gioco";
-import { Colori } from "@/src/colori";
-import { RuotaDestino } from "@/src/componenti";
-import { caricaFileDatabase } from "@/src/Logica/Caricatori/LoaderCSV";
+import { caricaFileDatabase, normalizzaRecordDatabase } from "@/src/Logica/Caricatori/LoaderCSV";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const norm = (size: number) => {
@@ -29,7 +26,6 @@ const scaleFont = (size: number) => Math.round((size * SCREEN_WIDTH) / 375);
 type Step = "razza" | "archetipo" | "arma" | "potere" | "abilita" | "debolezza" | "nome";
 
 export default function SchermoCreazione() {
-  const { creaPersonaggio } = useGioco();
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState<Step>("razza");
 
@@ -60,13 +56,16 @@ export default function SchermoCreazione() {
   // 1. CARICAMENTO DATI ALL'AVVIO
   useEffect(() => {
     async function initDB() {
-      const r = await caricaFileDatabase(FILE_RAZZE);
-      const c = await caricaFileDatabase(FILE_CLASSI);
-      // Carica qui gli altri...
+      const r = await caricaFileDatabase("assets/database/Razze.csv");
+      const c = await caricaFileDatabase("assets/database/Classi.csv");
       setDb({ 
-        razza: r, 
-        archetipo: c, 
-        arma: [], // Aggiungi caricamento
+        razza: r.length ? r : [
+          normalizzaRecordDatabase({ id: 1, nome: "Umano", hp: 100, vig: 50, man: 50, for: 10, int: 10, vel: 10, res: 10, luk: 10, tipo: "razza" }),
+        ], 
+        archetipo: c.length ? c : [
+          normalizzaRecordDatabase({ id: 1, nome: "Guerriero", for: 4, int: 0, vel: 1, res: 3, luk: 0, tipo: "archetipo" }),
+        ], 
+        arma: [],
         potere: [], 
         abilita: [], 
         debolezza: [] 
@@ -140,7 +139,7 @@ export default function SchermoCreazione() {
             return (
               <View key={i} style={st.rigaScelta}>
                 <Text style={st.sceltaLab}>{label}</Text>
-                <Text style={[st.sceltaVal, { color: val ? Colori.oro : "#444" }]}>
+                <Text style={[st.sceltaVal, { color: val ? "#D4AF37" : "#444" }]}>
                   {val?.nome?.toUpperCase() || "---"}
                 </Text>
               </View>
@@ -157,7 +156,7 @@ export default function SchermoCreazione() {
 
         <View style={st.header}>
           <Pressable onPress={() => router.back()} style={st.back}>
-            <Ionicons name="chevron-back" size={scaleFont(24)} color={Colori.oro} />
+            <Ionicons name="chevron-back" size={scaleFont(24)} color="#D4AF37" />
           </Pressable>
           <Text style={st.titolo}>{step.toUpperCase()}</Text>
           <View style={{ width: norm(24) }} />

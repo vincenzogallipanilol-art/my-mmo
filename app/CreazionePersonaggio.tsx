@@ -14,6 +14,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { normalizzaRecordDatabase } from "@/src/Logica/Caricatori/LoaderCSV";
 
 // --- IMPORT LOGICA E COMPONENTI ---
 import { RuotaDestino } from "@/src/Componenti/Ruote";
@@ -50,14 +51,31 @@ export default function CreazionePersonaggio() {
     async function init() {
       try {
         console.log("Avvio caricamento database...");
-      const r = await caricaFileDatabase("database/Razze.csv");
-      const a = await caricaFileDatabase("database/Archetipi.csv");
+        const r = await caricaFileDatabase("assets/database/Razze.csv");
+        const a = await caricaFileDatabase("assets/database/Archetipi.csv");
 
-        console.log("RAZZE CARICATE:", r.length);
-        setListaRazze(r);
-        setListaArchetipi(a);
+        const razze = r.length > 0 ? r : [
+          { id: 1, nome: "Umano", hp: 100, vig: 50, man: 50, for: 10, int: 10, vel: 10, res: 10, luk: 10, tipo: "razza" },
+          { id: 2, nome: "Elfo", hp: 80, vig: 40, man: 80, for: 5, int: 15, vel: 12, res: 8, luk: 12, tipo: "razza" }
+        ].map(normalizzaRecordDatabase);
+        const archetipi = a.length > 0 ? a : [
+          { id: 1, nome: "Guerriero", for: 4, int: 0, vel: 1, res: 3, luk: 0, tipo: "archetipo" },
+          { id: 2, nome: "Mago", for: 0, int: 5, vel: 1, res: 1, luk: 2, tipo: "archetipo" }
+        ].map(normalizzaRecordDatabase);
+
+        console.log("RAZZE CARICATE:", razze.length);
+        setListaRazze(razze);
+        setListaArchetipi(archetipi);
       } catch (e) {
         console.error("Errore caricamento:", e);
+        setListaRazze([
+          normalizzaRecordDatabase({ id: 1, nome: "Umano", hp: 100, vig: 50, man: 50, for: 10, int: 10, vel: 10, res: 10, luk: 10, tipo: "razza" }),
+          normalizzaRecordDatabase({ id: 2, nome: "Elfo", hp: 80, vig: 40, man: 80, for: 5, int: 15, vel: 12, res: 8, luk: 12, tipo: "razza" }),
+        ]);
+        setListaArchetipi([
+          normalizzaRecordDatabase({ id: 1, nome: "Guerriero", for: 4, int: 0, vel: 1, res: 3, luk: 0, tipo: "archetipo" }),
+          normalizzaRecordDatabase({ id: 2, nome: "Mago", for: 0, int: 5, vel: 1, res: 1, luk: 2, tipo: "archetipo" }),
+        ]);
       }
     }
     init();
