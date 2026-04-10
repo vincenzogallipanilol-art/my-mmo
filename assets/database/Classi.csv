@@ -1,0 +1,9 @@
+id;nome;tipo;for;int;vel;res;luk;descrizione
+1;Guerriero;archetipo;5;0;2;4;0;Maestro delle armi e delle tattiche di combattimento
+2;Mago;archetipo;0;6;1;1;2;Studioso delle arti arcane capace di piegare la realtà
+3;Ladro;archetipo;1;2;5;2;4;Ombra silenziosa esperta in furtività e trappole
+4;Paladino;archetipo;4;2;1;4;1;Campione divino unisce fede e spada nella battaglia
+5;Ranger;archetipo;2;2;4;3;1;Cacciatore delle terre selvagge esperto di sopravvivenza
+6;Bardo;archetipo;1;3;3;1;5;Cantastorie itinerante usa la magia della musica
+7;Druido;archetipo;1;5;2;3;1;Custode della natura controlla gli elementi e gli animali
+8;Barbaro;archetipo;6;0;3;5;0;Guerriero scatenato alimentato dalla furia primordiale
