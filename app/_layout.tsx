@@ -4,9 +4,7 @@ export default function RootLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
-      <Stack.Screen name="Login" />
-      <Stack.Screen name="CreazionePersonaggio" />
-      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="menu-principale" />
     </Stack>
   );
 }
