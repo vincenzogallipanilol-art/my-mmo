@@ -72,3 +72,13 @@ task = "shell.exec"
 args = "npm run expo:dev"
 waitForPort = 8081
 ensurePreviewReachable = "/status"
+
+[userenv]
+
+[userenv.shared]
+EXPO_PUBLIC_FIREBASE_API_KEY = "AIzaSyCRn5z6tBfNKKzc3b5dF9OpKwc-Q-hTAhU"
+EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN = "my-mmo-2c63a.firebaseapp.com"
+EXPO_PUBLIC_FIREBASE_PROJECT_ID = "my-mmo-2c63a"
+EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET = "my-mmo-2c63a.firebasestorage.app"
+EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID = "657064027682"
+EXPO_PUBLIC_FIREBASE_APP_ID = "1:657064027682:web:2fbbd030f48e8029514c7b"

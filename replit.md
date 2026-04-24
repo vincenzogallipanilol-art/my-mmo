@@ -1,53 +1,66 @@
 # Project Overview
 
-RPG-style mobile app built with Expo (React Native) + TypeScript and Express backend.
+RPG mobile game app ("Cronache del Destino") built with Expo (React Native) + TypeScript, Express backend, Firebase Auth + Firestore.
 
 ## Architecture
 
 - **Frontend**: Expo Router (file-based routing), React Native, TypeScript
 - **Backend**: Express server on port 5000
 - **Frontend Dev Server**: Expo on port 8081
+- **Auth**: Firebase Authentication (Google Sign-In via expo-auth-session on native, signInWithPopup on web)
+- **Database**: Firebase Firestore (user/personaggio documents)
 
-## File Structure
+## Auth Flow (app/_layout.tsx GatewayNavigation)
+
+1. Not logged in → `/Login`
+2. Logged in, no personaggio → `/CreazionePersonaggio`
+3. Logged in + personaggio → `/menu-principale/Home`
+
+## Key Files
 
 ```
-app/                         # Expo Router screens
-  _layout.tsx                # Root stack layout
-  Login.tsx                  # Login screen (stack)
-  CreazionePersonaggio.tsx   # Character creation screen (stack)
-  (tabs)/                    # Tab navigation group
-    _layout.tsx              # Tab layout (Home, Mappa, Battaglia, Eroe, Store)
-    Home.tsx                 # Home tab
-    Mappa.tsx                # Map tab
-    Battaglia.tsx            # Battle tab
-    Eroe.tsx                 # Hero tab
-    Store.tsx                # Store tab
-    index.tsx                # Default tab (hidden, redirects to Home)
+app/
+  _layout.tsx                # Root layout + GatewayNavigation auth guard
+  index.tsx                  # Loading spinner while auth resolves
+  Login.tsx                  # Google Sign-In screen
+  CreazionePersonaggio.tsx   # Character creation with RuotaDestino + Firestore save
+  menu-principale/
+    _layout.tsx              # Tab layout with HeaderRPG
+    Home.tsx                 # Home tab + useSistemaGioco tick hook
+    Eroe.tsx                 # Character stats screen
+    Mappa.tsx / Battaglia.tsx / Store.tsx
 
-src/                         # Core logic
-  gioco/                     # Game logic
-    Eroe.tsx                 # Hero game logic
-    Stats.tsx                # Stats logic
-    Quest.tsx                # Quest logic
-  database/                  # Data definitions
-    Item.tsx                 # Item data
-    Razze.tsx                # Races data
-    Archetipi.tsx            # Archetypes data
-  componenti/                # Shared components
-    Ruote.tsx                # Wheels component
-  stili/                     # Shared styles
+lib/
+  firebase.ts                # Firebase init (AsyncStorage persistence on native)
+  firestore.ts               # Personaggio CRUD, types, stat calc
 
-server/                      # Express backend
-  index.ts                   # Server entry
-  routes.ts                  # API routes
-  storage.ts                 # Data storage
-  templates/                 # HTML templates
+contexts/
+  AuthContext.tsx            # Auth + personaggio state, real-time listener
 
-components/                  # Shared RN components (ErrorBoundary, etc.)
-constants/                   # Theme colors
-lib/                         # Query client, utilities
-shared/                      # Shared schemas (drizzle)
+components/
+  HeaderRPG.tsx              # HP/Mana/Vigor bars, EXP, gold, level badge
+
+hooks/
+  useSistemaGioco.ts         # 30s tick: mana/vigor regen, 72h hunger death
+
+src/
+  Logica/Caricatori/LoaderCSV.ts   # CSV loader for Razze/Archetipi
+  Componenti/Ruote.tsx              # Destiny wheel component
+
+patches/
+  metro-file-map+0.83.3.patch      # ENOENT crash fix for FallbackWatcher
 ```
+
+## Environment Variables
+
+- `EXPO_PUBLIC_FIREBASE_*` — Firebase client config (all set)
+- `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` — Google OAuth Web Client ID (needed for native Sign-In)
+
+## Theme
+
+- Background: `#0A0A0A` (nero)
+- Gold: `#D4AF37`
+- HP: `#EF4444` (rosso), Mana: `#3B82F6` (blu), Vigor: `#EAB308` (giallo)
 
 ## Key Dependencies
 
