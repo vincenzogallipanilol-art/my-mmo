@@ -6,54 +6,45 @@ import {
   updateDoc,
   onSnapshot,
 } from "firebase/firestore";
+import { EquipSlots, EQUIP_VUOTO, ItemInventario } from "./data/items";
 
 export type Personaggio = {
+  uid: string;
   nome: string;
-  razza: string;
-  archetipo: string;
+  id_razza: string;
+  nome_razza: string;
+  loc_attuale: string;
   livello: number;
   exp: number;
-  exp_max: number;
   hp: number;
   hp_max: number;
   mana: number;
   mana_max: number;
   vigore: number;
   vigore_max: number;
+  carico_max: number;
   oro: number;
-  posizione: string;
-  ultimo_pasto: number;
+  for: number;
+  int: number;
+  vel: number;
+  res: number;
+  luk: number;
+  abilita: [string, string, string];
+  inventario: ItemInventario[];
+  equip: EquipSlots;
+  slot_permanenti: (string | null)[];
+  contatore_fame: number;
+  ultima_fame_update: number;
+  ultima_regen_update: number;
+  archetipo: string | null;
+  elemento_a: string | null;
+  elemento_b: string | null;
+  assicurazioni: string[];
   creato_il: number;
-  stat_for: number;
-  stat_int: number;
-  stat_vel: number;
-  stat_res: number;
-  stat_luk: number;
-};
-
-export const PERSONAGGIO_INIZIALE: Omit<Personaggio, "nome" | "razza" | "archetipo"> = {
-  livello: 1,
-  exp: 0,
-  exp_max: 100,
-  hp: 100,
-  hp_max: 100,
-  mana: 50,
-  mana_max: 50,
-  vigore: 50,
-  vigore_max: 50,
-  oro: 10,
-  posizione: "Loc_001",
-  ultimo_pasto: Date.now(),
-  creato_il: Date.now(),
-  stat_for: 10,
-  stat_int: 10,
-  stat_vel: 10,
-  stat_res: 10,
-  stat_luk: 10,
 };
 
 function percRef(uid: string) {
-  return doc(db, "users", uid, "personaggio", "main");
+  return doc(db, "personaggi", uid);
 }
 
 export async function getPersonaggio(uid: string): Promise<Personaggio | null> {
@@ -72,7 +63,7 @@ export async function aggiornaPersonaggio(
   uid: string,
   updates: Partial<Personaggio>
 ): Promise<void> {
-  await updateDoc(percRef(uid), updates);
+  await updateDoc(percRef(uid), updates as Record<string, unknown>);
 }
 
 export function listenPersonaggio(
@@ -84,29 +75,44 @@ export function listenPersonaggio(
   });
 }
 
-export function calcolaStatDaRazza(
-  razza: Record<string, string | number>,
-  archetipo: Record<string, string | number>
-): Pick<
-  Personaggio,
-  | "hp" | "hp_max" | "mana" | "mana_max" | "vigore" | "vigore_max"
-  | "stat_for" | "stat_int" | "stat_vel" | "stat_res" | "stat_luk"
-> {
-  const hpMax = Number(razza.hp ?? 100);
-  const vigMax = Number(razza.vig ?? 50);
-  const manaMax = Number(razza.man ?? 50);
-
+export function nuovoPersonaggioBase(
+  uid: string,
+  nome: string,
+  razza: { id: string; nome: string; hp: number; mana: number; vigore: number; carico: number; for: number; int: number; vel: number; res: number; luk: number; loc_nascita: string; abilita: [string, string, string] }
+): Personaggio {
+  const now = Date.now();
   return {
-    hp: hpMax,
-    hp_max: hpMax,
-    mana: manaMax,
-    mana_max: manaMax,
-    vigore: vigMax,
-    vigore_max: vigMax,
-    stat_for: Number(razza.for ?? 10) + Number(archetipo.for ?? 0),
-    stat_int: Number(razza.int ?? 10) + Number(archetipo.int ?? 0),
-    stat_vel: Number(razza.vel ?? 10) + Number(archetipo.vel ?? 0),
-    stat_res: Number(razza.res ?? 10) + Number(archetipo.res ?? 0),
-    stat_luk: Number(razza.luk ?? 10) + Number(archetipo.luk ?? 0),
+    uid,
+    nome,
+    id_razza: razza.id,
+    nome_razza: razza.nome,
+    loc_attuale: razza.loc_nascita,
+    livello: 1,
+    exp: 0,
+    hp: razza.hp,
+    hp_max: razza.hp,
+    mana: razza.mana,
+    mana_max: razza.mana,
+    vigore: razza.vigore,
+    vigore_max: razza.vigore,
+    carico_max: razza.carico,
+    oro: 100,
+    for: razza.for,
+    int: razza.int,
+    vel: razza.vel,
+    res: razza.res,
+    luk: razza.luk,
+    abilita: razza.abilita,
+    inventario: [],
+    equip: { ...EQUIP_VUOTO },
+    slot_permanenti: [null, null, null, null, null],
+    contatore_fame: 259200,
+    ultima_fame_update: now,
+    ultima_regen_update: now,
+    archetipo: null,
+    elemento_a: null,
+    elemento_b: null,
+    assicurazioni: [],
+    creato_il: now,
   };
 }

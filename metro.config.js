@@ -14,7 +14,6 @@ const defaultBlockList = Array.isArray(config.resolver.blockList)
 config.resolver.blockList = [
   ...defaultBlockList,
   /.*[/\\]\.local[/\\].*/,
-  /.*[/\\]node_modules[/\\].*[/\\]node_modules[/\\].*/,
 ];
 
 const defaultWatchFolders = config.watchFolders || [];

@@ -2,60 +2,69 @@ import { Tabs } from "expo-router";
 import { Platform, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import Colors from "@/constants/colors";
 import HeaderRPG from "@/components/HeaderRPG";
 
 type TabIconProps = { color: string; size: number };
 
+const GOLD = "#D4AF37";
 const TAB_BAR_HEIGHT = Platform.OS === "web" ? 84 : 64;
 
 export default function TabLayout() {
   return (
-    <View style={{ flex: 1, backgroundColor: Colors.nero }}>
+    <View style={{ flex: 1, backgroundColor: "#0A0A0A" }}>
       <HeaderRPG />
       <Tabs
         screenOptions={{
-          tabBarActiveTintColor: Colors.oro,
-          tabBarInactiveTintColor: Colors.light.tabIconDefault,
+          tabBarActiveTintColor: GOLD,
+          tabBarInactiveTintColor: "#555",
           headerShown: false,
           tabBarStyle: {
-            backgroundColor: Colors.grigio,
-            borderTopColor: "#2A2A2A",
+            backgroundColor: "#0D0D0D",
+            borderTopColor: "rgba(212,175,55,0.2)",
             borderTopWidth: StyleSheet.hairlineWidth,
             height: TAB_BAR_HEIGHT,
             paddingBottom: Platform.OS === "web" ? 34 : 8,
             paddingTop: 8,
           },
           tabBarLabelStyle: {
-            fontSize: 11,
+            fontSize: 10,
             fontWeight: "600",
           },
         }}
       >
         <Tabs.Screen
+          name="Store"
+          options={{
+            title: "Store",
+            tabBarIcon: ({ color, size }: TabIconProps) => (
+              <Ionicons name="bag-handle" size={size} color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="Missioni"
+          options={{
+            title: "Missioni",
+            tabBarIcon: ({ color, size }: TabIconProps) => (
+              <Ionicons name="list" size={size} color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen
           name="Home"
           options={{
             title: "Home",
             tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="home" size={size} color={color} />
+              <Ionicons name="home" size={size + 4} color={color} />
             ),
           }}
         />
         <Tabs.Screen
-          name="Mappa"
+          name="Borsa"
           options={{
-            title: "Mappa",
+            title: "Borsa",
             tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="map" size={size} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="Battaglia"
-          options={{
-            title: "Battaglia",
-            tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="flash" size={size} color={color} />
+              <Ionicons name="bag" size={size} color={color} />
             ),
           }}
         />
@@ -68,19 +77,9 @@ export default function TabLayout() {
             ),
           }}
         />
-        <Tabs.Screen
-          name="Store"
-          options={{
-            title: "Store",
-            tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="bag" size={size} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="index"
-          options={{ href: null }}
-        />
+        <Tabs.Screen name="index"     options={{ href: null }} />
+        <Tabs.Screen name="Mappa"     options={{ href: null }} />
+        <Tabs.Screen name="Battaglia" options={{ href: null }} />
       </Tabs>
     </View>
   );

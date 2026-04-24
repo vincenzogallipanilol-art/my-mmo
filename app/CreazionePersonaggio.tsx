@@ -1,298 +1,195 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Dimensions,
-  Platform,
-  ScrollView,
-  TextInput,
-  KeyboardAvoidingView,
-  PixelRatio,
-  ActivityIndicator,
+  View, Text, StyleSheet, ScrollView, TextInput,
+  TouchableOpacity, Platform, ActivityIndicator, Alert,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { normalizzaRecordDatabase, caricaFileDatabase } from "@/src/Logica/Caricatori/LoaderCSV";
-import { RuotaDestino } from "@/src/Componenti/Ruote";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { RAZZE, Razza } from "@/lib/data/razze";
+import { nuovoPersonaggioBase } from "@/lib/firestore";
 import { useAuth } from "@/contexts/AuthContext";
-import { calcolaStatDaRazza, PERSONAGGIO_INIZIALE } from "@/lib/firestore";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) =>
-  Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
-
-const GOLD = "#D4AF37";
 const BG = "#0A0A0A";
+const GOLD = "#D4AF37";
+const PANEL = "#111111";
+const BORDER = "rgba(212,175,55,0.3)";
+const TEXT = "#F5F5F5";
+const DIM = "#888";
 
-type Step = "razza" | "archetipo" | "nome";
+const STAT_COLORS: Record<string, string> = {
+  for: "#E74C3C",
+  int: "#3498DB",
+  vel: "#2ECC71",
+  res: "#95A5A6",
+  luk: "#F1C40F",
+};
+
+function StatBar({ label, value, color }: { label: string; value: number; color: string }) {
+  const pct = Math.min(value / 10, 1);
+  return (
+    <View style={s.statRow}>
+      <Text style={s.statLabel}>{label}</Text>
+      <View style={s.statTrack}>
+        <View style={[s.statFill, { width: `${pct * 100}%` as `${number}%`, backgroundColor: color }]} />
+      </View>
+      <Text style={s.statVal}>{value}</Text>
+    </View>
+  );
+}
+
+function RazzaCard({ razza, selected, onSelect }: { razza: Razza; selected: boolean; onSelect: () => void }) {
+  return (
+    <View style={[s.card, selected && s.cardSelected]}>
+      <Text style={s.cardTitle}>{razza.nome}</Text>
+      <View style={s.statsGrid}>
+        <StatBar label="FOR" value={razza.for} color={STAT_COLORS.for} />
+        <StatBar label="INT" value={razza.int} color={STAT_COLORS.int} />
+        <StatBar label="VEL" value={razza.vel} color={STAT_COLORS.vel} />
+        <StatBar label="RES" value={razza.res} color={STAT_COLORS.res} />
+        <StatBar label="LUK" value={razza.luk} color={STAT_COLORS.luk} />
+      </View>
+      <View style={s.cardMeta}>
+        <View style={s.row}>
+          <Text style={s.metaLabel}>❤️ HP</Text><Text style={s.metaVal}>{razza.hp}</Text>
+          <Text style={s.metaLabel}>  ⚡ VIG</Text><Text style={s.metaVal}>{razza.vigore}</Text>
+          <Text style={s.metaLabel}>  💧 MANA</Text><Text style={s.metaVal}>{razza.mana}</Text>
+        </View>
+        <Text style={s.abilitaText}>✨ {razza.abilita.join(" · ")}</Text>
+        <Text style={s.bonusText}>▲ {razza.bonus}</Text>
+        <Text style={s.malusText}>▼ {razza.malus}</Text>
+      </View>
+      <TouchableOpacity style={[s.btn, selected && s.btnSelected]} onPress={onSelect}>
+        <Text style={s.btnText}>{selected ? "✓ Razza Scelta" : "Scegli questa Razza"}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
 
 export default function CreazionePersonaggio() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { salvaPersonaggio, ricaricaPersonaggio } = useAuth();
+  const { salvaPersonaggio, ricaricaPersonaggio, utente } = useAuth();
 
-  const [step, setStep] = useState<Step>("razza");
+  const [step, setStep] = useState<"razza" | "nome">("razza");
+  const [razzaScelta, setRazzaScelta] = useState<Razza | null>(null);
   const [nome, setNome] = useState("");
-  const [razza, setRazza] = useState<any>(null);
-  const [archetipo, setArchetipo] = useState<any>(null);
-  const [listaRazze, setListaRazze] = useState<any[]>([]);
-  const [listaArchetipi, setListaArchetipi] = useState<any[]>([]);
-  const [tentativiRimanenti, setTentativiRimanenti] = useState(3);
   const [salvando, setSalvando] = useState(false);
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const topPad = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
+  const botPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const RAZZE_DEFAULT = [
-    { id: 1, nome: "Umano", hp: 100, vig: 50, man: 50, for: 10, int: 10, vel: 10, res: 10, luk: 10, tipo: "razza" },
-    { id: 2, nome: "Elfo", hp: 80, vig: 40, man: 80, for: 7, int: 15, vel: 13, res: 8, luk: 12, tipo: "razza" },
-    { id: 3, nome: "Nano", hp: 120, vig: 70, man: 30, for: 14, int: 8, vel: 7, res: 14, luk: 6, tipo: "razza" },
-    { id: 4, nome: "Orchetto", hp: 140, vig: 80, man: 20, for: 16, int: 5, vel: 9, res: 15, luk: 4, tipo: "razza" },
-    { id: 5, nome: "Halfling", hp: 70, vig: 35, man: 60, for: 6, int: 11, vel: 15, res: 7, luk: 16, tipo: "razza" },
-  ];
+  function validaNome(t: string) {
+    return /^[A-Za-zÀ-ÿ0-9 ]{2,20}$/.test(t.trim());
+  }
 
-  const ARCHETIPI_DEFAULT = [
-    { id: 1, nome: "Guerriero", for: 5, int: 0, vel: 2, res: 4, luk: 0, tipo: "archetipo" },
-    { id: 2, nome: "Mago", for: 0, int: 6, vel: 1, res: 1, luk: 2, tipo: "archetipo" },
-    { id: 3, nome: "Ladro", for: 1, int: 2, vel: 5, res: 2, luk: 4, tipo: "archetipo" },
-    { id: 4, nome: "Paladino", for: 4, int: 2, vel: 1, res: 4, luk: 1, tipo: "archetipo" },
-    { id: 5, nome: "Ranger", for: 2, int: 2, vel: 4, res: 3, luk: 1, tipo: "archetipo" },
-  ];
-
-  useEffect(() => {
-    async function init() {
-      try {
-        const r = await caricaFileDatabase("assets/database/Razze.csv");
-        const a = await caricaFileDatabase("assets/database/Archetipi.csv");
-        setListaRazze(r.length > 0 ? r : RAZZE_DEFAULT.map(normalizzaRecordDatabase));
-        setListaArchetipi(a.length > 0 ? a : ARCHETIPI_DEFAULT.map(normalizzaRecordDatabase));
-      } catch {
-        setListaRazze(RAZZE_DEFAULT.map(normalizzaRecordDatabase));
-        setListaArchetipi(ARCHETIPI_DEFAULT.map(normalizzaRecordDatabase));
-      }
-    }
-    init();
-  }, []);
-
-  useEffect(() => {
-    setTentativiRimanenti(3);
-  }, [step]);
-
-  const handleConfermaRuota = (opzione: any) => {
-    if (!opzione) return;
-    if (step === "razza") {
-      setRazza(opzione);
-      setStep("archetipo");
-    } else if (step === "archetipo") {
-      setArchetipo(opzione);
-      setStep("nome");
-    }
-  };
-
-  const handleIniziaAvventura = async () => {
-    if (nome.length < 2 || !razza || !archetipo) return;
+  async function handleCrea() {
+    if (!utente || !razzaScelta || !validaNome(nome)) return;
     setSalvando(true);
     try {
-      const statCalcolate = calcolaStatDaRazza(razza, archetipo);
-      const nuovoPersonaggio = {
-        ...PERSONAGGIO_INIZIALE,
-        ...statCalcolate,
-        nome: nome.toUpperCase(),
-        razza: razza.nome,
-        archetipo: archetipo.nome,
-        ultimo_pasto: Date.now(),
-        creato_il: Date.now(),
-      };
-      await salvaPersonaggio(nuovoPersonaggio);
+      const pg = nuovoPersonaggioBase(utente.uid, nome.trim(), razzaScelta);
+      await salvaPersonaggio(pg);
       await ricaricaPersonaggio();
       router.replace("/menu-principale/Home");
-    } catch (e) {
-      console.error("Errore salvataggio personaggio:", e);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Errore creazione personaggio.";
+      Alert.alert("Errore", msg);
+    } finally {
       setSalvando(false);
     }
-  };
-
-  const intestazioneStep = () => {
-    if (step === "razza") return "SCEGLI LA TUA RAZZA";
-    if (step === "archetipo") return "SCEGLI IL TUO ARCHETIPO";
-    return "NOME DEL DESTINO";
-  };
+  }
 
   return (
-    <KeyboardAvoidingView
-      style={s.container}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <View style={{ flex: 1, paddingTop: topPad }}>
-        <View style={s.header}>
-          <Pressable
-            onPress={() => {
-              if (step === "archetipo") setStep("razza");
-              else if (step === "nome") setStep("archetipo");
-              else router.back();
-            }}
-          >
-            <Ionicons name="chevron-back" size={norm(24)} color={GOLD} />
-          </Pressable>
-          <Text style={s.titoloHeader}>{intestazioneStep()}</Text>
-          <View style={{ width: norm(24) }} />
-        </View>
-
-        {razza || archetipo ? (
-          <View style={s.scelteSummary}>
-            {razza && (
-              <View style={s.sceltaTag}>
-                <Text style={s.sceltaTagTxt}>{razza.nome}</Text>
-              </View>
-            )}
-            {archetipo && (
-              <View style={s.sceltaTag}>
-                <Text style={s.sceltaTagTxt}>{archetipo.nome}</Text>
-              </View>
-            )}
+    <View style={[s.container, { paddingTop: topPad }]}>
+      {step === "razza" ? (
+        <>
+          <View style={s.header}>
+            <Text style={s.title}>Scegli la tua Razza</Text>
+            <Text style={s.subtitle}>La razza determina le tue statistiche base</Text>
           </View>
-        ) : null}
-
-        <ScrollView contentContainerStyle={s.content} bounces={false}>
-          {step === "nome" ? (
-            <View style={s.nomeSection}>
-              <Text style={s.label}>DAI UN NOME AL TUO DESTINO</Text>
-              <TextInput
-                style={s.input}
-                value={nome}
-                onChangeText={setNome}
-                placeholder="NOME EROE..."
-                placeholderTextColor={GOLD + "30"}
-                autoCapitalize="characters"
-                maxLength={16}
-                autoFocus
+          <ScrollView style={s.scroll} contentContainerStyle={{ paddingBottom: botPad + 24 }}>
+            {RAZZE.map((r) => (
+              <RazzaCard
+                key={r.id}
+                razza={r}
+                selected={razzaScelta?.id === r.id}
+                onSelect={() => setRazzaScelta(r)}
               />
-              {razza && archetipo && (
-                <View style={s.riepilogo}>
-                  <Text style={s.riepilogoTitolo}>RIEPILOGO EROE</Text>
-                  {[
-                    ["Razza", razza.nome],
-                    ["Archetipo", archetipo.nome],
-                    ["HP", String(Number(razza.hp || 100))],
-                    ["FOR", String(Number(razza.for || 0) + Number(archetipo.for || 0))],
-                    ["INT", String(Number(razza.int || 0) + Number(archetipo.int || 0))],
-                    ["VEL", String(Number(razza.vel || 0) + Number(archetipo.vel || 0))],
-                  ].map(([label, val]) => (
-                    <View key={label} style={s.riepilogoRiga}>
-                      <Text style={s.riepilogoLabel}>{label}</Text>
-                      <Text style={s.riepilogoVal}>{val}</Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-              <Pressable
-                style={[s.btnMain, (nome.length < 2 || salvando) && { opacity: 0.5 }]}
-                onPress={handleIniziaAvventura}
-                disabled={nome.length < 2 || salvando}
-              >
-                {salvando ? (
-                  <ActivityIndicator color="#000" />
-                ) : (
-                  <Text style={s.btnMainTxt}>INIZIA AVVENTURA</Text>
-                )}
-              </Pressable>
-            </View>
-          ) : (
-            <RuotaDestino
-              idFase={step}
-              opzioni={step === "razza" ? listaRazze : listaArchetipi}
-              titoloRuota={step === "razza" ? "ESTRAI LA TUA RAZZA" : "ESTRAI IL TUO ARCHETIPO"}
-              giriRimasti={tentativiRimanenti}
-              onSpin={() => setTentativiRimanenti((prev) => prev - 1)}
-              onRisultato={() => {}}
-              onConferma={handleConfermaRuota}
-            />
-          )}
-        </ScrollView>
-      </View>
-    </KeyboardAvoidingView>
+            ))}
+            {razzaScelta && (
+              <TouchableOpacity style={s.continueBtn} onPress={() => setStep("nome")}>
+                <Text style={s.continueBtnText}>Continua con {razzaScelta.nome} →</Text>
+              </TouchableOpacity>
+            )}
+          </ScrollView>
+        </>
+      ) : (
+        <View style={[s.nomeContainer, { paddingBottom: botPad + 24 }]}>
+          <TouchableOpacity onPress={() => setStep("razza")} style={s.backBtn}>
+            <Text style={s.backText}>← Cambia Razza</Text>
+          </TouchableOpacity>
+          <Text style={s.title}>Nome Personaggio</Text>
+          <View style={s.razzaBadge}>
+            <Text style={s.razzaBadgeText}>Razza: {razzaScelta?.nome}</Text>
+          </View>
+          <TextInput
+            style={s.input}
+            placeholder="Il tuo nome nell'avventura..."
+            placeholderTextColor={DIM}
+            value={nome}
+            onChangeText={(t) => setNome(t.replace(/[^A-Za-zÀ-ÿ0-9 ]/g, "").slice(0, 20))}
+            maxLength={20}
+            autoFocus
+          />
+          <Text style={s.hint}>{nome.length}/20 caratteri — solo lettere, numeri e spazi</Text>
+          <TouchableOpacity
+            style={[s.continueBtn, (!validaNome(nome) || salvando) && s.disabled]}
+            onPress={handleCrea}
+            disabled={!validaNome(nome) || salvando}
+          >
+            {salvando
+              ? <ActivityIndicator color={BG} />
+              : <Text style={s.continueBtnText}>⚔️ Inizia l'Avventura</Text>
+            }
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: BG },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    padding: norm(20),
-    alignItems: "center",
-  },
-  titoloHeader: {
-    color: GOLD,
-    fontSize: norm(14),
-    fontWeight: "bold",
-    letterSpacing: 2,
-  },
-  scelteSummary: {
-    flexDirection: "row",
-    paddingHorizontal: norm(20),
-    gap: norm(8),
-    marginBottom: norm(8),
-  },
-  sceltaTag: {
-    backgroundColor: GOLD + "20",
-    paddingHorizontal: norm(10),
-    paddingVertical: norm(4),
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: GOLD + "40",
-  },
-  sceltaTagTxt: { color: GOLD, fontSize: norm(11), fontWeight: "600" },
-  content: { paddingHorizontal: 0 },
-  nomeSection: {
-    width: "100%",
-    paddingHorizontal: norm(20),
-    gap: norm(16),
-    marginTop: norm(20),
-  },
-  label: { color: GOLD, textAlign: "center", letterSpacing: 2, fontSize: norm(12) },
-  input: {
-    backgroundColor: "#0F0F0F",
-    height: norm(60),
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: GOLD + "40",
-    color: "#FFF",
-    fontSize: norm(20),
-    textAlign: "center",
-    fontWeight: "bold",
-    letterSpacing: 3,
-  },
-  riepilogo: {
-    backgroundColor: "#111",
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#222",
-    padding: norm(16),
-    gap: norm(8),
-  },
-  riepilogoTitolo: {
-    color: GOLD,
-    fontSize: norm(11),
-    fontWeight: "bold",
-    letterSpacing: 2,
-    marginBottom: norm(4),
-  },
-  riepilogoRiga: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  riepilogoLabel: { color: "#666", fontSize: norm(12) },
-  riepilogoVal: { color: "#FFF", fontSize: norm(12), fontWeight: "bold" },
-  btnMain: {
-    backgroundColor: GOLD,
-    height: norm(55),
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 4,
-    marginTop: norm(8),
-  },
-  btnMainTxt: { color: "#000", fontWeight: "bold", fontSize: norm(16), letterSpacing: 1 },
+  container:   { flex: 1, backgroundColor: BG },
+  header:      { paddingHorizontal: 20, paddingVertical: 16, alignItems: "center" },
+  title:       { color: GOLD, fontSize: 24, fontWeight: "700", textAlign: "center" },
+  subtitle:    { color: DIM, fontSize: 13, marginTop: 4, textAlign: "center" },
+  scroll:      { flex: 1, paddingHorizontal: 16 },
+  card:        { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, marginBottom: 16, padding: 16 },
+  cardSelected:{ borderColor: GOLD, borderWidth: 2 },
+  cardTitle:   { color: GOLD, fontSize: 20, fontWeight: "700", marginBottom: 12 },
+  statsGrid:   { gap: 4, marginBottom: 12 },
+  statRow:     { flexDirection: "row", alignItems: "center", gap: 8 },
+  statLabel:   { color: DIM, fontSize: 11, fontWeight: "700", width: 28 },
+  statTrack:   { flex: 1, height: 6, backgroundColor: "#222", borderRadius: 3, overflow: "hidden" },
+  statFill:    { height: 6, borderRadius: 3 },
+  statVal:     { color: TEXT, fontSize: 12, fontWeight: "600", width: 20, textAlign: "right" },
+  cardMeta:    { gap: 4, marginBottom: 12 },
+  row:         { flexDirection: "row", flexWrap: "wrap" },
+  metaLabel:   { color: DIM, fontSize: 12 },
+  metaVal:     { color: TEXT, fontSize: 12, fontWeight: "600" },
+  abilitaText: { color: "#A8D8A8", fontSize: 12, marginTop: 4 },
+  bonusText:   { color: "#4ECDC4", fontSize: 12 },
+  malusText:   { color: "#E74C3C", fontSize: 12 },
+  btn:         { backgroundColor: BORDER, borderRadius: 8, paddingVertical: 10, alignItems: "center" },
+  btnSelected: { backgroundColor: GOLD },
+  btnText:     { color: TEXT, fontWeight: "700", fontSize: 14 },
+  continueBtn: { backgroundColor: GOLD, borderRadius: 12, paddingVertical: 16, alignItems: "center", marginVertical: 16 },
+  continueBtnText: { color: BG, fontSize: 16, fontWeight: "800" },
+  disabled:    { opacity: 0.4 },
+  nomeContainer:{ flex: 1, paddingHorizontal: 24, paddingTop: 24, gap: 16 },
+  backBtn:     { alignSelf: "flex-start" },
+  backText:    { color: GOLD, fontSize: 14 },
+  razzaBadge:  { backgroundColor: PANEL, borderRadius: 8, padding: 12, borderWidth: 1, borderColor: BORDER, alignSelf: "flex-start" },
+  razzaBadgeText: { color: GOLD, fontWeight: "700" },
+  input:       { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: 18, padding: 16 },
+  hint:        { color: DIM, fontSize: 12 },
 });

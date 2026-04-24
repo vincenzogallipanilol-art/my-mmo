@@ -1,0 +1,358 @@
+Ho tutto quello che serve. Ecco il prompt completo.
+
+---
+
+## PROMPT PER REPLIT — My MMO v1.x
+
+```
+Costruisci un'app web mobile-first chiamata "My MMO" usando React + Firebase. 
+Questo è un RPG testuale/visuale multiplayer real-time con meccaniche survival.
+Di seguito trovi l'intera specifica tecnica. Seguila in modo esatto.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STACK TECNICO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+- React (Vite)
+- Firebase Auth (Google Sign-In)
+- Firestore (database real-time)
+- CSS: stile "Minimal Gold" — sfondo scuro (#1a1a2e), testo chiaro (#f5f5f5), 
+  accenti oro (#D4AF37), bordi sottili oro opaco. Font: serif per titoli, sans per corpo.
+- Layout: mobile-first, max-width 480px centrato, nessuna barra laterale.
+- Icone: Ionicons via CDN.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FLUSSO PRINCIPALE (Ordine Priorità dal database)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+STEP 1 — AUTH (Priorità 1)
+Schermata login con pulsante "Accedi con Google" via Firebase Auth.
+Dopo login: controlla Firestore nella collection "personaggi" se esiste un documento 
+con uid = utente corrente.
+- Se esiste → redirect diretto a HOME (salta creazione personaggio).
+- Se non esiste → vai a CREAZIONE PERSONAGGIO.
+
+STEP 2 — CREAZIONE PERSONAGGIO (Priorità 2-3)
+Due sotto-step:
+
+2a. SELEZIONE RAZZA
+Carica i dati da un array hardcoded che replica la tabella Razze (solo Tipo_Razza = "Personaggio"):
+
+Razze giocabili (10 razze):
+| Id_Razza | Nome_Razza  | FOR | INT | VEL | RES | LUK | HP | Vigore | Mana | Carico | Loc_Nascita | Abilità1       | Abilità2      | Abilità3      | Bonus_Razza                        | Malus_Razza                        |
+|----------|-------------|-----|-----|-----|-----|-----|----|--------|------|--------|-------------|----------------|---------------|---------------|------------------------------------|------------------------------------|
+| Razza_01 | Umano       |  3  |  3  |  3  |  3  |  3  | 50 |   50   |  50  |   60   | Loc_0002    | Adattabilità   | Diplomazia    | Apprendimento | Giorno: +10% EXP                   | Notte: -10% Regen Mana             |
+| Razza_02 | Orco        |  7  |  1  |  2  |  4  |  1  | 65 |   60   |  25  |  110   | Loc_0001    | Forza Bruta    | Pelle Dura    | Furia         | Combattimento: +15% Danno Fisico   | Fame: Consumo cibo raddoppiato     |
+| Razza_03 | Elfo        |  1  |  6  |  5  |  1  |  2  | 40 |   45   |  75  |   40   | Loc_0006    | Sensi Acuti    | Passo Leggero | Meditazione   | Notte: +15% Regen Mana             | Resistenza: -10% Difesa Fisica     |
+| Razza_04 | Nano        |  4  |  2  |  1  |  7  |  1  | 70 |   55   |  35  |   90   | Loc_0008    | Inamovibilità  | Mastro Fabbro | Pelle Pietra  | Resistenza: +20% HP                | Velocità: -15% Movimento           |
+| Razza_05 | Goblinide   |  2  |  3  |  5  |  1  |  4  | 45 |   55   |  45  |   50   | Loc_0005    | Sopravvissuto  | Mano Lesta    | Furtività     | Vigore: -20% consumo azioni        | Social: -10% Reputazione iniziale  |
+| Razza_06 | Mezzo-Elfo  |  3  |  4  |  4  |  2  |  2  | 45 |   50   |  60  |   55   | Loc_0002    | Diplomazia     | Equilibrio    | Versatilità   | Negozi: -10% Prezzi                | Nessun bonus estremo               |
+| Razza_07 | Yuan-ti     |  2  |  5  |  4  |  3  |  1  | 50 |   50   |  60  |   50   | Loc_0006    | Sangue Freddo  | Ipnotismo     | Morso Tossico | Immune avvelenamento               | Clima: -20% Stats in zone fredde   |
+| Razza_08 | Aarakocra   |  2  |  4  |  6  |  1  |  2  | 40 |   65   |  45  |   35   | Loc_0007    | Volo           | Sguardo Acuto | Picchiata     | Mappa: Viaggio -30%                | Interni: -10% Difesa spazi chiusi  |
+| Razza_09 | Simsui      |  1  |  3  |  6  |  1  |  4  | 40 |   60   |  60  |   45   | Loc_0010    | Passo Felpato  | Sensi Acuti   | Mimetismo     | Notte: +10% Velocità               | Freddo: -10% HP fuori zone artiche |
+| Razza_10 | Reptyle     |  6  |  2  |  3  |  3  |  1  | 60 |   55   |  30  |   85   | Loc_0010    | Squame Ossee   | Morso Letale  | Sangue Freddo | Acqua: +15% Rigenerazione          | Freddo: -20% Velocità              |
+
+UI: mostra le razze come card selezionabili con nome, stats visibili come barre colorate 
+(FOR rosso, INT blu, VEL verde, RES grigio, LUK giallo), le 3 abilità, bonus e malus.
+Pulsante "Scegli questa Razza" blocca la selezione.
+
+2b. NOME PERSONAGGIO
+Input testo per il nome del PG (max 20 caratteri, niente caratteri speciali).
+Pulsante "Crea Personaggio" che salva su Firestore:
+Collection: "personaggi" / Document: uid
+{
+  uid: string,
+  nome: string,
+  id_razza: string,            // es. "Razza_01"
+  nome_razza: string,
+  loc_attuale: string,         // = Loc_Nascita della razza scelta
+  livello: 1,
+  exp: 0,
+  hp: number,                  // = Hp_Razza
+  hp_max: number,
+  mana: number,                // = Mana_Razza
+  mana_max: number,
+  vigore: number,              // = Vigore_Razza
+  vigore_max: number,
+  carico_max: number,
+  oro: 100,
+  for: number, int: number, vel: number, res: number, luk: number,
+  abilita: [string, string, string],  // i 3 nomi abilità dalla razza
+  inventario: [],
+  equip: {
+    Arma_Dx: null, Arma_Sx: null, Elmo: null, Corazza: null,
+    Guanti: null, Gambali: null, Stivali: null, Anello: null, Collana: null
+  },
+  slot_permanenti: [null, null, null, null, null],
+  contatore_fame: 259200,      // 72 ore in secondi
+  ultima_fame_update: timestamp,
+  ultima_regen_update: timestamp,
+  archetipo: null,
+  elemento_a: null,
+  elemento_b: null,
+  assicurazioni: [],
+  creato_il: timestamp
+}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LAYOUT PRINCIPALE (dopo login/creazione)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+HEADER FISSO IN ALTO (Priorità 4):
+- Sinistra: badge Livello (es. "Lv.1") + barra EXP sottile dorata
+- Centro: tre barre colorate con icona:
+  ❤ HP (rosso), ⚡ Vigore (giallo), 💧 Mana (blu)
+  Mostra valore corrente/massimo, si aggiornano in real-time da Firestore.
+- Destra: icona moneta + saldo Oro
+
+BOTTOM BAR FISSA IN BASSO (Priorità 5):
+5 tab da sinistra:
+1. 🛒 Store
+2. 📜 Missioni
+3. 🏠 Home (centrale, leggermente più grande)
+4. 👜 Borsa
+5. 👤 Eroe
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SCHERMATA HOME (tab centrale)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Sfondo dinamico: immagine placeholder colorata in base al luogo attuale
+(leggi loc_attuale del PG, mostra nome luogo e tipo).
+
+Sezione luogo corrente:
+- Nome luogo grande
+- Tipo (Città / Dungeon / Foresta...)
+- Meteo attuale (placeholder: leggi Meteo_Default dalla lista luoghi hardcoded)
+- Livello consigliato
+- Se Safe_Zone = TRUE: mostra badge verde "Zona Sicura"
+- Se Safe_Zone = FALSE: mostra badge rosso "Zona Pericolosa"
+
+Lista luoghi hardcoded (Mappa):
+| ID_Luogo  | Nome            | Tipo      | Livello   | Safe_Zone | Meteo_Default | ID_Fazione_Dominante  |
+|-----------|-----------------|-----------|-----------|-----------|---------------|----------------------|
+| Loc_0001  | Iron-Bastion    | Città     | 1-10      | TRUE      | Nevoso        | Legione d'Acciaio    |
+| Loc_0002  | Mythalia        | Città     | 1-10      | TRUE      | Sereno        | Consiglio dei Saggi  |
+| Loc_0003  | Sirusei         | Città     | 5-15      | TRUE      | Piovoso       | Gilda degli Artisti  |
+| Loc_0004  | Nox-Calyx       | Città     | 20-30     | FALSE     | Tempestoso    | Culto dell'Abisso    |
+| Loc_0005  | Riva June       | Città     | 5-15      | TRUE      | Ventoso       | Consorzio Mercantile |
+| Loc_0006  | Aethelgard      | Città     | 10-20     | TRUE      | Nebbiolino    | Ordine della Luce    |
+| Loc_0007  | Helion-Oasis    | Città     | 5-15      | TRUE      | Torrido       | Tribù del Sole       |
+| Loc_0008  | Xylos-Vam       | Città     | 10-20     | TRUE      | Nebbioloso    | Unione Ingranaggi    |
+| Loc_0009  | Luminalis       | Città     | 1-5       | TRUE      | Luminoso      | Santuario Eterno     |
+| Loc_0010  | Obsidian-Bay    | Città     | 20-30     | FALSE     | Nebbioso      | Sindacato Ombra      |
+| Loc_0015  | Drakon-Spire    | Montagna  | 35-45     | FALSE     | Tempestoso    | N/A                  |
+| Loc_0016  | Sylvaris        | Foresta   | 60-70     | FALSE     | Nuvoloso      | N/A                  |
+| Loc_0017  | Abisso Vesper   | Dungeon   | 5-15      | FALSE     | Tempestoso    | N/A                  |
+| Loc_0018  | Morgul-Tomb     | Dungeon   | 50-65     | FALSE     | Buio          | N/A                  |
+| Loc_0019  | Eclissia        | Isola     | 30-45     | FALSE     | Temporale     | N/A                  |
+
+Bottone "Muoviti" che apre modal con lista luoghi raggiungibili 
+(tutti i luoghi Città con Safe_Zone TRUE + 1-2 dungeons a livello appropriato).
+Selezionando un luogo: aggiorna loc_attuale su Firestore e mostra messaggio 
+"Viaggi verso [Nome]... arrivo tra X minuti" (usa Moltiplicatore_Vigore * distanza base).
+
+Bottone "Interagisci con NPC":
+Mostra lista NPC presenti nel luogo corrente (hardcoded per Loc_0002 — Mythalia):
+- Aldric il Vecchio (Fabbro) — Tipo: Negozio — Orario: Diurno
+- Elara Vento (Maga) — Tipo: Servizio — Orario: Sempre  
+- Barnaby (Oste) — Tipo: Negozio — Orario: Sempre → vende Cibo e Riposo
+- Capitano Kael (Guardia) — Tipo: Dialogo — Orario: Diurno
+- Sorella Aria (Guaritrice) — Tipo: Servizio — Orario: Sempre → cura HP
+- Marcus Oro (Mercante) — Tipo: Negozio — Orario: Diurno
+
+Tapping su NPC di tipo Negozio: mostra item hardcoded vendibili (dal catalogo Item).
+Tapping su NPC Guaritrice: paga 50 oro → HP al 100%.
+Tapping su NPC Oste con opzione Riposo: paga 10 oro → dormi → recupera Vigore al 100%.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SCHERMATA BORSA (tab 4)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Griglia oggetti dell'inventario. Ogni card mostra:
+- Bordo colorato in base alla rarità (colore da rarita):
+  Rovinato: #708090 | Temprato: #43464B | Eletto: #CD7F32 | Nobile: #C0C0C0 | 
+  Regale: #D4AF37 | Etereo: #B9F2FF | Ancestrale: #E0E0E0
+- Icona emoji placeholder per categoria
+- Nome oggetto
+- Quantità
+
+Tap su oggetto → modal dettaglio con:
+- Stats complete
+- Bottoni azione basati su Tipo_Uso:
+  - "Equipaggia" se Tipo_Uso = Equipaggia → chiama equipItem()
+  - "Usa" se Consumabile = TRUE → chiama useItem()
+  - "Assicura (100 oro/mese)" → toggle Assicurato
+  - "Butta" → rimuove dall'inventario
+
+LOGICA EQUIPAGGIAMENTO (critica):
+Funzione equipItem(item, personaggio):
+1. Leggi item.Slot_Equip_Valido (es. "Slot_Arma_Dx", "Slot_Elmo", "Slot_Collana")
+2. Mappa lo slot al campo equip del personaggio:
+   Slot_Arma_Dx → equip.Arma_Dx
+   Slot_Arma_Sx → equip.Arma_Sx  
+   Slot_Elmo → equip.Elmo
+   Slot_Corazza → equip.Corazza
+   Slot_Guanti → equip.Guanti
+   Slot_Gambali → equip.Gambali
+   Slot_Stivali → equip.Stivali
+   Slot_Anello → equip.Anello
+   Slot_Collana → equip.Collana
+   Slot_Consumabile → ERRORE (non equipaggiabile)
+   Slot_Magia → ERRORE (non equipaggiabile in slot fisico)
+3. Se l'item è un'Arma 2H (Tipo_Mano = "2H"): occupa Arma_Dx E svuota Arma_Sx.
+4. Se item in Slot_Arma_Sx e equip.Arma_Dx è già un'arma 2H: ERRORE
+   "Non puoi usare un'arma a due mani con uno scudo/daga."
+5. REGOLA ASSOLUTA: un Accessorio_Anello va SOLO in Slot_Anello.
+   Un Accessorio_Collana va SOLO in Slot_Collana.
+   Un'Armatura_Testa va SOLO in Slot_Elmo. Mai in un altro slot.
+   Mostra messaggio di errore chiaro se il giocatore tenta uno swap scorretto.
+6. Salva equip aggiornato su Firestore.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SCHERMATA EROE (tab 5)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Header profilo: nome PG, razza, livello, fazione (placeholder "Nessuna").
+
+4 tab:
+1. STATS: Radar chart (5 assi: FOR/INT/VEL/RES/LUK) usando recharts o SVG puro.
+   I valori mostrati = stat base razza + eventuali bonus equip + bonus archetipo.
+   Sotto il grafico: HP/Mana/Vigore/Carico in formato numerico.
+
+2. EQUIP: Silhouette umana con 9 slot cliccabili.
+   Slot vuoti mostrano l'icona del tipo accettato.
+   Slot occupati mostrano nome oggetto + rarità colorata.
+   Tap su slot occupato → mostra opzione "Rimuovi".
+
+3. ABILITÀ: Lista delle 3 abilità della razza con nome, descrizione, livello sblocco.
+
+4. ZAINO: Stessa griglia della schermata Borsa ma compatta.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SCHERMATA MISSIONI (tab 2)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Lista quest divisa in tab: Attive | Completate
+Dati hardcoded (dalla tabella Quest):
+
+| id_quest | titolo               | tipo       | descrizione                      | premio_oro | premio_exp | cooldown |
+|----------|----------------------|------------|----------------------------------|------------|------------|----------|
+| qst_01   | Il Primo Passo       | Principale | Consegna il pacco all'oste       | 100        | 500        | 0        |
+| qst_02   | Caccia ai Lupi       | Giornaliera| Sconfiggi 5 lupi nel bosco       | 250        | 1200       | 24h      |
+| qst_04   | La Guarigione        | Principale | Porta erbe medicinali alla Guaritrice | 300   | 600        | 0        |
+
+Per ogni quest: mostra titolo, tipo (badge colorato), descrizione, progresso obiettivo,
+ricompense. Pulsante "Inizia" per quest non ancora avviate.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SCHERMATA STORE (tab 1)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Catalogo oggetti acquistabili divisi per categoria:
+- Consumabili (Pozioni, Cibo)
+- Armature
+- Accessori
+
+Dati dal catalogo Item hardcoded (subset):
+| id     | nome                  | categoria        | rarita   | colore   | prezzo_oro | effetto                |
+|--------|-----------------------|------------------|----------|----------|------------|------------------------|
+| itm_01 | Pane del Viandante    | Cibo             | Rovinato | #A0522D  | 50         | Recupera Fame 10       |
+| itm_02 | Pozione Vita Piccola  | Pozione          | Temprato | #FF4444  | 200        | Cura HP 50             |
+| itm_03 | Pozione Mana          | Pozione          | Temprato | #4444FF  | 200        | Recupera Mana 30       |
+| itm_14 | Pozione Vigore        | Pozione          | Temprato | #F4D03F  | 150        | Recupera Vigore 30     |
+| itm_04 | Elmo di Cuoio         | Armatura_Testa   | Rovinato | #8B6914  | 150        | Slot_Elmo              |
+| itm_05 | Corazza di Cuoio      | Armatura_Torso   | Rovinato | #8B6914  | 300        | Slot_Corazza           |
+| itm_09 | Anello di Ferro       | Accessorio_Anello| Temprato | #808080  | 500        | Slot_Anello, +2 FOR    |
+| itm_10 | Collana Argentata     | Accessorio_Collana| Temprato| #C0C0C0  | 800        | Slot_Collana, +2 INT   |
+
+Tap "Compra": scala oro dal personaggio, aggiunge oggetto all'inventario su Firestore.
+Se oro insufficiente: mostra "Oro insufficiente."
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SISTEMI PASSIVI REAL-TIME
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+TICK RIGENERAZIONE (Priorità 18 — ogni 5 minuti):
+Implementa con timestamp delta su Firestore. Al caricamento dell'app e ad ogni 
+cambio di stato:
+1. Leggi ultima_regen_update dal documento PG.
+2. Calcola minuti trascorsi = (now - ultima_regen_update) / 60000.
+3. Per ogni 5 minuti interi trascorsi:
+   - mana = min(mana + mana_max * 0.05, mana_max)
+   - vigore = min(vigore + vigore_max * 0.05, vigore_max)
+   NOTA: HP non si rigenerano automaticamente.
+4. Aggiorna ultima_regen_update = now.
+5. Salva su Firestore.
+
+CONTATORE FAME (Priorità 16 — survival):
+1. Leggi contatore_fame e ultima_fame_update dal documento PG.
+2. Calcola secondi_trascorsi = (now - ultima_fame_update) / 1000.
+3. contatore_fame = max(0, contatore_fame - secondi_trascorsi).
+4. Se contatore_fame <= 0: applica penalità -10% a tutte le stats (mostra avviso rosso).
+5. Se contatore_fame <= 43200 (12h): mostra avviso arancione "Il tuo PG ha fame".
+6. Aggiorna ultima_fame_update = now.
+Consumare cibo: contatore_fame += valore recupero dell'item (es. Pane = +36000 secondi).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+DISCONNESSIONE SICURA (Priorità 22)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Usa onDisconnect() di Firebase per segnare il personaggio come offline.
+Al logout manuale: loc_attuale rimane invariata (niente safe zone forzata per ora).
+Al login successivo: ricalcola i tick passivi (fame + regen) basandoti sul tempo trascorso.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+REGOLE IMPORTANTI PER REPLIT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Tutti i dati di gioco (razze, luoghi, item, quest) sono hardcoded come 
+   costanti JS nell'app per ora. Non serve una chiamata Airtable/CSV esterno.
+   Solo i dati del personaggio vivono su Firestore.
+
+2. I Key_Replit nei dati (es. SLOT_ARMA_DX, MAGIA_FIREBALL, QUEST_IL_PRIMO_PASSO)
+   sono gli identificatori che usi per collegare le funzioni. Trattali come enum.
+
+3. SLOT VALIDATION — regola critica:
+   Prima di qualsiasi operazione di equipaggiamento, controlla sempre 
+   item.Slot_Equip_Valido. Se è "Slot_Consumabile" o "Slot_Magia": 
+   non permettere mai l'equipaggiamento in slot corpo/arma.
+
+4. Struttura file suggerita:
+   /src
+     /constants
+       razze.js       ← dati 10 razze
+       luoghi.js      ← dati mappa
+       items.js       ← catalogo item
+       quest.js       ← quest
+       equip.js       ← slot system
+     /hooks
+       usePersonaggio.js   ← listener Firestore real-time
+       useTick.js          ← logica fame + regen
+     /screens
+       Auth.jsx
+       CreazionePersonaggio.jsx
+       Home.jsx
+       Borsa.jsx
+       Eroe.jsx
+       Missioni.jsx
+       Store.jsx
+     /components
+       Header.jsx
+       BottomBar.jsx
+       ItemCard.jsx
+       StatBar.jsx
+
+5. Niente placeholder "TODO" nel codice. Se una feature non è implementata 
+   mostra un bottone disabilitato con tooltip "Prossimamente".
+
+6. Usa onSnapshot di Firestore per tenere Header (HP/Mana/Vigore/Oro) 
+   aggiornato in tempo reale senza refresh.
+
+7. I colori rarità sono costanti riusabili:
+   const RARITA_COLOR = {
+     Rovinato: '#708090', Temprato: '#43464B', Eletto: '#CD7F32',
+     Nobile: '#C0C0C0', Regale: '#D4AF37', Etereo: '#B9F2FF', Ancestrale: '#E0E0E0'
+   }
+
+Inizia dalla struttura del progetto e dall'autenticazione, poi procedi 
+in ordine di Priorità come indicato sopra.
+```
