@@ -18,7 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { normalizzaRecordDatabase, caricaFileDatabase } from "@/src/Logica/Caricatori/LoaderCSV";
 import { RuotaDestino } from "@/src/Componenti/Ruote";
 import { useAuth } from "@/contexts/AuthContext";
-import { salvaPersonaggio, calcolaStatDaRazza, PERSONAGGIO_INIZIALE } from "@/lib/firestore";
+import { calcolaStatDaRazza, PERSONAGGIO_INIZIALE } from "@/lib/firestore";
 
 const { width: W } = Dimensions.get("window");
 const norm = (s: number) =>
@@ -32,7 +32,7 @@ type Step = "razza" | "archetipo" | "nome";
 export default function CreazionePersonaggio() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { utente, ricaricaPersonaggio } = useAuth();
+  const { salvaPersonaggio, ricaricaPersonaggio } = useAuth();
 
   const [step, setStep] = useState<Step>("razza");
   const [nome, setNome] = useState("");
@@ -92,7 +92,7 @@ export default function CreazionePersonaggio() {
   };
 
   const handleIniziaAvventura = async () => {
-    if (!utente || nome.length < 2 || !razza || !archetipo) return;
+    if (nome.length < 2 || !razza || !archetipo) return;
     setSalvando(true);
     try {
       const statCalcolate = calcolaStatDaRazza(razza, archetipo);
@@ -105,7 +105,7 @@ export default function CreazionePersonaggio() {
         ultimo_pasto: Date.now(),
         creato_il: Date.now(),
       };
-      await salvaPersonaggio(utente.uid, nuovoPersonaggio);
+      await salvaPersonaggio(nuovoPersonaggio);
       await ricaricaPersonaggio();
       router.replace("/menu-principale/Home");
     } catch (e) {

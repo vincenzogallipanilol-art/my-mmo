@@ -10,6 +10,7 @@ import { auth } from "@/lib/firebase";
 import {
   Personaggio,
   getPersonaggio,
+  salvaPersonaggio as firestoreSalva,
   aggiornaPersonaggio,
   listenPersonaggio,
 } from "@/lib/firestore";
@@ -20,6 +21,7 @@ type AuthContextType = {
   caricando: boolean;
   haPersonaggio: boolean;
   aggiornaStat: (updates: Partial<Personaggio>) => Promise<void>;
+  salvaPersonaggio: (dati: Partial<Personaggio>) => Promise<void>;
   signOut: () => Promise<void>;
   ricaricaPersonaggio: () => Promise<void>;
 };
@@ -30,6 +32,7 @@ const AuthContext = createContext<AuthContextType>({
   caricando: true,
   haPersonaggio: false,
   aggiornaStat: async () => {},
+  salvaPersonaggio: async () => {},
   signOut: async () => {},
   ricaricaPersonaggio: async () => {},
 });
@@ -49,10 +52,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setCaricando(false);
         return;
       }
-      const p = await getPersonaggio(user.uid);
-      setPersonaggio(p);
-      setHaPersonaggio(p !== null);
-      setCaricando(false);
+      try {
+        const p = await getPersonaggio(user.uid);
+        setPersonaggio(p);
+        setHaPersonaggio(p !== null);
+      } catch (e) {
+        console.error("Errore caricamento personaggio:", e);
+        setPersonaggio(null);
+        setHaPersonaggio(false);
+      } finally {
+        setCaricando(false);
+      }
     });
     return unsub;
   }, []);
@@ -74,11 +84,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [utente]
   );
 
+  const salvaPersonaggio = useCallback(
+    async (dati: Partial<Personaggio>) => {
+      if (!utente) return;
+      await firestoreSalva(utente.uid, dati);
+    },
+    [utente]
+  );
+
   const ricaricaPersonaggio = useCallback(async () => {
     if (!utente) return;
-    const p = await getPersonaggio(utente.uid);
-    setPersonaggio(p);
-    setHaPersonaggio(p !== null);
+    try {
+      const p = await getPersonaggio(utente.uid);
+      setPersonaggio(p);
+      setHaPersonaggio(p !== null);
+    } catch (e) {
+      console.error("Errore ricarica personaggio:", e);
+    }
   }, [utente]);
 
   const signOut = useCallback(async () => {
@@ -95,6 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         caricando,
         haPersonaggio,
         aggiornaStat,
+        salvaPersonaggio,
         signOut,
         ricaricaPersonaggio,
       }}
