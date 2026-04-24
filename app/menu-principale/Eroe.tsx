@@ -7,6 +7,7 @@ import {
   PixelRatio,
   ScrollView,
 } from "react-native";
+import type { DimensionValue } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -20,6 +21,11 @@ const ROSSO = "#EF4444";
 const BLU = "#3B82F6";
 const GIALLO = "#EAB308";
 const VERDE = "#22C55E";
+
+function toPerc(value: number, max: number): DimensionValue {
+  if (max <= 0) return "0%";
+  return `${Math.round(Math.max(0, Math.min(1, value / max)) * 100)}%`;
+}
 
 type StatBlockProps = { label: string; valore: number; colore?: string };
 
@@ -55,7 +61,7 @@ export default function Eroe() {
         <View style={s.avatarCircle}>
           <Ionicons name="person" size={norm(36)} color={GOLD} />
         </View>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={s.nomeEroe}>{personaggio.nome}</Text>
           <Text style={s.razzeEroe}>
             {personaggio.razza} • {personaggio.archetipo}
@@ -78,15 +84,7 @@ export default function Eroe() {
             <View key={b.label} style={s.barraRow}>
               <Text style={[s.barraLabel, { color: b.colore }]}>{b.label}</Text>
               <View style={s.barraTrack}>
-                <View
-                  style={[
-                    s.barraFill,
-                    {
-                      width: `${Math.round((b.v / b.max) * 100)}%` as any,
-                      backgroundColor: b.colore,
-                    },
-                  ]}
-                />
+                <View style={[s.barraFill, { width: toPerc(b.v, b.max), backgroundColor: b.colore }]} />
               </View>
               <Text style={[s.barraNum, { color: b.colore }]}>
                 {Math.round(b.v)}/{b.max}
@@ -104,10 +102,7 @@ export default function Eroe() {
             <View
               style={[
                 s.barraFill,
-                {
-                  width: `${Math.round(famePerc * 100)}%` as any,
-                  backgroundColor: famePerc > 0.3 ? VERDE : ROSSO,
-                },
+                { width: toPerc(famePerc, 1), backgroundColor: famePerc > 0.3 ? VERDE : ROSSO },
               ]}
             />
           </View>
@@ -117,7 +112,7 @@ export default function Eroe() {
         </View>
         {oreRimanenti < 12 && (
           <Text style={s.avviso}>
-            ⚠ Hai fame! Mangia entro {Math.round(oreRimanenti)} ore o morirai.
+            Hai fame! Mangia entro {Math.round(oreRimanenti)} ore o morirai.
           </Text>
         )}
       </View>
@@ -138,15 +133,7 @@ export default function Eroe() {
         <View style={s.barraRow}>
           <Text style={[s.barraLabel, { color: GOLD }]}>LVL {personaggio.livello}</Text>
           <View style={s.barraTrack}>
-            <View
-              style={[
-                s.barraFill,
-                {
-                  width: `${Math.round((personaggio.exp / personaggio.exp_max) * 100)}%` as any,
-                  backgroundColor: GOLD,
-                },
-              ]}
-            />
+            <View style={[s.barraFill, { width: toPerc(personaggio.exp, personaggio.exp_max), backgroundColor: GOLD }]} />
           </View>
           <Text style={[s.barraNum, { color: GOLD }]}>
             {personaggio.exp}/{personaggio.exp_max}
@@ -186,7 +173,6 @@ const s = StyleSheet.create({
   nomeEroe: { color: GOLD, fontWeight: "bold", fontSize: norm(18) },
   razzeEroe: { color: "#666", fontSize: norm(11), marginTop: 2 },
   oroBox: {
-    marginLeft: "auto",
     flexDirection: "row",
     alignItems: "center",
     gap: norm(4),
@@ -207,12 +193,7 @@ const s = StyleSheet.create({
     marginBottom: norm(10),
     gap: norm(10),
   },
-  sezioneTitolo: {
-    color: "#444",
-    fontSize: norm(10),
-    letterSpacing: 3,
-    fontWeight: "600",
-  },
+  sezioneTitolo: { color: "#444", fontSize: norm(10), letterSpacing: 3, fontWeight: "600" },
   barre: { gap: norm(10) },
   barraRow: { flexDirection: "row", alignItems: "center", gap: norm(8) },
   barraLabel: { fontSize: norm(10), fontWeight: "bold", width: norm(44) },

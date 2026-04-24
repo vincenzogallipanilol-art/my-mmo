@@ -5,7 +5,6 @@ import {
   setDoc,
   updateDoc,
   onSnapshot,
-  serverTimestamp,
 } from "firebase/firestore";
 
 export type Personaggio = {
@@ -54,7 +53,7 @@ export const PERSONAGGIO_INIZIALE: Omit<Personaggio, "nome" | "razza" | "archeti
 };
 
 function percRef(uid: string) {
-  return doc(db, "users", uid);
+  return doc(db, "users", uid, "personaggio", "main");
 }
 
 export async function getPersonaggio(uid: string): Promise<Personaggio | null> {
@@ -73,7 +72,7 @@ export async function aggiornaPersonaggio(
   uid: string,
   updates: Partial<Personaggio>
 ): Promise<void> {
-  await updateDoc(percRef(uid), updates as Record<string, unknown>);
+  await updateDoc(percRef(uid), updates);
 }
 
 export function listenPersonaggio(
@@ -85,10 +84,17 @@ export function listenPersonaggio(
   });
 }
 
-export function calcolaStatDaRazza(razza: Record<string, any>, archetipo: Record<string, any>) {
-  const hpMax = Number(razza.hp || 100);
-  const vigMax = Number(razza.vig || 50);
-  const manaMax = Number(razza.man || 50);
+export function calcolaStatDaRazza(
+  razza: Record<string, string | number>,
+  archetipo: Record<string, string | number>
+): Pick<
+  Personaggio,
+  | "hp" | "hp_max" | "mana" | "mana_max" | "vigore" | "vigore_max"
+  | "stat_for" | "stat_int" | "stat_vel" | "stat_res" | "stat_luk"
+> {
+  const hpMax = Number(razza.hp ?? 100);
+  const vigMax = Number(razza.vig ?? 50);
+  const manaMax = Number(razza.man ?? 50);
 
   return {
     hp: hpMax,
@@ -97,10 +103,10 @@ export function calcolaStatDaRazza(razza: Record<string, any>, archetipo: Record
     mana_max: manaMax,
     vigore: vigMax,
     vigore_max: vigMax,
-    stat_for: Number(razza.for || 10) + Number(archetipo.for || 0),
-    stat_int: Number(razza.int || 10) + Number(archetipo.int || 0),
-    stat_vel: Number(razza.vel || 10) + Number(archetipo.vel || 0),
-    stat_res: Number(razza.res || 10) + Number(archetipo.res || 0),
-    stat_luk: Number(razza.luk || 10) + Number(archetipo.luk || 0),
+    stat_for: Number(razza.for ?? 10) + Number(archetipo.for ?? 0),
+    stat_int: Number(razza.int ?? 10) + Number(archetipo.int ?? 0),
+    stat_vel: Number(razza.vel ?? 10) + Number(archetipo.vel ?? 0),
+    stat_res: Number(razza.res ?? 10) + Number(archetipo.res ?? 0),
+    stat_luk: Number(razza.luk ?? 10) + Number(archetipo.luk ?? 0),
   };
 }

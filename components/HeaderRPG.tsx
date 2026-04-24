@@ -7,6 +7,7 @@ import {
   PixelRatio,
   Platform,
 } from "react-native";
+import type { DimensionValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
@@ -21,6 +22,11 @@ const ROSSO = "#EF4444";
 const BLU = "#3B82F6";
 const GIALLO = "#EAB308";
 
+function perc(value: number, max: number): DimensionValue {
+  if (max <= 0) return "0%";
+  return `${Math.round(Math.max(0, Math.min(1, value / max)) * 100)}%`;
+}
+
 type BarraProps = {
   valore: number;
   max: number;
@@ -29,17 +35,11 @@ type BarraProps = {
 };
 
 function BarraVita({ valore, max, colore, etichetta }: BarraProps) {
-  const perc = max > 0 ? Math.max(0, Math.min(1, valore / max)) : 0;
   return (
     <View style={s.barraWrapper}>
       <Text style={s.barraLabel}>{etichetta}</Text>
       <View style={s.barraTrack}>
-        <View
-          style={[
-            s.barraFill,
-            { width: `${Math.round(perc * 100)}%` as any, backgroundColor: colore },
-          ]}
-        />
+        <View style={[s.barraFill, { width: perc(valore, max), backgroundColor: colore }]} />
       </View>
       <Text style={[s.barraValore, { color: colore }]}>
         {Math.round(valore)}/{max}
@@ -55,11 +55,6 @@ export default function HeaderRPG() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   if (!personaggio) return null;
-
-  const expPerc =
-    personaggio.exp_max > 0
-      ? personaggio.exp / personaggio.exp_max
-      : 0;
 
   return (
     <View style={[s.container, { paddingTop: topPad + norm(4) }]}>
@@ -85,33 +80,16 @@ export default function HeaderRPG() {
       </View>
 
       <View style={s.expBar}>
-        <View
-          style={[s.expFill, { width: `${Math.round(expPerc * 100)}%` as any }]}
-        />
+        <View style={[s.expFill, { width: perc(personaggio.exp, personaggio.exp_max) }]} />
       </View>
       <Text style={s.expTxt}>
         EXP {personaggio.exp}/{personaggio.exp_max}
       </Text>
 
       <View style={s.barre}>
-        <BarraVita
-          valore={personaggio.hp}
-          max={personaggio.hp_max}
-          colore={ROSSO}
-          etichetta="HP"
-        />
-        <BarraVita
-          valore={personaggio.mana}
-          max={personaggio.mana_max}
-          colore={BLU}
-          etichetta="MP"
-        />
-        <BarraVita
-          valore={personaggio.vigore}
-          max={personaggio.vigore_max}
-          colore={GIALLO}
-          etichetta="VIG"
-        />
+        <BarraVita valore={personaggio.hp} max={personaggio.hp_max} colore={ROSSO} etichetta="HP" />
+        <BarraVita valore={personaggio.mana} max={personaggio.mana_max} colore={BLU} etichetta="MP" />
+        <BarraVita valore={personaggio.vigore} max={personaggio.vigore_max} colore={GIALLO} etichetta="VIG" />
       </View>
     </View>
   );
@@ -193,9 +171,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     gap: norm(8),
   },
-  barraWrapper: {
-    flex: 1,
-  },
+  barraWrapper: { flex: 1 },
   barraLabel: {
     color: "#888",
     fontSize: norm(8),
