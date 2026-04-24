@@ -1,9 +1,5 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import {
-  getAuth,
-  initializeAuth,
-  getReactNativePersistence,
-} from "firebase/auth";
+import { getAuth, initializeAuth, type Persistence } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -20,13 +16,28 @@ const firebaseConfig = {
 const isNewApp = getApps().length === 0;
 const app = isNewApp ? initializeApp(firebaseConfig) : getApp();
 
+/**
+ * getReactNativePersistence is exported by @firebase/auth's React Native
+ * bundle (resolved by Metro via the "react-native" exports condition) but is
+ * absent from the TypeScript types that tsc uses (the browser-targeted types).
+ * We require it at runtime and cast to the correct Persistence-factory type.
+ */
+function buildReactNativePersistence(
+  storage: typeof AsyncStorage
+): Persistence {
+  const { getReactNativePersistence } = require("firebase/auth") as {
+    getReactNativePersistence: (storage: typeof AsyncStorage) => Persistence;
+  };
+  return getReactNativePersistence(storage);
+}
+
 function buildAuth() {
   if (Platform.OS === "web") {
     return getAuth(app);
   }
   if (isNewApp) {
     return initializeAuth(app, {
-      persistence: getReactNativePersistence(AsyncStorage),
+      persistence: buildReactNativePersistence(AsyncStorage),
     });
   }
   return getAuth(app);

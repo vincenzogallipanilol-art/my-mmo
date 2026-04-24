@@ -71,8 +71,9 @@ export default function Login() {
         setCaricando(false);
         await promptAsync();
       }
-    } catch (e: any) {
-      setErrore(e?.message || "Errore di accesso. Riprova.");
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Errore di accesso. Riprova.";
+      setErrore(msg);
       setCaricando(false);
     }
   }
