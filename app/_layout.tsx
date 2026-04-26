@@ -1,9 +1,5 @@
 import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
+  Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts,
 } from "@expo-google-fonts/inter";
 import { router, Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -16,26 +12,27 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 SplashScreen.preventAutoHideAsync();
 
 function GatewayNavigation() {
-  const { utente, caricando, haPersonaggio } = useAuth();
+  const { utente, caricando, personaggioAttivo } = useAuth();
   const segments = useSegments();
 
   useEffect(() => {
     if (caricando) return;
 
-    const inMenu = segments[0] === "menu-principale";
-    const inCreazione = segments[0] === "CreazionePersonaggio";
-    const inLogin = segments[0] === "Login";
+    const inMenu       = segments[0] === "menu-principale";
+    const inSelezione  = segments[0] === "SelezionePersonaggio";
+    const inCreazione  = segments[0] === "CreazionePersonaggio";
+    const inLogin      = segments[0] === "Login";
 
     if (!utente) {
       if (!inLogin) router.replace("/Login");
-    } else if (!haPersonaggio) {
-      if (!inCreazione) router.replace("/CreazionePersonaggio");
+    } else if (!personaggioAttivo) {
+      if (!inSelezione && !inCreazione) router.replace("/SelezionePersonaggio");
     } else {
-      if (inLogin || inCreazione || segments[0] === "index" || !segments[0]) {
+      if (inLogin || inSelezione || inCreazione || segments[0] === "index" || !segments[0]) {
         router.replace("/menu-principale/Home");
       }
     }
-  }, [utente, caricando, haPersonaggio, segments]);
+  }, [utente, caricando, personaggioAttivo, segments]);
 
   return null;
 }
@@ -47,6 +44,7 @@ function RootLayoutNav() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="Login" />
+        <Stack.Screen name="SelezionePersonaggio" />
         <Stack.Screen name="CreazionePersonaggio" />
         <Stack.Screen name="menu-principale" />
         <Stack.Screen name="+not-found" />
@@ -57,16 +55,11 @@ function RootLayoutNav() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
+    Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
   });
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
+    if (fontsLoaded || fontError) SplashScreen.hideAsync();
   }, [fontsLoaded, fontError]);
 
   if (!fontsLoaded && !fontError) return null;

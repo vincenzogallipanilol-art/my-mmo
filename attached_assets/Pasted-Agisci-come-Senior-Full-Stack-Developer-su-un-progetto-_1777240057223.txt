@@ -1,0 +1,171 @@
+Agisci come Senior Full-Stack Developer su un progetto Expo Router + Firebase esistente.
+NON installare nuove librerie salvo quelle indicate. NON usare Tailwind o framer-motion.
+Usa React Native StyleSheet e react-native-reanimated (già installato).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. SISTEMA MULTI-PERSONAGGIO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Struttura Firestore:
+- Collection: "utenti/{uid}/personaggi/{personaggio_id}"
+- Ogni utente può avere fino a 3 personaggi.
+- Il documento utente "utenti/{uid}" ha solo: { slot_attivo: string | null }
+
+Modifica AuthContext.tsx:
+- Dopo il login carica tutti i documenti da "utenti/{uid}/personaggi" (max 3).
+- Aggiungi al context: personaggi: Personaggio[], personaggioAttivo: Personaggio | null,
+  setSlotAttivo(id: string): void
+- setSlotAttivo aggiorna slot_attivo su Firestore e imposta personaggioAttivo.
+
+Nuova schermata: app/SelezionePersonaggio.tsx
+- Mostrata dopo il login se slot_attivo è null o il personaggio non esiste più.
+- Layout: 3 card verticali con stile Minimal Gold (#0D0D0D bg, #D4AF37 bordi).
+- Card occupata: mostra Nome, Nome_Razza, Livello, pulsante "Gioca" (oro pieno),
+  pulsante "Elimina" (rosso, con Alert di conferma).
+- Card vuota: mostra icona "+" e testo "Crea Nuovo" → naviga a /CreazionePersonaggio
+  passando il numero slot come param.
+
+Aggiorna il flusso in app/_layout.tsx:
+- Login → SelezionePersonaggio → Home (se slot_attivo già valido salta selezione)
+
+Aggiorna lib/firestore.ts:
+- Tutte le funzioni (aggiornaPersonaggio, ecc.) usano il path
+  "utenti/{uid}/personaggi/{personaggio_id}"
+- nuovoPersonaggioBase() aggiunge: id: string (uuid generato lato client)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. HEADER VISIBILE SOLO IN HOME
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+In app/menu-principale/_layout.tsx:
+- Importa usePathname da expo-router.
+- Renderizza <HeaderRPG /> solo se pathname === "/menu-principale/Home".
+- Negli altri tab (Store, Missioni, Borsa, Eroe) l'header non viene montato.
+
+Aggiorna components/HeaderRPG.tsx — barre di stato grafiche:
+Sostituisci i testi numerici con progress bar.
+Ogni barra: View container grigio scuro (#1a1a1a), View interna colorata con
+width calcolata come percentuale (valore/massimo * 100 + "%").
+
+Colori e label:
+  ❤ HP: #C0392B | ⚡ Vigore: #F39C12 | 💧 Mana: #2980B9
+  
+EXP: barra viola #8E44AD sotto le tre barre, full-width.
+Sopra la barra EXP: testo centrato "Livello X" in #D4AF37, fontSize 11.
+Rimuovi il badge circolare livello.
+Affianco alle barre: icona oro + saldo (già presente, mantieni).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. ECONOMIA TRE VALUTE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Aggiungi a nuovoPersonaggioBase() in firestore.ts:
+  argento: 500,
+  oro: 0,
+  diamanti: 0,
+
+Aggiungi al tipo Personaggio:
+  argento: number
+  oro: number
+  diamanti: number
+
+Conversione (costante in firestore.ts):
+  export const ARGENTO_PER_ORO = 500;
+
+In HeaderRPG.tsx: mostra le tre valute in fila orizzontale:
+  🪙 {argento}Ag  |  ⭕ {oro}Au  |  💎 {diamanti}Di
+(Rimuovi il singolo campo "oro" precedente dalla UI dell'header.)
+
+In Store.tsx: aggiungi tab "Premium" con 3 item placeholder
+acquistabili solo con Diamanti. Mostra badge 💎 sul prezzo invece di 🪙.
+Se diamanti insufficienti: Alert "Diamanti insufficienti."
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. MECCANICA "FAI UN PASSO"
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+In app/menu-principale/Home.tsx aggiungi sotto la sezione NPC:
+
+Stato locale:
+  const [tickAttivo, setTickAttivo] = useState(false);
+  const [progresso, setProgresso] = useState(0);
+  const [risultato, setRisultato] = useState<EventoPasso | null>(null);
+
+Tipo EventoPasso:
+  type EventoPasso =
+    | { tipo: "niente"; testo: string }
+    | { tipo: "monete"; quantita: number; valuta: "argento" }
+    | { tipo: "loot"; item_id: string }
+    | { tipo: "npc"; npc_id: string; testo: string }
+    | { tipo: "creatura"; nome: string; luk_creatura: number;
+        loot_id: string; exp: number }
+    | { tipo: "mercante"; items: string[] }
+
+Pulsante "🚶 Fai un Passo":
+- Disabilitato se tickAttivo === true.
+- Al tap: setTickAttivo(true), avvia un Animated.timing su progresso
+  da 0 a 1 in 2000ms. Al completamento: chiama generaEventoPasso().
+- La barra di caricamento è una View con width animata (#D4AF37 su #1a1a1a).
+
+Funzione generaEventoPasso():
+  const rand = Math.random();
+  if (rand < 0.20) → tipo: "niente", testo: "Cammini tranquillamente."
+  if (rand < 0.40) → tipo: "monete", quantita: Math.floor(Math.random()*20)+5
+  if (rand < 0.55) → tipo: "loot", item_id: item casuale da ITEMS
+  if (rand < 0.70) → tipo: "npc", npc_id: npc casuale dal luogo corrente
+  if (rand < 0.85) → tipo: "creatura" (vedi sotto)
+  else             → tipo: "mercante", items: 3 item casuali da ITEMS
+
+Creatura casuale (tabella hardcoded in Home.tsx):
+  const CREATURE_ZONA: Record<string, Creatura[]> dove Creatura = 
+  { nome: string; luk: number; exp: number; loot_id: string }
+  
+  Esempio per Loc_0002 (Mythalia):
+  [
+    { nome: "Ratto di Fogna",  luk: 1, exp: 15,  loot_id: "itm_12" },
+    { nome: "Lupo Randagio",   luk: 3, exp: 40,  loot_id: "wpn_01" },
+    { nome: "Brigante",        luk: 4, exp: 80,  loot_id: "itm_02" },
+    { nome: "Goblin Lacché",   luk: 2, exp: 30,  loot_id: "itm_01" },
+  ]
+  Per zone non mappate: usa creature di Mythalia come fallback.
+
+Gestione risultato in Modal (usa Modal di React Native):
+- tipo "niente": testo semplice, pulsante "OK".
+- tipo "monete": testo "Hai trovato X argento!", aggiorna argento su Firestore.
+- tipo "loot": "Hai trovato [nome item]!", aggiunge a inventario su Firestore.
+- tipo "npc": mostra nome NPC + "Ti offre una missione" + pulsante "Accetta"
+  (aggiunge quest a quest_attive) + "Ignora".
+- tipo "creatura": mostra nome creatura, pulsante "⚔️ Combatti" e "🏃 Ignora".
+    - Combatti: aggiunge loot a inventario + exp al personaggio. Aggiorna Firestore.
+    - Ignora: successo se p.luk > creatura.luk → "Sei riuscito a evitarlo."
+              fallimento → "Non sei riuscito a fuggire! Perdi 5 HP." Aggiorna Firestore.
+- tipo "mercante": mostra 3 card item con prezzo scontato del 30%.
+  Ogni card ha pulsante "Compra" che scala argento e aggiunge item.
+
+Dopo chiusura modal: setTickAttivo(false), setProgresso(0), setRisultato(null).
+
+Salva su Firestore ogni modifica (argento, inventario, exp, hp, quest_attive)
+usando la funzione aggiornaPersonaggio() esistente.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. EXP E LIVELLO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Aggiungi a firestore.ts:
+  export function expPerLivello(livello: number): number {
+    return livello * 100; // 100 exp per lv1→2, 200 per lv2→3, ecc.
+  }
+
+Dopo ogni aggiunta di exp (combattimento o quest): chiama checkLevelUp().
+  function checkLevelUp(p: Personaggio): Partial<Personaggio> {
+    let { exp, livello, hp_max, mana_max, vigore_max } = p;
+    while (exp >= expPerLivello(livello)) {
+      exp -= expPerLivello(livello);
+      livello++;
+      hp_max += 5;
+      mana_max += 3;
+      vigore_max += 3;
+    }
+    return { exp, livello, hp_max, mana_max, vigore_max };
+  }
+Aggiorna Firestore con il risultato e mostra Alert "🎉 Livello [X] raggiunto!"

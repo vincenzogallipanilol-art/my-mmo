@@ -1,4 +1,4 @@
-import { Tabs } from "expo-router";
+import { Tabs, usePathname } from "expo-router";
 import { Platform, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
@@ -10,9 +10,12 @@ const GOLD = "#D4AF37";
 const TAB_BAR_HEIGHT = Platform.OS === "web" ? 84 : 64;
 
 export default function TabLayout() {
+  const pathname = usePathname();
+  const showHeader = pathname === "/menu-principale/Home";
+
   return (
     <View style={{ flex: 1, backgroundColor: "#0A0A0A" }}>
-      <HeaderRPG />
+      {showHeader && <HeaderRPG />}
       <Tabs
         screenOptions={{
           tabBarActiveTintColor: GOLD,
@@ -26,10 +29,7 @@ export default function TabLayout() {
             paddingBottom: Platform.OS === "web" ? 34 : 8,
             paddingTop: 8,
           },
-          tabBarLabelStyle: {
-            fontSize: 10,
-            fontWeight: "600",
-          },
+          tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
         }}
       >
         <Tabs.Screen

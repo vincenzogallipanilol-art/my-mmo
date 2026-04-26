@@ -9,11 +9,12 @@ import { useAuth } from "@/contexts/AuthContext";
 const { width: W } = Dimensions.get("window");
 const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
-const GOLD  = "#D4AF37";
-const BG    = "#0D0D0D";
-const ROSSO = "#EF4444";
-const BLU   = "#3B82F6";
-const GIALLO = "#EAB308";
+const GOLD   = "#D4AF37";
+const BG     = "#0D0D0D";
+const HP_C   = "#C0392B";
+const VIG_C  = "#F39C12";
+const MANA_C = "#2980B9";
+const EXP_C  = "#8E44AD";
 
 function perc(value: number, max: number): DimensionValue {
   if (max <= 0) return "0%";
@@ -40,60 +41,73 @@ export default function HeaderRPG() {
 
   return (
     <View style={[s.container, { paddingTop: topPad + norm(4) }]}>
+      {/* Riga nome */}
       <View style={s.row1}>
-        <View style={s.lvBadge}>
-          <Text style={s.lvNum}>{p.livello}</Text>
-          <Text style={s.lvLabel}>LVL</Text>
-        </View>
         <View style={s.nomeBox}>
           <Text style={s.nome} numberOfLines={1}>{p.nome.toUpperCase()}</Text>
           <Text style={s.razze}>{p.nome_razza}</Text>
         </View>
-        <View style={s.oroBox}>
-          <Text style={s.oroIcon}>🪙</Text>
-          <Text style={s.oroVal}>{p.oro}</Text>
+        {/* Tre valute */}
+        <View style={s.valuteRow}>
+          <View style={s.valutaChip}>
+            <Text style={s.valutaTxt}>🪙 {p.argento}Ag</Text>
+          </View>
+          <View style={s.valutaChip}>
+            <Text style={s.valutaTxt}>⭕ {p.oro}Au</Text>
+          </View>
+          <View style={s.valutaChip}>
+            <Text style={s.valutaTxt}>💎 {p.diamanti}Di</Text>
+          </View>
         </View>
       </View>
-      <View style={s.expTrack}>
-        <View style={[s.expFill, { width: perc(p.exp, expMax) }]} />
-      </View>
-      <Text style={s.expTxt}>EXP {p.exp}/{expMax}</Text>
+
+      {/* Barre HP / Vigore / Mana */}
       <View style={s.bars}>
         {[
-          { icon: "❤️", v: p.hp,     max: p.hp_max,     c: ROSSO  },
-          { icon: "⚡",  v: p.vigore, max: p.vigore_max, c: GIALLO },
-          { icon: "💧",  v: p.mana,   max: p.mana_max,   c: BLU    },
+          { icon: "❤", v: p.hp,     max: p.hp_max,     c: HP_C   },
+          { icon: "⚡",  v: p.vigore, max: p.vigore_max, c: VIG_C  },
+          { icon: "💧",  v: p.mana,   max: p.mana_max,   c: MANA_C },
         ].map((b) => (
           <View key={b.icon} style={s.barRow}>
             <Text style={s.barIcon}>{b.icon}</Text>
             <Bar value={b.v} max={b.max} color={b.c} />
-            <Text style={[s.barNum, { color: b.c }]}>{Math.round(b.v)}/{b.max}</Text>
           </View>
         ))}
+      </View>
+
+      {/* EXP bar + livello */}
+      <Text style={s.lvLabel}>Livello {p.livello}</Text>
+      <View style={s.expTrack}>
+        <View style={[s.expFill, { width: perc(p.exp, expMax), backgroundColor: EXP_C }]} />
       </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  container:{ backgroundColor: BG, paddingHorizontal: norm(12), paddingBottom: norm(8), borderBottomWidth: 1, borderBottomColor: GOLD + "30" },
-  row1:     { flexDirection: "row", alignItems: "center", gap: norm(10), marginBottom: norm(6) },
-  lvBadge:  { width: norm(38), height: norm(38), borderRadius: norm(19), backgroundColor: GOLD, alignItems: "center", justifyContent: "center" },
-  lvNum:    { color: "#000", fontWeight: "800", fontSize: norm(13) },
-  lvLabel:  { color: "#000", fontSize: norm(7), fontWeight: "800", letterSpacing: 1 },
-  nomeBox:  { flex: 1 },
-  nome:     { color: GOLD, fontWeight: "bold", fontSize: norm(13), letterSpacing: 1 },
-  razze:    { color: "#666", fontSize: norm(10), marginTop: 1 },
-  oroBox:   { flexDirection: "row", alignItems: "center", gap: norm(4), backgroundColor: GOLD + "15", paddingHorizontal: norm(8), paddingVertical: norm(4), borderRadius: norm(12), borderWidth: 1, borderColor: GOLD + "40" },
-  oroIcon:  { fontSize: norm(12) },
-  oroVal:   { color: GOLD, fontWeight: "bold", fontSize: norm(12) },
-  expTrack: { height: norm(3), backgroundColor: "#222", borderRadius: 2, marginBottom: norm(2), overflow: "hidden" },
-  expFill:  { height: "100%", backgroundColor: GOLD, borderRadius: 2 },
-  expTxt:   { color: "#444", fontSize: norm(9), letterSpacing: 1, marginBottom: norm(6) },
-  bars:     { flexDirection: "row", gap: norm(8) },
-  barRow:   { flex: 1, flexDirection: "column", gap: norm(2) },
-  barIcon:  { fontSize: norm(9) },
-  barTrack: { flex: 1, height: norm(5), backgroundColor: "#1A1A1A", borderRadius: 3, overflow: "hidden" },
-  barFill:  { height: "100%", borderRadius: 3 },
-  barNum:   { fontSize: norm(8), fontWeight: "600" },
+  container: {
+    backgroundColor: BG,
+    paddingHorizontal: norm(12),
+    paddingBottom: norm(8),
+    borderBottomWidth: 1,
+    borderBottomColor: GOLD + "30",
+  },
+  row1:       { flexDirection: "row", alignItems: "center", gap: norm(8), marginBottom: norm(6) },
+  nomeBox:    { flex: 1 },
+  nome:       { color: GOLD, fontWeight: "bold", fontSize: norm(13), letterSpacing: 1 },
+  razze:      { color: "#666", fontSize: norm(10), marginTop: 1 },
+
+  valuteRow:  { flexDirection: "row", gap: norm(4) },
+  valutaChip: { backgroundColor: GOLD + "12", paddingHorizontal: norm(6), paddingVertical: norm(3), borderRadius: norm(6), borderWidth: 1, borderColor: GOLD + "30" },
+  valutaTxt:  { color: GOLD, fontSize: norm(9), fontWeight: "600" },
+
+  bars:       { flexDirection: "row", gap: norm(8), marginBottom: norm(4) },
+  barRow:     { flex: 1, flexDirection: "row", alignItems: "center", gap: norm(4) },
+  barIcon:    { fontSize: norm(9) },
+  barTrack:   { flex: 1, height: norm(6), backgroundColor: "#1a1a1a", borderRadius: 3, overflow: "hidden" },
+  barFill:    { height: "100%", borderRadius: 3 },
+
+  lvLabel:    { color: GOLD, fontSize: norm(11), textAlign: "center", marginBottom: norm(2) },
+  expTrack:   { height: norm(4), backgroundColor: "#1a1a1a", borderRadius: 2, overflow: "hidden" },
+  expFill:    { height: "100%", borderRadius: 2 },
 });

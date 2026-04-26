@@ -7,14 +7,14 @@ const REGEN_PERC    = 0.05;
 const PENALITA_FAME = 0.10;
 
 export function useSistemaGioco() {
-  const { utente, personaggio } = useAuth();
-  const refPG = useRef(personaggio);
+  const { utente, personaggioAttivo } = useAuth();
+  const refPG  = useRef(personaggioAttivo);
   const refUID = useRef(utente?.uid);
 
   useEffect(() => {
-    refPG.current  = personaggio;
+    refPG.current  = personaggioAttivo;
     refUID.current = utente?.uid;
-  }, [personaggio, utente]);
+  }, [personaggioAttivo, utente]);
 
   useEffect(() => {
     if (!utente) return;
@@ -30,15 +30,14 @@ export function useSistemaGioco() {
       /* ── FAME ── */
       const secsPassati = (now - (p.ultima_fame_update ?? now)) / 1000;
       const nuovaFame   = Math.max(0, (p.contatore_fame ?? 0) - secsPassati);
-      aggiornamenti.contatore_fame      = Math.round(nuovaFame);
-      aggiornamenti.ultima_fame_update  = now;
+      aggiornamenti.contatore_fame     = Math.round(nuovaFame);
+      aggiornamenti.ultima_fame_update = now;
 
       if (nuovaFame <= 0 && p.hp > 0) {
-        const hpPenalizzato = Math.max(0, p.hp - Math.ceil(p.hp_max * PENALITA_FAME));
-        aggiornamenti.hp = hpPenalizzato;
+        aggiornamenti.hp = Math.max(0, p.hp - Math.ceil(p.hp_max * PENALITA_FAME));
       }
 
-      /* ── REGEN MANA + VIGORE (ogni 5 min) ── */
+      /* ── REGEN MANA + VIGORE ── */
       const minsPassati = (now - (p.ultima_regen_update ?? now)) / 60000;
       const ticksFull   = Math.floor(minsPassati / 5);
 
@@ -51,7 +50,7 @@ export function useSistemaGioco() {
       }
 
       try {
-        await aggiornaPersonaggio(uid, aggiornamenti);
+        await aggiornaPersonaggio(uid, p.id, aggiornamenti);
       } catch (e) {
         console.error("Errore tick sistema gioco:", e);
       }

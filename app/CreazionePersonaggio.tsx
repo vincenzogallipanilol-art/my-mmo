@@ -3,7 +3,7 @@ import {
   View, Text, StyleSheet, ScrollView, TextInput,
   TouchableOpacity, Platform, ActivityIndicator, Alert,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RAZZE, Razza } from "@/lib/data/razze";
 import { nuovoPersonaggioBase } from "@/lib/firestore";
@@ -17,11 +17,7 @@ const TEXT = "#F5F5F5";
 const DIM = "#888";
 
 const STAT_COLORS: Record<string, string> = {
-  for: "#E74C3C",
-  int: "#3498DB",
-  vel: "#2ECC71",
-  res: "#95A5A6",
-  luk: "#F1C40F",
+  for: "#E74C3C", int: "#3498DB", vel: "#2ECC71", res: "#95A5A6", luk: "#F1C40F",
 };
 
 function StatBar({ label, value, color }: { label: string; value: number; color: string }) {
@@ -66,9 +62,9 @@ function RazzaCard({ razza, selected, onSelect }: { razza: Razza; selected: bool
 }
 
 export default function CreazionePersonaggio() {
-  const router = useRouter();
+  const { slot } = useLocalSearchParams<{ slot?: string }>();
   const insets = useSafeAreaInsets();
-  const { salvaPersonaggio, ricaricaPersonaggio, utente } = useAuth();
+  const { creaPersonaggio, utente } = useAuth();
 
   const [step, setStep] = useState<"razza" | "nome">("razza");
   const [razzaScelta, setRazzaScelta] = useState<Razza | null>(null);
@@ -87,12 +83,10 @@ export default function CreazionePersonaggio() {
     setSalvando(true);
     try {
       const pg = nuovoPersonaggioBase(utente.uid, nome.trim(), razzaScelta);
-      await salvaPersonaggio(pg);
-      await ricaricaPersonaggio();
+      await creaPersonaggio(pg);
       router.replace("/menu-principale/Home");
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Errore creazione personaggio.";
-      Alert.alert("Errore", msg);
+      Alert.alert("Errore", e instanceof Error ? e.message : "Errore creazione personaggio.");
     } finally {
       setSalvando(false);
     }
@@ -104,7 +98,8 @@ export default function CreazionePersonaggio() {
         <>
           <View style={s.header}>
             <Text style={s.title}>Scegli la tua Razza</Text>
-            <Text style={s.subtitle}>La razza determina le tue statistiche base</Text>
+            {slot && <Text style={s.subtitle}>Slot {slot} — La razza determina le tue statistiche base</Text>}
+            {!slot && <Text style={s.subtitle}>La razza determina le tue statistiche base</Text>}
           </View>
           <ScrollView style={s.scroll} contentContainerStyle={{ paddingBottom: botPad + 24 }}>
             {RAZZE.map((r) => (
@@ -158,38 +153,38 @@ export default function CreazionePersonaggio() {
 }
 
 const s = StyleSheet.create({
-  container:   { flex: 1, backgroundColor: BG },
-  header:      { paddingHorizontal: 20, paddingVertical: 16, alignItems: "center" },
-  title:       { color: GOLD, fontSize: 24, fontWeight: "700", textAlign: "center" },
-  subtitle:    { color: DIM, fontSize: 13, marginTop: 4, textAlign: "center" },
-  scroll:      { flex: 1, paddingHorizontal: 16 },
-  card:        { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, marginBottom: 16, padding: 16 },
-  cardSelected:{ borderColor: GOLD, borderWidth: 2 },
-  cardTitle:   { color: GOLD, fontSize: 20, fontWeight: "700", marginBottom: 12 },
-  statsGrid:   { gap: 4, marginBottom: 12 },
-  statRow:     { flexDirection: "row", alignItems: "center", gap: 8 },
-  statLabel:   { color: DIM, fontSize: 11, fontWeight: "700", width: 28 },
-  statTrack:   { flex: 1, height: 6, backgroundColor: "#222", borderRadius: 3, overflow: "hidden" },
-  statFill:    { height: 6, borderRadius: 3 },
-  statVal:     { color: TEXT, fontSize: 12, fontWeight: "600", width: 20, textAlign: "right" },
-  cardMeta:    { gap: 4, marginBottom: 12 },
-  row:         { flexDirection: "row", flexWrap: "wrap" },
-  metaLabel:   { color: DIM, fontSize: 12 },
-  metaVal:     { color: TEXT, fontSize: 12, fontWeight: "600" },
-  abilitaText: { color: "#A8D8A8", fontSize: 12, marginTop: 4 },
-  bonusText:   { color: "#4ECDC4", fontSize: 12 },
-  malusText:   { color: "#E74C3C", fontSize: 12 },
-  btn:         { backgroundColor: BORDER, borderRadius: 8, paddingVertical: 10, alignItems: "center" },
-  btnSelected: { backgroundColor: GOLD },
-  btnText:     { color: TEXT, fontWeight: "700", fontSize: 14 },
-  continueBtn: { backgroundColor: GOLD, borderRadius: 12, paddingVertical: 16, alignItems: "center", marginVertical: 16 },
+  container:       { flex: 1, backgroundColor: BG },
+  header:          { paddingHorizontal: 20, paddingVertical: 16, alignItems: "center" },
+  title:           { color: GOLD, fontSize: 24, fontWeight: "700", textAlign: "center" },
+  subtitle:        { color: DIM, fontSize: 13, marginTop: 4, textAlign: "center" },
+  scroll:          { flex: 1, paddingHorizontal: 16 },
+  card:            { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, marginBottom: 16, padding: 16 },
+  cardSelected:    { borderColor: GOLD, borderWidth: 2 },
+  cardTitle:       { color: GOLD, fontSize: 20, fontWeight: "700", marginBottom: 12 },
+  statsGrid:       { gap: 4, marginBottom: 12 },
+  statRow:         { flexDirection: "row", alignItems: "center", gap: 8 },
+  statLabel:       { color: DIM, fontSize: 11, fontWeight: "700", width: 28 },
+  statTrack:       { flex: 1, height: 6, backgroundColor: "#222", borderRadius: 3, overflow: "hidden" },
+  statFill:        { height: 6, borderRadius: 3 },
+  statVal:         { color: TEXT, fontSize: 12, fontWeight: "600", width: 20, textAlign: "right" },
+  cardMeta:        { gap: 4, marginBottom: 12 },
+  row:             { flexDirection: "row", flexWrap: "wrap" },
+  metaLabel:       { color: DIM, fontSize: 12 },
+  metaVal:         { color: TEXT, fontSize: 12, fontWeight: "600" },
+  abilitaText:     { color: "#A8D8A8", fontSize: 12, marginTop: 4 },
+  bonusText:       { color: "#4ECDC4", fontSize: 12 },
+  malusText:       { color: "#E74C3C", fontSize: 12 },
+  btn:             { backgroundColor: BORDER, borderRadius: 8, paddingVertical: 10, alignItems: "center" },
+  btnSelected:     { backgroundColor: GOLD },
+  btnText:         { color: TEXT, fontWeight: "700", fontSize: 14 },
+  continueBtn:     { backgroundColor: GOLD, borderRadius: 12, paddingVertical: 16, alignItems: "center", marginVertical: 16 },
   continueBtnText: { color: BG, fontSize: 16, fontWeight: "800" },
-  disabled:    { opacity: 0.4 },
-  nomeContainer:{ flex: 1, paddingHorizontal: 24, paddingTop: 24, gap: 16 },
-  backBtn:     { alignSelf: "flex-start" },
-  backText:    { color: GOLD, fontSize: 14 },
-  razzaBadge:  { backgroundColor: PANEL, borderRadius: 8, padding: 12, borderWidth: 1, borderColor: BORDER, alignSelf: "flex-start" },
-  razzaBadgeText: { color: GOLD, fontWeight: "700" },
-  input:       { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: 18, padding: 16 },
-  hint:        { color: DIM, fontSize: 12 },
+  disabled:        { opacity: 0.4 },
+  nomeContainer:   { flex: 1, paddingHorizontal: 24, paddingTop: 24, gap: 16 },
+  backBtn:         { alignSelf: "flex-start" },
+  backText:        { color: GOLD, fontSize: 14 },
+  razzaBadge:      { backgroundColor: PANEL, borderRadius: 8, padding: 12, borderWidth: 1, borderColor: BORDER, alignSelf: "flex-start" },
+  razzaBadgeText:  { color: GOLD, fontWeight: "700" },
+  input:           { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: 18, padding: 16 },
+  hint:            { color: DIM, fontSize: 12 },
 });
