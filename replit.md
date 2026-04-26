@@ -124,8 +124,20 @@ Firebase reads config from `EXPO_PUBLIC_FIREBASE_*` Replit Secrets. If secrets a
 
 To enable login: set all 6 `EXPO_PUBLIC_FIREBASE_*` secrets in Replit Secrets panel and restart the Start Frontend workflow.
 
-## Deleted Files (cleanup)
+## Project Cleanup (April 2026)
 
-- `src/` directory (old Logica, Componenti, Database, Stili — never imported by app)
-- `patches/` directory (metro-file-map patch — no longer needed)
-- `components/KeyboardAwareScrollViewCompat.tsx` (unused)
+Files/folders removed:
+- `server/` (Express backend — app is now Firebase-only)
+- `shared/` (Drizzle schema)
+- `attached_assets/` (reference ZIP, xlsx, prompt files)
+- `assets/database/` (Classi.csv, Razze.csv, Archetipi.csv)
+- `.aaltro/` (backup folder)
+- `drizzle.config.ts`
+- `lib/query-client.ts`
+- `components/KeyboardAwareScrollViewCompat.tsx`
+
+Code changes:
+- `app/_layout.tsx`: Removed QueryClientProvider wrapper (no longer needed)
+- `tsconfig.json`: Removed `@shared/*` path alias
+
+Note: `package.json` still lists server-related packages (express, drizzle-orm, etc.) as declared deps — they are not imported by any source file and do not affect the bundle. Remove them via the Replit Packages panel if desired.
