@@ -114,3 +114,18 @@ hooks/
 
 - `metro.config.js`: blockList excludes `.local/` only (nested node_modules must NOT be blocked — they contain required Expo internal files)
 - `semver` must be v7+ (v6 lacks `functions/` subpath exports needed by react-native-reanimated)
+
+## Firebase Config
+
+Firebase reads config from `EXPO_PUBLIC_FIREBASE_*` Replit Secrets. If secrets are missing:
+- `lib/firebase.ts` exports a stub auth that calls `onAuthStateChanged` with null
+- Login screen shows a yellow "Firebase non configurato" banner
+- App does NOT crash — it shows the Login screen gracefully
+
+To enable login: set all 6 `EXPO_PUBLIC_FIREBASE_*` secrets in Replit Secrets panel and restart the Start Frontend workflow.
+
+## Deleted Files (cleanup)
+
+- `src/` directory (old Logica, Componenti, Database, Stili — never imported by app)
+- `patches/` directory (metro-file-map patch — no longer needed)
+- `components/KeyboardAwareScrollViewCompat.tsx` (unused)

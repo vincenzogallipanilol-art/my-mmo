@@ -44,27 +44,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [haPersonaggio, setHaPersonaggio] = useState(false);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setUtente(user);
-      if (!user) {
-        setPersonaggio(null);
-        setHaPersonaggio(false);
+    let unsub: (() => void) | undefined;
+    try {
+      unsub = onAuthStateChanged(auth, async (user) => {
+        setUtente(user);
+        if (!user) {
+          setPersonaggio(null);
+          setHaPersonaggio(false);
+          setCaricando(false);
+          return;
+        }
+        try {
+          const p = await getPersonaggio(user.uid);
+          setPersonaggio(p);
+          setHaPersonaggio(p !== null);
+        } catch (e) {
+          console.error("Errore caricamento personaggio:", e);
+          setPersonaggio(null);
+          setHaPersonaggio(false);
+        } finally {
+          setCaricando(false);
+        }
+      }, (error) => {
+        console.error("[Auth] Errore Firebase Auth:", error.message);
         setCaricando(false);
-        return;
-      }
-      try {
-        const p = await getPersonaggio(user.uid);
-        setPersonaggio(p);
-        setHaPersonaggio(p !== null);
-      } catch (e) {
-        console.error("Errore caricamento personaggio:", e);
-        setPersonaggio(null);
-        setHaPersonaggio(false);
-      } finally {
-        setCaricando(false);
-      }
-    });
-    return unsub;
+      });
+    } catch (e) {
+      console.error("[Auth] Firebase non configurato:", e);
+      setCaricando(false);
+    }
+    return () => { unsub?.(); };
   }, []);
 
   useEffect(() => {
