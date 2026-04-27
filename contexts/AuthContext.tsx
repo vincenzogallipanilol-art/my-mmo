@@ -6,7 +6,6 @@ import { auth } from "@/lib/firebase";
 import {
   Personaggio,
   getPersonaggi,
-  getSlotAttivo,
   setSlotAttivo as firestoreSetSlotAttivo,
   salvaPersonaggio as firestoreSalva,
   aggiornaPersonaggio as firestoreAggiorna,
@@ -18,7 +17,7 @@ type AuthContextType = {
   utente: User | null;
   personaggi: Personaggio[];
   personaggioAttivo: Personaggio | null;
-  personaggio: Personaggio | null;          // alias per compatibilità
+  personaggio: Personaggio | null;
   caricando: boolean;
   haPersonaggio: boolean;
   setSlotAttivo: (id: string) => Promise<void>;
@@ -51,17 +50,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [caricando, setCaricando] = useState(true);
   const unsubListen = useRef<(() => void) | null>(null);
 
-  // Carica tutti i personaggi e lo slot attivo per un utente
   async function caricaPersonaggi(uid: string) {
     try {
-      const [pgs, slotId] = await Promise.all([
-        getPersonaggi(uid),
-        getSlotAttivo(uid),
-      ]);
+      const pgs = await getPersonaggi(uid);
       setPersonaggi(pgs);
-      const attivo = slotId ? pgs.find((p) => p.id === slotId) ?? null : null;
-      setPersonaggioAttivo(attivo);
-      if (attivo) avviaListener(uid, attivo.id);
+      setPersonaggioAttivo(null);
     } catch (e) {
       console.error("Errore caricamento personaggi:", e);
       setPersonaggi([]);
