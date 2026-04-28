@@ -1,30 +1,42 @@
 import React from "react";
 import {
-  View, Text, StyleSheet, Dimensions, PixelRatio, Platform,
+  View, Text, StyleSheet, Dimensions, PixelRatio, Platform, TouchableOpacity,
 } from "react-native";
 import type { DimensionValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 
 const { width: W } = Dimensions.get("window");
 const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
-const GOLD   = "#D4AF37";
-const BG     = "#0D0D0D";
-const HP_C   = "#C0392B";
-const VIG_C  = "#F39C12";
-const MANA_C = "#2980B9";
-const EXP_C  = "#8E44AD";
+const GOLD  = "#D4AF37";
+const BG    = "#0D0D0D";
+const HP_C  = "#C0392B";
+const VIG_C = "#2980B9";
+const DIAM  = "#5DADE2";
+const ORO   = "#D4AF37";
+const ARG   = "#BDC3C7";
 
 function perc(value: number, max: number): DimensionValue {
   if (max <= 0) return "0%";
   return `${Math.round(Math.max(0, Math.min(1, value / max)) * 100)}%`;
 }
 
-function Bar({ value, max, color }: { value: number; max: number; color: string }) {
+function StatBar({ value, max, color, height = 7 }: { value: number; max: number; color: string; height?: number }) {
   return (
-    <View style={s.barTrack}>
+    <View style={[s.barTrack, { height }]}>
       <View style={[s.barFill, { width: perc(value, max), backgroundColor: color }]} />
+    </View>
+  );
+}
+
+function ValutaChip({ emoji, value, color }: { emoji: string; value: number; color: string }) {
+  return (
+    <View style={[s.chip, { borderColor: color + "40" }]}>
+      <Text style={[s.chipEmoji]}>{emoji}</Text>
+      <Text style={[s.chipVal, { color }]}>{value}</Text>
     </View>
   );
 }
@@ -34,52 +46,58 @@ export default function HeaderRPG() {
   const { personaggio } = useAuth();
   const topPad = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
 
-  if (!personaggio) return <View style={[s.container, { paddingTop: topPad + norm(4) }]} />;
+  if (!personaggio) return <View style={[s.container, { paddingTop: topPad + norm(6) }]} />;
 
   const p = personaggio;
   const expMax = p.livello * 100;
 
   return (
-    <View style={[s.container, { paddingTop: topPad + norm(4) }]}>
-      {/* Riga nome */}
+    <View style={[s.container, { paddingTop: topPad + norm(6) }]}>
+
+      {/* ── Riga 1: gear | Livello X | EGO + nome ── */}
       <View style={s.row1}>
-        <View style={s.nomeBox}>
-          <Text style={s.nome} numberOfLines={1}>{p.nome.toUpperCase()}</Text>
-          <Text style={s.razze}>{p.nome_razza}</Text>
+        <TouchableOpacity
+          style={s.gearBtn}
+          onPress={() => router.push("/SelezionePersonaggio")}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="settings-outline" size={norm(20)} color="#888" />
+        </TouchableOpacity>
+
+        <View style={s.lvCenter}>
+          <Text style={s.lvText}>Livello {p.livello}</Text>
         </View>
-        {/* Tre valute */}
-        <View style={s.valuteRow}>
-          <View style={s.valutaChip}>
-            <Text style={s.valutaTxt}>🪙 {p.argento}Ag</Text>
-          </View>
-          <View style={s.valutaChip}>
-            <Text style={s.valutaTxt}>⭕ {p.oro}Au</Text>
-          </View>
-          <View style={s.valutaChip}>
-            <Text style={s.valutaTxt}>💎 {p.diamanti}Di</Text>
-          </View>
+
+        <View style={s.egoBox}>
+          <Text style={s.egoLabel}>EGO</Text>
+          <Text style={s.egoNome} numberOfLines={1}>{p.nome}</Text>
         </View>
       </View>
 
-      {/* Barre HP / Vigore / Mana */}
-      <View style={s.bars}>
-        {[
-          { icon: "❤", v: p.hp,     max: p.hp_max,     c: HP_C   },
-          { icon: "⚡",  v: p.vigore, max: p.vigore_max, c: VIG_C  },
-          { icon: "💧",  v: p.mana,   max: p.mana_max,   c: MANA_C },
-        ].map((b) => (
-          <View key={b.icon} style={s.barRow}>
-            <Text style={s.barIcon}>{b.icon}</Text>
-            <Bar value={b.v} max={b.max} color={b.c} />
-          </View>
-        ))}
-      </View>
-
-      {/* EXP bar + livello */}
-      <Text style={s.lvLabel}>Livello {p.livello}</Text>
+      {/* ── Riga 2: EXP bar ── */}
       <View style={s.expTrack}>
-        <View style={[s.expFill, { width: perc(p.exp, expMax), backgroundColor: EXP_C }]} />
+        <View style={[s.expFill, { width: perc(p.exp, expMax) }]} />
       </View>
+
+      {/* ── Riga 3: barre sinistra | valute destra ── */}
+      <View style={s.row3}>
+        {/* Barre HP + Vigore */}
+        <View style={s.barsCol}>
+          <StatBar value={p.hp}     max={p.hp_max}     color={HP_C} />
+          <View style={s.vigRow}>
+            <Ionicons name="flash" size={norm(10)} color={VIG_C} />
+            <StatBar value={p.vigore} max={p.vigore_max} color={VIG_C} height={7} />
+          </View>
+        </View>
+
+        {/* Valute */}
+        <View style={s.valute}>
+          <ValutaChip emoji="💎" value={p.diamanti} color={DIAM} />
+          <ValutaChip emoji="⭕" value={p.oro}      color={ORO}  />
+          <ValutaChip emoji="⭕" value={p.argento}  color={ARG}  />
+        </View>
+      </View>
+
     </View>
   );
 }
@@ -87,27 +105,35 @@ export default function HeaderRPG() {
 const s = StyleSheet.create({
   container: {
     backgroundColor: BG,
-    paddingHorizontal: norm(12),
-    paddingBottom: norm(8),
+    paddingHorizontal: norm(14),
+    paddingBottom: norm(10),
     borderBottomWidth: 1,
-    borderBottomColor: GOLD + "30",
+    borderBottomColor: GOLD + "25",
   },
-  row1:       { flexDirection: "row", alignItems: "center", gap: norm(8), marginBottom: norm(6) },
-  nomeBox:    { flex: 1 },
-  nome:       { color: GOLD, fontWeight: "bold", fontSize: norm(13), letterSpacing: 1 },
-  razze:      { color: "#666", fontSize: norm(10), marginTop: 1 },
 
-  valuteRow:  { flexDirection: "row", gap: norm(4) },
-  valutaChip: { backgroundColor: GOLD + "12", paddingHorizontal: norm(6), paddingVertical: norm(3), borderRadius: norm(6), borderWidth: 1, borderColor: GOLD + "30" },
-  valutaTxt:  { color: GOLD, fontSize: norm(9), fontWeight: "600" },
+  /* Riga 1 */
+  row1:      { flexDirection: "row", alignItems: "center", marginBottom: norm(6) },
+  gearBtn:   { width: norm(28), alignItems: "flex-start" },
+  lvCenter:  { flex: 1, alignItems: "center" },
+  lvText:    { color: GOLD, fontSize: norm(14), fontWeight: "600", letterSpacing: 0.5 },
+  egoBox:    { width: norm(72), alignItems: "flex-end" },
+  egoLabel:  { color: GOLD, fontSize: norm(9), fontWeight: "700", letterSpacing: 1.5 },
+  egoNome:   { color: "#ccc", fontSize: norm(11), fontWeight: "500" },
 
-  bars:       { flexDirection: "row", gap: norm(8), marginBottom: norm(4) },
-  barRow:     { flex: 1, flexDirection: "row", alignItems: "center", gap: norm(4) },
-  barIcon:    { fontSize: norm(9) },
-  barTrack:   { flex: 1, height: norm(6), backgroundColor: "#1a1a1a", borderRadius: 3, overflow: "hidden" },
-  barFill:    { height: "100%", borderRadius: 3 },
+  /* EXP bar */
+  expTrack:  { height: norm(4), backgroundColor: "#1C1C1C", borderRadius: 2, overflow: "hidden", marginBottom: norm(8) },
+  expFill:   { height: "100%", backgroundColor: GOLD, borderRadius: 2 },
 
-  lvLabel:    { color: GOLD, fontSize: norm(11), textAlign: "center", marginBottom: norm(2) },
-  expTrack:   { height: norm(4), backgroundColor: "#1a1a1a", borderRadius: 2, overflow: "hidden" },
-  expFill:    { height: "100%", borderRadius: 2 },
+  /* Riga 3 */
+  row3:      { flexDirection: "row", alignItems: "flex-start", gap: norm(10) },
+  barsCol:   { flex: 1, gap: norm(5) },
+  vigRow:    { flexDirection: "row", alignItems: "center", gap: norm(4) },
+  barTrack:  { flex: 1, backgroundColor: "#1C1C1C", borderRadius: 3, overflow: "hidden" },
+  barFill:   { height: "100%", borderRadius: 3 },
+
+  /* Valute */
+  valute:    { gap: norm(4) },
+  chip:      { flexDirection: "row", alignItems: "center", gap: norm(4), backgroundColor: "#1A1A1A", paddingHorizontal: norm(7), paddingVertical: norm(3), borderRadius: norm(5), borderWidth: 1, minWidth: norm(58) },
+  chipEmoji: { fontSize: norm(10) },
+  chipVal:   { fontSize: norm(10), fontWeight: "700" },
 });
