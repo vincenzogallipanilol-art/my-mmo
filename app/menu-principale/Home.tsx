@@ -6,23 +6,26 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSistemaGioco } from "@/hooks/useSistemaGioco";
-import { LUOGHI, getLuogoById, NPC_MYTHALIA } from "@/lib/data/luoghi";
+import {
+  LUOGHI, getLuogoById, getNpcByLuogo, minLivello,
+  ELEMENTI_EMOJI, type NpcRecord,
+} from "@/lib/data/luoghi";
 import { ITEMS } from "@/lib/data/items";
 import { checkLevelUp } from "@/lib/firestore";
 
 const { width: W } = Dimensions.get("window");
 const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
-const BG    = "#0A0A0A";
-const PANEL = "#141414";
-const GOLD  = "#D4AF37";
-const BORDER = "rgba(212,175,55,0.22)";
-const TEXT  = "#F0F0F0";
-const DIM   = "#666";
-const ROSSO = "#E74C3C";
-const VERDE = "#27AE60";
+const BG     = "#0A0A0A";
+const PANEL  = "#111111";
+const GOLD   = "#D4AF37";
+const BORDER = "rgba(212,175,55,0.25)";
+const TEXT   = "#F5F5F5";
+const DIM    = "#666";
+const ROSSO  = "#E74C3C";
+const VERDE  = "#27AE60";
 
-// ── Tipi evento passo ──────────────────────────────────────────
+// ── Tipi evento passo ─────────────────────────────────────────
 type EventoPasso =
   | { tipo: "niente";   testo: string }
   | { tipo: "monete";   quantita: number }
@@ -32,56 +35,38 @@ type EventoPasso =
   | { tipo: "mercante"; items: string[] };
 
 type Creatura = { nome: string; luk: number; exp: number; loot_id: string };
-
 const CREATURE_ZONA: Record<string, Creatura[]> = {
-  Loc_0002: [
-    { nome: "Ratto di Fogna",    luk: 1, exp: 15,  loot_id: "itm_01" },
-    { nome: "Lupo Randagio",     luk: 3, exp: 40,  loot_id: "itm_02" },
-    { nome: "Brigante",          luk: 4, exp: 80,  loot_id: "itm_02" },
-    { nome: "Goblin Lacché",     luk: 2, exp: 30,  loot_id: "itm_01" },
-  ],
-  Loc_0001: [
-    { nome: "Guardia Rinnegata", luk: 3, exp: 45,  loot_id: "itm_02" },
-    { nome: "Topo di Ferraglia", luk: 1, exp: 12,  loot_id: "itm_01" },
-  ],
-  Loc_0017: [
-    { nome: "Spettro Errante",      luk: 5, exp: 100, loot_id: "itm_02" },
-    { nome: "Pipistrello Abissale", luk: 2, exp: 35,  loot_id: "itm_01" },
-  ],
+  Loc_0002: [{ nome: "Ratto di Fogna", luk: 1, exp: 15, loot_id: "itm_01" }, { nome: "Lupo Randagio", luk: 3, exp: 40, loot_id: "itm_02" }, { nome: "Brigante", luk: 4, exp: 80, loot_id: "itm_02" }],
+  Loc_0001: [{ nome: "Guardia Rinnegata", luk: 3, exp: 45, loot_id: "itm_02" }, { nome: "Topo di Ferraglia", luk: 1, exp: 12, loot_id: "itm_01" }],
+  Loc_0017: [{ nome: "Spettro Errante", luk: 5, exp: 100, loot_id: "itm_02" }, { nome: "Pipistrello Abissale", luk: 2, exp: 35, loot_id: "itm_01" }],
 };
 
 function pick<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length)]; }
-function getCreature(loc: string) { return CREATURE_ZONA[loc] ?? CREATURE_ZONA["Loc_0002"]; }
+function getCreature(loc: string): Creatura[] { return CREATURE_ZONA[loc] ?? CREATURE_ZONA["Loc_0002"]; }
 function getItem(id: string) { return ITEMS.find((i) => i.id === id) ?? ITEMS[0]; }
 
-// ── Colore per tipo luogo ──────────────────────────────────────
-const TIPO_COLOR: Record<string, string> = {
-  Città:    "#D4AF37",
-  Montagna: "#7F8C8D",
-  Foresta:  "#27AE60",
-  Dungeon:  "#8E44AD",
-  Isola:    "#2E86C1",
-};
-
 export default function Home() {
-  const { personaggio, aggiornaStat, signOut } = useAuth();
+  const { personaggio, aggiornaStat } = useAuth();
   useSistemaGioco();
 
   const [showMappa, setShowMappa]         = useState(false);
   const [showNpc, setShowNpc]             = useState(false);
   const [showInfo, setShowInfo]           = useState(false);
-  const [npcSel, setNpcSel]              = useState<typeof NPC_MYTHALIA[0] | null>(null);
+  const [npcSel, setNpcSel]              = useState<NpcRecord | null>(null);
+  const [risultato, setRisultato]         = useState<EventoPasso | null>(null);
   const [viaggioMsg, setViaggioMsg]       = useState<string | null>(null);
   const [tickAttivo, setTickAttivo]       = useState(false);
-  const [risultato, setRisultato]         = useState<EventoPasso | null>(null);
   const progresso = useRef(new Animated.Value(0)).current;
 
-  const p     = personaggio;
-  const luogo = getLuogoById(p?.loc_attuale ?? "Loc_0002");
-  const tipoC = TIPO_COLOR[luogo?.tipo ?? "Città"] ?? GOLD;
+  const p              = personaggio;
+  const livelloAttuale = p?.livello ?? 1;
+  const idLuogoAttuale = p?.loc_attuale ?? "Loc_0002";
+  const luogo          = getLuogoById(idLuogoAttuale);
+  const npcPresenti    = getNpcByLuogo(idLuogoAttuale);
+  const morto          = (p?.hp ?? 1) <= 0;
 
-  // ── Navigazione ───────────────────────────────────────────────
-  async function viaggia(id: string) {
+  // ── Navigazione ──────────────────────────────────────────────
+  async function viaggiaVers(id: string) {
     const dest = getLuogoById(id);
     if (!dest) return;
     setShowMappa(false);
@@ -90,7 +75,7 @@ export default function Home() {
     setTimeout(() => setViaggioMsg(null), 3000);
   }
 
-  // ── NPC ────────────────────────────────────────────────────────
+  // ── NPC servizi ──────────────────────────────────────────────
   async function guarisci() {
     if (!p || p.argento < 50) { Alert.alert("Argento insufficiente", "Servono 50 Ag."); return; }
     await aggiornaStat({ hp: p.hp_max, argento: p.argento - 50 });
@@ -107,7 +92,7 @@ export default function Home() {
     Alert.alert("Pasto", "Sazietà ripristinata! HP +10%.");
   }
 
-  // ── Inventario ────────────────────────────────────────────────
+  // ── Inventario ───────────────────────────────────────────────
   function addItem(itemId: string) {
     if (!p) return [];
     const inv = [...p.inventario];
@@ -117,7 +102,7 @@ export default function Home() {
     return inv;
   }
 
-  // ── EXP ────────────────────────────────────────────────────────
+  // ── EXP ─────────────────────────────────────────────────────
   async function addExp(exp: number) {
     if (!p) return;
     const stato = checkLevelUp({ ...p, exp: p.exp + exp });
@@ -126,15 +111,18 @@ export default function Home() {
     if ((stato.livello ?? p.livello) > oldLv) Alert.alert("🎉 Level Up!", `Livello ${stato.livello}!`);
   }
 
-  // ── Genera evento ─────────────────────────────────────────────
+  // ── Genera evento ────────────────────────────────────────────
   function genera(): EventoPasso {
     if (!p) return { tipo: "niente", testo: "Cammini tranquillamente." };
-    const r = Math.random();
-    const loc = p.loc_attuale ?? "Loc_0002";
+    const r   = Math.random();
+    const loc = idLuogoAttuale;
     if (r < 0.20) return { tipo: "niente", testo: pick(["Cammini tranquillamente.", "Niente di insolito.", "Una brezza fresca ti accompagna."]) };
     if (r < 0.38) return { tipo: "monete", quantita: Math.floor(Math.random() * 20) + 5 };
     if (r < 0.53) return { tipo: "loot", item_id: pick(ITEMS).id };
-    if (r < 0.68) return { tipo: "npc", npc_id: pick(NPC_MYTHALIA).id };
+    if (r < 0.68) {
+      if (npcPresenti.length === 0) return { tipo: "monete", quantita: Math.floor(Math.random() * 15) + 5 };
+      return { tipo: "npc", npc_id: pick(npcPresenti).id };
+    }
     if (r < 0.84) { const c = pick(getCreature(loc)); return { tipo: "creatura", nome: c.nome, luk_creatura: c.luk, loot_id: c.loot_id, exp: c.exp }; }
     return { tipo: "mercante", items: Array.from({ length: 3 }, () => pick(ITEMS).id) };
   }
@@ -149,7 +137,7 @@ export default function Home() {
 
   function chiudi() { setTickAttivo(false); progresso.setValue(0); setRisultato(null); }
 
-  // ── Azioni evento ─────────────────────────────────────────────
+  // ── Azioni evento ────────────────────────────────────────────
   async function onMonete(q: number) { if (p) await aggiornaStat({ argento: p.argento + q }); chiudi(); }
   async function onLoot(id: string)  { if (p) await aggiornaStat({ inventario: addItem(id) }); chiudi(); }
   async function onQuest(npcId: string) {
@@ -164,7 +152,7 @@ export default function Home() {
   }
   async function onFuggi(ev: Extract<EventoPasso, { tipo: "creatura" }>) {
     if (!p) return;
-    if (p.luk > ev.luk_creatura) { Alert.alert("Fuga!", "Sei scappato!"); }
+    if (p.luk > ev.luk_creatura) Alert.alert("Fuga!", "Sei scappato!");
     else { await aggiornaStat({ hp: Math.max(0, p.hp - 5) }); Alert.alert("Fuga fallita!", "-5 HP."); }
     chiudi();
   }
@@ -175,209 +163,138 @@ export default function Home() {
     Alert.alert("Acquistato!", "Item aggiunto alla borsa.");
   }
 
-  const barW = progresso.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
+  const barWidth = progresso.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
+
+  // ── Quest legate a questo luogo ──────────────────────────────
+  const npcIds = new Set(npcPresenti.map((n) => n.id));
+  const questLuogo = (p?.quest_attive ?? []).filter((q) => npcIds.has(q));
+
+  // ── Mappa filtrata per livello ───────────────────────────────
+  const luoghiAccessibili = LUOGHI.filter((l) => minLivello(l) <= livelloAttuale);
 
   if (!p) return <View style={s.container} />;
 
   return (
     <View style={s.container}>
+      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
-      {/* ── Messaggi flash ── */}
-      {viaggioMsg && (
-        <View style={s.flashBanner}>
-          <Text style={s.flashTxt}>{viaggioMsg}</Text>
-        </View>
-      )}
-
-      {/* ── Contenuto principale ── */}
-      <View style={s.main}>
-
-        {/* Card luogo */}
-        <View style={[s.luogoCard, { borderColor: (luogo?.safe_zone ? tipoC : ROSSO) + "50" }]}>
-          <View style={s.luogoTop}>
-            <View style={s.luogoLeft}>
-              <View style={s.luogoNomeRow}>
-                <Text style={s.luogoNome}>{luogo?.nome ?? "?"}</Text>
-                <View style={[s.tipoBadge, { backgroundColor: tipoC + "25", borderColor: tipoC + "60" }]}>
-                  <Text style={[s.tipoTxt, { color: tipoC }]}>{luogo?.tipo}</Text>
-                </View>
-              </View>
-              <Text style={s.luogoLv}>Lv. {luogo?.livello}</Text>
-              <Text style={s.elementiLabel}>Elementi</Text>
-              <Text style={s.elementiGem}>{luogo?.emoji ?? "✨"}</Text>
-            </View>
+        {/* ── Intestazione luogo (al posto di "ESPLORAZIONE") ── */}
+        <View style={s.luogoHeader}>
+          <Text style={s.luogoEmoji}>{luogo?.emoji ?? "🗺️"}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={s.luogoNome}>{luogo?.nome ?? "Posizione sconosciuta"}</Text>
+            <Text style={s.luogoMeta}>
+              {luogo?.tipo} · Lv. {luogo?.livello} · {luogo?.meteo}
+            </Text>
           </View>
-          <View style={s.luogoBottom}>
-            {luogo?.fazione && luogo.fazione !== "N/A" && (
-              <View style={s.tagRow}>
-                <Ionicons name="flag" size={norm(10)} color="#666" />
-                <Text style={s.tagTxt}>{luogo.fazione}</Text>
-              </View>
-            )}
-            <View style={s.tagRow}>
-              <Ionicons name="partly-sunny" size={norm(10)} color="#666" />
-              <Text style={s.tagTxt}>{luogo?.meteo}</Text>
-            </View>
-            <View style={[s.safeDot, { backgroundColor: luogo?.safe_zone ? VERDE : ROSSO }]} />
-          </View>
+          <View style={[s.safeDot, { backgroundColor: luogo?.safe_zone ? VERDE : ROSSO }]} />
         </View>
 
-        {/* 3 bottoni azione */}
-        <View style={s.btnGrid}>
-          <TouchableOpacity style={s.aBtn} onPress={() => setShowInfo(true)}>
-            <Ionicons name="business" size={norm(26)} color={GOLD} />
-            <Text style={s.aBtnTxt}>Info Luogo</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={s.aBtn} onPress={() => setShowMappa(true)}>
-            <Ionicons name="map" size={norm(26)} color={GOLD} />
-            <Text style={s.aBtnTxt}>Mappa</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[s.aBtn, p.loc_attuale !== "Loc_0002" && { opacity: 0.4 }]}
-            onPress={() => setShowNpc(true)}
-            disabled={p.loc_attuale !== "Loc_0002"}
-          >
-            <Ionicons name="chatbubbles" size={norm(26)} color={GOLD} />
-            <Text style={s.aBtnTxt}>NPC Mythalia</Text>
-          </TouchableOpacity>
-        </View>
+        {/* Banner viaggio */}
+        {viaggioMsg && (
+          <View style={s.viaggioMsg}><Text style={s.viaggioTxt}>{viaggioMsg}</Text></View>
+        )}
 
-      </View>
-
-      {/* ── Sezione bassa: barra + pulsante ── */}
-      <View style={s.bottom}>
-        {tickAttivo && (
-          <View style={s.progressoTrack}>
-            <Animated.View style={[s.progressoFill, { width: barW }]} />
+        {/* Banner morte */}
+        {morto && (
+          <View style={[s.viaggioMsg, { borderColor: ROSSO, backgroundColor: "#1A0000" }]}>
+            <Text style={[s.viaggioTxt, { color: ROSSO }]}>💀 Il personaggio è morto di fame — mangia!</Text>
           </View>
         )}
-        <TouchableOpacity
-          style={[s.btnPasso, tickAttivo && s.btnPassoDis]}
-          onPress={faiUnPasso}
-          disabled={tickAttivo}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="footsteps" size={norm(18)} color="#000" style={{ marginRight: norm(8) }} />
-          <Text style={s.btnPassoTxt}>Fai un Passo</Text>
+
+        {/* ── 3 Bottoni azione ── */}
+        <View style={s.azioniGrid}>
+          <TouchableOpacity style={s.azioneBtn} onPress={() => setShowInfo(true)}>
+            <Text style={s.azioneBtnIcon}>🏰</Text>
+            <Text style={s.azioneBtnTxt}>Info Luogo</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.azioneBtn} onPress={() => setShowMappa(true)}>
+            <Text style={s.azioneBtnIcon}>🗺️</Text>
+            <Text style={s.azioneBtnTxt}>Mappa</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.azioneBtn} onPress={() => setShowNpc(true)}>
+            <Text style={s.azioneBtnIcon}>💬</Text>
+            <Text style={s.azioneBtnTxt}>NPC</Text>
+            {npcPresenti.length === 0 && <Text style={{ color: DIM, fontSize: norm(9) }}>Nessuno</Text>}
+          </TouchableOpacity>
+        </View>
+
+      </ScrollView>
+
+      {/* ── Footer Fai un Passo ── */}
+      <View style={s.passoContainer}>
+        {tickAttivo && (
+          <View style={s.progressoTrack}>
+            <Animated.View style={[s.progressoFill, { width: barWidth }]} />
+          </View>
+        )}
+        <TouchableOpacity style={[s.btnPasso, tickAttivo && s.btnPassoDis]} onPress={faiUnPasso} disabled={tickAttivo}>
+          <Text style={s.btnPassoTxt}>🚶 Fai un Passo</Text>
         </TouchableOpacity>
       </View>
 
-      {/* ══ MODAL EVENTO PASSO ══ */}
-      <Modal visible={!!risultato} transparent animationType="fade" onRequestClose={chiudi}>
-        <View style={s.overlay}>
-          <View style={s.modal}>
-
-            {risultato?.tipo === "niente" && (
-              <>
-                <Text style={s.mTitle}>🚶 Passo</Text>
-                <Text style={s.mBody}>{risultato.testo}</Text>
-                <TouchableOpacity style={s.mBtn} onPress={chiudi}><Text style={s.mBtnTxt}>OK</Text></TouchableOpacity>
-              </>
-            )}
-
-            {risultato?.tipo === "monete" && (
-              <>
-                <Text style={s.mTitle}>🪙 Monete Trovate!</Text>
-                <Text style={s.mBody}>Hai trovato {risultato.quantita} argento!</Text>
-                <TouchableOpacity style={[s.mBtn, s.mBtnGold]} onPress={() => onMonete(risultato.quantita)}>
-                  <Text style={s.mBtnGoldTxt}>Raccogli</Text>
-                </TouchableOpacity>
-              </>
-            )}
-
-            {risultato?.tipo === "loot" && (() => {
-              const item = getItem(risultato.item_id);
-              return (
-                <>
-                  <Text style={s.mTitle}>{item.emoji} Loot!</Text>
-                  <Text style={s.mBody}>{item.nome}</Text>
-                  <Text style={s.mSub}>{item.effetto}</Text>
-                  <TouchableOpacity style={[s.mBtn, s.mBtnGold]} onPress={() => onLoot(risultato.item_id)}>
-                    <Text style={s.mBtnGoldTxt}>Prendi</Text>
-                  </TouchableOpacity>
-                </>
-              );
-            })()}
-
-            {risultato?.tipo === "npc" && (() => {
-              const npc = NPC_MYTHALIA.find((n) => n.id === risultato.npc_id) ?? NPC_MYTHALIA[0];
-              return (
-                <>
-                  <Text style={s.mTitle}>{npc.emoji} {npc.nome}</Text>
-                  <Text style={s.mBody}>{npc.ruolo} — ti offre una missione</Text>
-                  <TouchableOpacity style={[s.mBtn, s.mBtnGold]} onPress={() => onQuest(risultato.npc_id)}>
-                    <Text style={s.mBtnGoldTxt}>Accetta</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={s.mBtn} onPress={chiudi}><Text style={s.mBtnTxt}>Ignora</Text></TouchableOpacity>
-                </>
-              );
-            })()}
-
-            {risultato?.tipo === "creatura" && (
-              <>
-                <Text style={s.mTitle}>⚔️ {risultato.nome}</Text>
-                <Text style={s.mBody}>Una creatura ti blocca il cammino!</Text>
-                <Text style={s.mSub}>LUK: {risultato.luk_creatura} · EXP: {risultato.exp}</Text>
-                <TouchableOpacity style={[s.mBtn, s.mBtnGold]}
-                  onPress={() => risultato.tipo === "creatura" && onCombatti(risultato)}>
-                  <Text style={s.mBtnGoldTxt}>⚔️ Combatti</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.mBtn}
-                  onPress={() => risultato.tipo === "creatura" && onFuggi(risultato)}>
-                  <Text style={s.mBtnTxt}>🏃 Fuggi</Text>
-                </TouchableOpacity>
-              </>
-            )}
-
-            {risultato?.tipo === "mercante" && (() => {
-              const items = risultato.items.map(getItem);
-              return (
-                <>
-                  <Text style={s.mTitle}>🧑‍🤝‍🧑 Mercante</Text>
-                  <Text style={s.mSub}>Prezzi scontati del 30%!</Text>
-                  {items.map((item, i) => {
-                    const prezzo = Math.floor(item.prezzo_oro * 0.7);
-                    return (
-                      <View key={`${item.id}-${i}`} style={s.mRow}>
-                        <Text style={s.mRowEmoji}>{item.emoji}</Text>
-                        <View style={{ flex: 1 }}>
-                          <Text style={s.mRowNome}>{item.nome}</Text>
-                          <Text style={s.mRowPrezzo}>🪙 {prezzo} Ag</Text>
-                        </View>
-                        <TouchableOpacity style={s.mRowBtn} onPress={() => onMercante(item.id, prezzo)}>
-                          <Text style={s.mRowBtnTxt}>Compra</Text>
-                        </TouchableOpacity>
-                      </View>
-                    );
-                  })}
-                  <TouchableOpacity style={[s.mBtn, { marginTop: 8 }]} onPress={chiudi}>
-                    <Text style={s.mBtnTxt}>Vai via</Text>
-                  </TouchableOpacity>
-                </>
-              );
-            })()}
-
-          </View>
-        </View>
-      </Modal>
-
       {/* ══ MODAL INFO LUOGO ══ */}
-      <Modal visible={showInfo} transparent animationType="slide" onRequestClose={() => setShowInfo(false)}>
+      <Modal visible={showInfo} transparent animationType="fade" onRequestClose={() => setShowInfo(false)}>
         <View style={s.overlay}>
           <View style={s.modal}>
-            <Text style={s.mTitle}>{luogo?.emoji} {luogo?.nome}</Text>
-            <View style={s.infoGrid}>
-              <InfoRow label="Tipo"     value={luogo?.tipo ?? "-"} />
-              <InfoRow label="Livello"  value={`Lv. ${luogo?.livello}`} />
-              <InfoRow label="Meteo"    value={luogo?.meteo ?? "-"} />
-              <InfoRow label="Fazione"  value={luogo?.fazione ?? "-"} />
-              <InfoRow label="Sicurezza" value={luogo?.safe_zone ? "✓ Zona Sicura" : "⚠ Zona Pericolosa"} />
+            <Text style={s.modalTitle}>{luogo?.emoji} {luogo?.nome}</Text>
+
+            {/* Elementi */}
+            <Text style={s.sectionLabel}>⚗️ Elementi</Text>
+            <View style={s.elementiRow}>
+              {(luogo?.elementi ?? []).map((el) => (
+                <View key={el} style={s.elChip}>
+                  <Text style={s.elEmoji}>{ELEMENTI_EMOJI[el] ?? "✨"}</Text>
+                  <Text style={s.elTxt}>{el}</Text>
+                </View>
+              ))}
             </View>
-            <TouchableOpacity style={[s.mBtn, s.mBtnGold]} onPress={() => { setShowInfo(false); mangia(); }}>
-              <Text style={s.mBtnGoldTxt}>🍞 Mangia (Sazietà)</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={s.mBtn} onPress={() => setShowInfo(false)}>
-              <Text style={s.mBtnTxt}>Chiudi</Text>
+
+            {/* Corruzione */}
+            <Text style={s.sectionLabel}>☠️ Corruzione</Text>
+            <View style={s.percRow}>
+              <View style={s.percTrack}>
+                <View style={[s.percFill, { width: `${luogo?.corruzione ?? 0}%` as `${number}%`, backgroundColor: "#8E44AD" }]} />
+              </View>
+              <Text style={[s.percTxt, { color: "#8E44AD" }]}>{luogo?.corruzione ?? 0}%</Text>
+            </View>
+
+            {/* Fedeli */}
+            {(luogo?.religione ?? "N/A") !== "N/A" && (
+              <>
+                <Text style={s.sectionLabel}>🙏 Fedeli — {luogo?.religione}</Text>
+                <View style={s.percRow}>
+                  <View style={s.percTrack}>
+                    <View style={[s.percFill, { width: `${luogo?.fedeli ?? 0}%` as `${number}%`, backgroundColor: GOLD }]} />
+                  </View>
+                  <Text style={[s.percTxt, { color: GOLD }]}>{luogo?.fedeli ?? 0}%</Text>
+                </View>
+              </>
+            )}
+
+            {/* Quest attive legate a questo luogo */}
+            <Text style={s.sectionLabel}>📜 Quest attive qui</Text>
+            {questLuogo.length === 0
+              ? <Text style={s.modalSub}>Nessuna quest attiva in questo luogo.</Text>
+              : questLuogo.map((qId) => {
+                  const npc = npcPresenti.find((n) => n.id === qId);
+                  return (
+                    <View key={qId} style={s.questRow}>
+                      <Text style={s.questEmoji}>{npc?.emoji ?? "📜"}</Text>
+                      <Text style={s.questTxt}>{npc ? `Quest da ${npc.nome}` : qId}</Text>
+                    </View>
+                  );
+                })
+            }
+
+            {/* Altre info */}
+            <View style={s.infoBox}>
+              <Text style={s.infoText}>⚑ Fazione: {luogo?.fazione !== "N/A" ? luogo?.fazione : "Nessuna"}</Text>
+              <Text style={s.infoText}>{luogo?.safe_zone ? "✓ Zona Sicura" : "⚠ Zona Pericolosa"}</Text>
+            </View>
+
+            <TouchableOpacity style={s.closeBtn} onPress={() => setShowInfo(false)}>
+              <Text style={s.closeBtnTxt}>Chiudi</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -387,28 +304,28 @@ export default function Home() {
       <Modal visible={showMappa} transparent animationType="slide" onRequestClose={() => setShowMappa(false)}>
         <View style={s.overlay}>
           <View style={s.modal}>
-            <Text style={s.mTitle}>🗺️ Mappa del Mondo</Text>
-            <ScrollView style={{ maxHeight: 400 }}>
-              {LUOGHI.filter((l) => l.safe_zone || parseInt(l.livello.split("-")[0]) <= p.livello + 5)
-                .map((l) => (
-                  <TouchableOpacity
-                    key={l.id}
-                    style={[s.mapRow, l.id === p.loc_attuale && s.mapRowCurrent]}
-                    onPress={() => viaggia(l.id)}
-                    disabled={l.id === p.loc_attuale}
-                  >
-                    <Text style={s.mapEmoji}>{l.emoji}</Text>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.mapNome}>{l.nome}</Text>
-                      <Text style={s.mapMeta}>{l.tipo} · Lv.{l.livello}</Text>
-                    </View>
-                    {!l.safe_zone && <Text style={{ color: ROSSO, fontSize: norm(12) }}>⚠️</Text>}
-                    {l.id === p.loc_attuale && <Text style={{ color: GOLD, fontSize: norm(10), fontWeight: "700" }}>◆</Text>}
-                  </TouchableOpacity>
-                ))}
+            <Text style={s.modalTitle}>🗺️ Mappa — Lv. {livelloAttuale}</Text>
+            <ScrollView>
+              {luoghiAccessibili.map((l) => (
+                <TouchableOpacity
+                  key={l.id}
+                  style={[s.rowItem, l.id === idLuogoAttuale && { opacity: 0.4 }]}
+                  onPress={() => viaggiaVers(l.id)}
+                  disabled={l.id === idLuogoAttuale}
+                >
+                  <Text style={s.rowEmoji}>{l.emoji}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.rowNome}>{l.nome}</Text>
+                    <Text style={s.rowSub}>{l.tipo} · Lv. {l.livello} · {l.meteo}</Text>
+                  </View>
+                  {!l.safe_zone && <Ionicons name="warning" size={norm(14)} color={ROSSO} />}
+                  {l.id === idLuogoAttuale && <Text style={{ color: GOLD, fontSize: norm(10), fontWeight: "700" }}>◆ Qui</Text>}
+                </TouchableOpacity>
+              ))}
+              {luoghiAccessibili.length === 0 && <Text style={s.modalSub}>Nessuna destinazione disponibile.</Text>}
             </ScrollView>
-            <TouchableOpacity style={s.mBtn} onPress={() => setShowMappa(false)}>
-              <Text style={s.mBtnTxt}>Chiudi</Text>
+            <TouchableOpacity style={s.closeBtn} onPress={() => setShowMappa(false)}>
+              <Text style={s.closeBtnTxt}>Chiudi</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -418,19 +335,23 @@ export default function Home() {
       <Modal visible={showNpc} transparent animationType="slide" onRequestClose={() => setShowNpc(false)}>
         <View style={s.overlay}>
           <View style={s.modal}>
-            <Text style={s.mTitle}>💬 NPC a {luogo?.nome}</Text>
-            {NPC_MYTHALIA.map((npc) => (
-              <TouchableOpacity key={npc.id} style={s.mapRow}
-                onPress={() => { setNpcSel(npc); setShowNpc(false); }}>
-                <Text style={s.mapEmoji}>{npc.emoji}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.mapNome}>{npc.nome}</Text>
-                  <Text style={s.mapMeta}>{npc.ruolo} · {npc.tipo} · {npc.orario}</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity style={s.mBtn} onPress={() => setShowNpc(false)}>
-              <Text style={s.mBtnTxt}>Chiudi</Text>
+            <Text style={s.modalTitle}>💬 NPC a {luogo?.nome}</Text>
+            <ScrollView>
+              {npcPresenti.map((npc) => (
+                <TouchableOpacity key={npc.id} style={s.rowItem}
+                  onPress={() => { setNpcSel(npc); setShowNpc(false); }}>
+                  <Text style={s.rowEmoji}>{npc.emoji}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.rowNome}>{npc.nome}</Text>
+                    <Text style={s.rowSub}>{npc.ruolo} · {npc.orario}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={norm(14)} color={DIM} />
+                </TouchableOpacity>
+              ))}
+              {npcPresenti.length === 0 && <Text style={s.modalSub}>Non sembra esserci nessuno qui.</Text>}
+            </ScrollView>
+            <TouchableOpacity style={s.closeBtn} onPress={() => setShowNpc(false)}>
+              <Text style={s.closeBtnTxt}>Indietro</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -442,114 +363,159 @@ export default function Home() {
           <View style={s.modal}>
             {npcSel && (
               <>
-                <Text style={s.mTitle}>{npcSel.emoji} {npcSel.nome}</Text>
-                <Text style={s.mSub}>{npcSel.ruolo} — {npcSel.tipo}</Text>
+                <Text style={s.modalTitle}>{npcSel.emoji} {npcSel.nome}</Text>
+                <Text style={s.modalBody}>{npcSel.dialogo}</Text>
                 {npcSel.id === "npc_aria" && (
-                  <TouchableOpacity style={[s.mBtn, s.mBtnGold]} onPress={guarisci}>
-                    <Text style={s.mBtnGoldTxt}>💊 Cura HP al 100% — 50 Ag</Text>
+                  <TouchableOpacity style={s.npcAction} onPress={() => { setNpcSel(null); guarisci(); }}>
+                    <Text style={s.npcActionTxt}>💊 Cura HP al 100% — 50 Ag</Text>
                   </TouchableOpacity>
                 )}
                 {npcSel.id === "npc_barnaby" && (
                   <>
-                    <TouchableOpacity style={[s.mBtn, s.mBtnGold]} onPress={riposa}>
-                      <Text style={s.mBtnGoldTxt}>🛏️ Riposa — Vigore 100% — 10 Ag</Text>
+                    <TouchableOpacity style={s.npcAction} onPress={() => { setNpcSel(null); riposa(); }}>
+                      <Text style={s.npcActionTxt}>🛏️ Riposa — Vigore 100% — 10 Ag</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[s.mBtn, s.mBtnGold]} onPress={mangia}>
-                      <Text style={s.mBtnGoldTxt}>🍞 Mangia — Sazietà piena</Text>
+                    <TouchableOpacity style={s.npcAction} onPress={() => { setNpcSel(null); mangia(); }}>
+                      <Text style={s.npcActionTxt}>🍞 Mangia — Sazietà piena</Text>
                     </TouchableOpacity>
                   </>
                 )}
-                {(npcSel.id === "npc_kael" || npcSel.id === "npc_elara") && (
-                  <Text style={[s.mSub, { fontStyle: "italic", marginTop: 8, lineHeight: norm(20) }]}>
-                    {npcSel.id === "npc_kael"
-                      ? '"Mantieni la pace in questa città, avventuriero."'
-                      : '"Il mondo arcano è vasto. Studia la magia prima di agire."'}
-                  </Text>
+                {(npcSel.tipo === "Negozio" && npcSel.id !== "npc_barnaby") && (
+                  <TouchableOpacity style={[s.npcAction, { borderColor: GOLD + "50" }]}
+                    onPress={() => setNpcSel(null)}>
+                    <Text style={s.npcActionTxt}>🛒 Vai allo Store</Text>
+                  </TouchableOpacity>
                 )}
               </>
             )}
-            <TouchableOpacity style={s.mBtn} onPress={() => setNpcSel(null)}>
-              <Text style={s.mBtnTxt}>Chiudi</Text>
+            <TouchableOpacity style={s.closeBtn} onPress={() => setNpcSel(null)}>
+              <Text style={s.closeBtnTxt}>Chiudi</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
+      {/* ══ MODAL EVENTO PASSO ══ */}
+      <Modal visible={!!risultato} transparent animationType="fade" onRequestClose={chiudi}>
+        <View style={s.overlay}>
+          <View style={s.modal}>
+            {risultato?.tipo === "niente" && (<>
+              <Text style={s.modalTitle}>🚶 Passo</Text>
+              <Text style={s.modalBody}>{risultato.testo}</Text>
+              <TouchableOpacity style={s.closeBtn} onPress={chiudi}><Text style={s.closeBtnTxt}>OK</Text></TouchableOpacity>
+            </>)}
+            {risultato?.tipo === "monete" && (<>
+              <Text style={s.modalTitle}>🪙 Monete!</Text>
+              <Text style={s.modalBody}>Hai trovato {risultato.quantita} argento!</Text>
+              <TouchableOpacity style={s.npcAction} onPress={() => onMonete(risultato.quantita)}><Text style={s.npcActionTxt}>Raccogli</Text></TouchableOpacity>
+            </>)}
+            {risultato?.tipo === "loot" && (() => { const item = getItem(risultato.item_id); return (<>
+              <Text style={s.modalTitle}>{item.emoji} Loot!</Text>
+              <Text style={s.modalBody}>{item.nome}</Text>
+              <Text style={s.modalSub}>{item.effetto}</Text>
+              <TouchableOpacity style={s.npcAction} onPress={() => onLoot(risultato.item_id)}><Text style={s.npcActionTxt}>Prendi</Text></TouchableOpacity>
+            </>); })()}
+            {risultato?.tipo === "npc" && (() => {
+              const npc = npcPresenti.find((n) => n.id === risultato.npc_id) ?? npcPresenti[0];
+              if (!npc) return null;
+              return (<>
+                <Text style={s.modalTitle}>{npc.emoji} {npc.nome}</Text>
+                <Text style={s.modalBody}>{npc.ruolo} — ti offre una missione</Text>
+                <TouchableOpacity style={s.npcAction} onPress={() => onQuest(risultato.npc_id)}><Text style={s.npcActionTxt}>Accetta</Text></TouchableOpacity>
+                <TouchableOpacity style={s.closeBtn} onPress={chiudi}><Text style={s.closeBtnTxt}>Ignora</Text></TouchableOpacity>
+              </>);
+            })()}
+            {risultato?.tipo === "creatura" && (<>
+              <Text style={s.modalTitle}>⚔️ {risultato.nome}</Text>
+              <Text style={s.modalBody}>Una creatura ti blocca il cammino!</Text>
+              <Text style={s.modalSub}>LUK: {risultato.luk_creatura} · EXP: {risultato.exp}</Text>
+              <TouchableOpacity style={s.npcAction} onPress={() => risultato.tipo === "creatura" && onCombatti(risultato)}><Text style={s.npcActionTxt}>⚔️ Combatti</Text></TouchableOpacity>
+              <TouchableOpacity style={s.closeBtn} onPress={() => risultato.tipo === "creatura" && onFuggi(risultato)}><Text style={s.closeBtnTxt}>🏃 Fuggi</Text></TouchableOpacity>
+            </>)}
+            {risultato?.tipo === "mercante" && (<>
+              <Text style={s.modalTitle}>🧑‍🤝‍🧑 Mercante</Text>
+              <Text style={s.modalSub}>Prezzi scontati del 30%!</Text>
+              {risultato.items.map(getItem).map((item, i) => {
+                const prezzo = Math.floor(item.prezzo_oro * 0.7);
+                return (
+                  <View key={`${item.id}-${i}`} style={s.rowItem}>
+                    <Text style={s.rowEmoji}>{item.emoji}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.rowNome}>{item.nome}</Text>
+                      <Text style={s.rowSub}>🪙 {prezzo} Ag</Text>
+                    </View>
+                    <TouchableOpacity onPress={() => onMercante(item.id, prezzo)} style={[s.npcAction, { paddingVertical: norm(6), paddingHorizontal: norm(10) }]}>
+                      <Text style={s.npcActionTxt}>Compra</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+              <TouchableOpacity style={s.closeBtn} onPress={chiudi}><Text style={s.closeBtnTxt}>Vai via</Text></TouchableOpacity>
+            </>)}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
-
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={ir.row}>
-      <Text style={ir.label}>{label}</Text>
-      <Text style={ir.value}>{value}</Text>
-    </View>
-  );
-}
-const ir = StyleSheet.create({
-  row:   { flexDirection: "row", justifyContent: "space-between", paddingVertical: norm(6), borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
-  label: { color: "#666", fontSize: norm(12) },
-  value: { color: "#F0F0F0", fontSize: norm(12), fontWeight: "600" },
-});
 
 const s = StyleSheet.create({
-  container:    { flex: 1, backgroundColor: BG },
-  flashBanner:  { backgroundColor: "#0A2A0A", padding: norm(8), alignItems: "center", borderBottomWidth: 1, borderBottomColor: VERDE + "40" },
-  flashTxt:     { color: VERDE, fontSize: norm(12) },
+  container: { flex: 1, backgroundColor: BG },
+  content:   { padding: norm(14), paddingBottom: norm(20) },
 
-  /* Layout principale */
-  main:         { flex: 1, padding: norm(16), gap: norm(16) },
+  /* Intestazione luogo */
+  luogoHeader:  { flexDirection: "row", alignItems: "center", gap: norm(10), marginBottom: norm(20), marginTop: norm(10), paddingHorizontal: norm(4) },
+  luogoEmoji:   { fontSize: norm(28) },
+  luogoNome:    { color: GOLD, fontSize: norm(18), fontWeight: "900", letterSpacing: 0.5 },
+  luogoMeta:    { color: DIM, fontSize: norm(10), marginTop: 2 },
+  safeDot:      { width: norm(8), height: norm(8), borderRadius: norm(4) },
 
-  /* Card luogo */
-  luogoCard:    { backgroundColor: PANEL, borderRadius: norm(14), borderWidth: 1.5, padding: norm(16), gap: norm(10) },
-  luogoTop:     {},
-  luogoLeft:    { gap: norm(4) },
-  luogoNomeRow: { flexDirection: "row", alignItems: "center", gap: norm(8), flexWrap: "wrap" },
-  luogoNome:    { color: GOLD, fontSize: norm(18), fontWeight: "800" },
-  tipoBadge:    { paddingHorizontal: norm(7), paddingVertical: norm(2), borderRadius: norm(5), borderWidth: 1 },
-  tipoTxt:      { fontSize: norm(10), fontWeight: "700" },
-  luogoLv:      { color: "#888", fontSize: norm(11), marginTop: norm(2) },
-  elementiLabel:{ color: "#555", fontSize: norm(11), marginTop: norm(4) },
-  elementiGem:  { fontSize: norm(28), marginTop: norm(2) },
-  luogoBottom:  { flexDirection: "row", alignItems: "center", gap: norm(10), flexWrap: "wrap" },
-  tagRow:       { flexDirection: "row", alignItems: "center", gap: norm(4) },
-  tagTxt:       { color: "#666", fontSize: norm(11) },
-  safeDot:      { width: norm(7), height: norm(7), borderRadius: norm(4), marginLeft: "auto" },
+  /* Banner */
+  viaggioMsg:   { backgroundColor: "#0A2A0A", padding: 8, borderRadius: 8, marginBottom: 10, borderWidth: 1, borderColor: VERDE },
+  viaggioTxt:   { color: VERDE, textAlign: "center", fontSize: norm(11) },
 
-  /* 3 bottoni azione */
-  btnGrid:      { flexDirection: "row", gap: norm(10) },
-  aBtn:         { flex: 1, backgroundColor: PANEL, borderRadius: norm(12), borderWidth: 1, borderColor: BORDER, paddingVertical: norm(18), alignItems: "center", gap: norm(8) },
-  aBtnTxt:      { color: TEXT, fontSize: norm(11), fontWeight: "600", textAlign: "center" },
+  /* 3 bottoni */
+  azioniGrid:   { flexDirection: "row", gap: norm(8), marginBottom: norm(12) },
+  azioneBtn:    { flex: 1, backgroundColor: PANEL, borderRadius: 10, borderWidth: 1, borderColor: BORDER, paddingVertical: norm(16), alignItems: "center", gap: norm(6) },
+  azioneBtnIcon:{ fontSize: norm(22) },
+  azioneBtnTxt: { color: TEXT, fontSize: norm(10), fontWeight: "600" },
 
-  /* Bottom */
-  bottom:       { paddingHorizontal: norm(16), paddingBottom: norm(16), gap: norm(8) },
-  progressoTrack:{ height: norm(5), backgroundColor: "#1A1A1A", borderRadius: 3, overflow: "hidden" },
-  progressoFill: { height: "100%", backgroundColor: GOLD, borderRadius: 3 },
-  btnPasso:     { flexDirection: "row", backgroundColor: GOLD, borderRadius: norm(14), paddingVertical: norm(17), justifyContent: "center", alignItems: "center" },
-  btnPassoDis:  { opacity: 0.5 },
-  btnPassoTxt:  { color: "#000", fontWeight: "900", fontSize: norm(15), letterSpacing: 0.5 },
+  /* Footer passo */
+  passoContainer:{ padding: norm(16), backgroundColor: BG, borderTopWidth: 1, borderTopColor: "rgba(212,175,55,0.1)" },
+  btnPasso:      { backgroundColor: GOLD, borderRadius: 12, paddingVertical: norm(16), alignItems: "center" },
+  btnPassoDis:   { opacity: 0.5 },
+  btnPassoTxt:   { color: "#000", fontWeight: "800", fontSize: norm(14) },
+  progressoTrack:{ height: norm(4), backgroundColor: "#1A1A1A", borderRadius: 2, marginBottom: norm(8), overflow: "hidden" },
+  progressoFill: { height: "100%", backgroundColor: GOLD },
 
-  /* Modal */
-  overlay:      { flex: 1, backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "flex-end" },
-  modal:        { backgroundColor: "#111", borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: BORDER, padding: norm(20), gap: norm(8) },
-  mTitle:       { color: GOLD, fontSize: norm(18), fontWeight: "700", textAlign: "center" },
-  mBody:        { color: TEXT, fontSize: norm(14), textAlign: "center" },
-  mSub:         { color: DIM, fontSize: norm(11), textAlign: "center" },
-  mBtn:         { backgroundColor: "#1A1A1A", borderRadius: 8, padding: norm(13), alignItems: "center" },
-  mBtnTxt:      { color: DIM, fontSize: norm(13), fontWeight: "600" },
-  mBtnGold:     { backgroundColor: GOLD },
-  mBtnGoldTxt:  { color: "#000", fontWeight: "800", fontSize: norm(14) },
-  infoGrid:     { gap: 0 },
-  mapRow:       { flexDirection: "row", alignItems: "center", gap: norm(10), paddingVertical: norm(10), borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
-  mapRowCurrent:{ opacity: 0.4 },
-  mapEmoji:     { fontSize: norm(20) },
-  mapNome:      { color: TEXT, fontSize: norm(13), fontWeight: "600" },
-  mapMeta:      { color: DIM, fontSize: norm(10), marginTop: 2 },
-  mRow:         { flexDirection: "row", alignItems: "center", gap: norm(8), paddingVertical: norm(8), borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
-  mRowEmoji:    { fontSize: norm(22) },
-  mRowNome:     { color: TEXT, fontSize: norm(12), fontWeight: "700" },
-  mRowPrezzo:   { color: GOLD, fontSize: norm(11) },
-  mRowBtn:      { backgroundColor: GOLD, paddingHorizontal: norm(10), paddingVertical: norm(6), borderRadius: 6 },
-  mRowBtnTxt:   { color: "#000", fontWeight: "800", fontSize: norm(11) },
+  /* Modali */
+  overlay:      { flex: 1, backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "center", alignItems: "center", padding: 20 },
+  modal:        { backgroundColor: "#111", borderRadius: 15, borderWidth: 1, borderColor: BORDER, padding: 20, width: "100%", maxHeight: "85%" },
+  modalTitle:   { color: GOLD, fontSize: norm(18), fontWeight: "bold", marginBottom: 12, textAlign: "center" },
+  modalBody:    { color: TEXT, fontSize: norm(13), textAlign: "center", marginBottom: 10, lineHeight: 20, fontStyle: "italic" },
+  modalSub:     { color: DIM, fontSize: norm(11), textAlign: "center", marginVertical: 8 },
+  rowItem:      { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#222" },
+  rowEmoji:     { fontSize: 20, marginRight: 12 },
+  rowNome:      { color: TEXT, fontSize: norm(14), fontWeight: "600" },
+  rowSub:       { color: DIM, fontSize: norm(11) },
+  closeBtn:     { marginTop: 12, backgroundColor: "#222", padding: 12, borderRadius: 8, alignItems: "center" },
+  closeBtnTxt:  { color: TEXT, fontWeight: "600" },
+  npcAction:    { backgroundColor: GOLD + "20", borderRadius: 8, borderWidth: 1, borderColor: GOLD + "50", padding: norm(12), alignItems: "center", marginTop: 8 },
+  npcActionTxt: { color: GOLD, fontSize: norm(13), fontWeight: "700" },
+  infoBox:      { backgroundColor: "#000", padding: 10, borderRadius: 8, marginTop: 10, gap: 4 },
+  infoText:     { color: GOLD, fontSize: norm(11) },
+
+  /* Info luogo */
+  sectionLabel: { color: "#999", fontSize: norm(11), fontWeight: "700", letterSpacing: 1, marginTop: norm(12), marginBottom: norm(4) },
+  elementiRow:  { flexDirection: "row", flexWrap: "wrap", gap: norm(6) },
+  elChip:       { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#1A1A1A", paddingHorizontal: norm(8), paddingVertical: norm(4), borderRadius: 8, borderWidth: 1, borderColor: BORDER },
+  elEmoji:      { fontSize: norm(13) },
+  elTxt:        { color: TEXT, fontSize: norm(11), fontWeight: "600" },
+  percRow:      { flexDirection: "row", alignItems: "center", gap: norm(8) },
+  percTrack:    { flex: 1, height: norm(6), backgroundColor: "#1A1A1A", borderRadius: 3, overflow: "hidden" },
+  percFill:     { height: "100%", borderRadius: 3 },
+  percTxt:      { fontSize: norm(12), fontWeight: "700", width: norm(36), textAlign: "right" },
+  questRow:     { flexDirection: "row", alignItems: "center", gap: norm(8), paddingVertical: norm(6), borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
+  questEmoji:   { fontSize: norm(16) },
+  questTxt:     { color: TEXT, fontSize: norm(12), fontWeight: "600" },
 });

@@ -15,6 +15,8 @@ export default function TabLayout() {
 
   return (
     <View style={{ flex: 1, backgroundColor: "#0A0A0A" }}>
+      {/* L'HeaderRPG rimane se vuoi mantenere le stats, 
+          ma il tasto impostazioni ora sarà gestito internamente alla Home */}
       {showHeader && <HeaderRPG />}
       <Tabs
         screenOptions={{

@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import {
-  View, Text, StyleSheet, Dimensions, PixelRatio, Platform, TouchableOpacity,
+  View, Text, StyleSheet, Dimensions, PixelRatio, Platform, TouchableOpacity, Modal,
 } from "react-native";
 import type { DimensionValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,8 +13,9 @@ const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 
 
 const GOLD  = "#D4AF37";
 const BG    = "#0D0D0D";
-const HP_C  = "#C0392B";
-const VIG_C = "#2980B9";
+const HP_C  = "#E74C3C";
+const VIG_C = "#F39C12";
+const MANA_C = "#3498DB";
 const DIAM  = "#5DADE2";
 const ORO   = "#D4AF37";
 const ARG   = "#BDC3C7";
@@ -24,18 +25,24 @@ function perc(value: number, max: number): DimensionValue {
   return `${Math.round(Math.max(0, Math.min(1, value / max)) * 100)}%`;
 }
 
-function StatBar({ value, max, color, height = 7 }: { value: number; max: number; color: string; height?: number }) {
+function StatBarRow({ label, value, max, color, icon }: { label: string, value: number; max: number; color: string; icon?: string }) {
   return (
-    <View style={[s.barTrack, { height }]}>
-      <View style={[s.barFill, { width: perc(value, max), backgroundColor: color }]} />
+    <View style={s.statBarWrapper}>
+      <View style={s.barContainer}>
+        {icon && <Ionicons name={icon as any} size={norm(10)} color={color} style={{marginRight: 8}} />}
+        <View style={s.barTrack}>
+          <View style={[s.barFill, { width: perc(value, max), backgroundColor: color }]} />
+        </View>
+      </View>
+      <Text style={[s.statValueText, { color }]}>{value}/{max}</Text>
     </View>
   );
 }
 
 function ValutaChip({ emoji, value, color }: { emoji: string; value: number; color: string }) {
   return (
-    <View style={[s.chip, { borderColor: color + "40" }]}>
-      <Text style={[s.chipEmoji]}>{emoji}</Text>
+    <View style={[s.chip, { borderColor: "rgba(255,255,255,0.1)" }]}>
+      <Text style={s.chipEmoji}>{emoji}</Text>
       <Text style={[s.chipVal, { color }]}>{value}</Text>
     </View>
   );
@@ -43,25 +50,25 @@ function ValutaChip({ emoji, value, color }: { emoji: string; value: number; col
 
 export default function HeaderRPG() {
   const insets = useSafeAreaInsets();
-  const { personaggio } = useAuth();
-  const topPad = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
+  const { personaggio, signOut } = useAuth();
+  const topPad = Platform.OS === "web" ? Math.max(insets.top, 20) : insets.top;
+  const [showSettings, setShowSettings] = useState(false);
 
-  if (!personaggio) return <View style={[s.container, { paddingTop: topPad + norm(6) }]} />;
+  if (!personaggio) return null;
 
   const p = personaggio;
   const expMax = p.livello * 100;
 
   return (
-    <View style={[s.container, { paddingTop: topPad + norm(6) }]}>
+    <View style={[s.container, { paddingTop: topPad + norm(25) }]}>
 
-      {/* ── Riga 1: gear | Livello X | EGO + nome ── */}
+      {/* ── Riga 1: Rotellina | Livello | EGO ── */}
       <View style={s.row1}>
         <TouchableOpacity
           style={s.gearBtn}
-          onPress={() => router.push("/SelezionePersonaggio")}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          onPress={() => setShowSettings(true)}
         >
-          <Ionicons name="settings-outline" size={norm(20)} color="#888" />
+          <Ionicons name="settings-outline" size={norm(23)} color="#FFF" />
         </TouchableOpacity>
 
         <View style={s.lvCenter}>
@@ -70,33 +77,49 @@ export default function HeaderRPG() {
 
         <View style={s.egoBox}>
           <Text style={s.egoLabel}>EGO</Text>
-          <Text style={s.egoNome} numberOfLines={1}>{p.nome}</Text>
+          <Text style={s.egoNome}>{p.nome}</Text>
         </View>
       </View>
 
-      {/* ── Riga 2: EXP bar ── */}
+      {/* ── Riga 2: Barra EXP ── */}
       <View style={s.expTrack}>
         <View style={[s.expFill, { width: perc(p.exp, expMax) }]} />
       </View>
 
-      {/* ── Riga 3: barre sinistra | valute destra ── */}
+      {/* ── Riga 3: Statistiche e Valute ── */}
       <View style={s.row3}>
-        {/* Barre HP + Vigore */}
         <View style={s.barsCol}>
-          <StatBar value={p.hp}     max={p.hp_max}     color={HP_C} />
-          <View style={s.vigRow}>
-            <Ionicons name="flash" size={norm(10)} color={VIG_C} />
-            <StatBar value={p.vigore} max={p.vigore_max} color={VIG_C} height={7} />
-          </View>
+          <StatBarRow value={p.hp} max={p.hp_max} color={HP_C} icon="heart" label="HP" />
+          <StatBarRow value={p.vigore} max={p.vigore_max} color={VIG_C} icon="flash" label="VIG" />
+          <StatBarRow value={p.mana ?? 0} max={p.mana_max ?? 100} color={MANA_C} icon="water" label="MANA" />
         </View>
-
-        {/* Valute */}
         <View style={s.valute}>
           <ValutaChip emoji="💎" value={p.diamanti} color={DIAM} />
-          <ValutaChip emoji="⭕" value={p.oro}      color={ORO}  />
-          <ValutaChip emoji="⭕" value={p.argento}  color={ARG}  />
+          <ValutaChip emoji="🟡" value={p.oro} color={ORO} />
+          <ValutaChip emoji="⚪" value={p.argento} color={ARG} />
         </View>
       </View>
+
+      {/* ── Modal Impostazioni ── */}
+      <Modal visible={showSettings} transparent animationType="fade" onRequestClose={() => setShowSettings(false)}>
+        <TouchableOpacity style={sm.overlay} activeOpacity={1} onPress={() => setShowSettings(false)}>
+          <View style={sm.menu}>
+            <Text style={sm.title}>⚙️ Impostazioni</Text>
+            <TouchableOpacity style={sm.row} onPress={() => { setShowSettings(false); router.push("/SelezionePersonaggio"); }}>
+              <Ionicons name="people-outline" size={norm(18)} color={GOLD} />
+              <Text style={sm.rowTxt}>Cambia Personaggio</Text>
+            </TouchableOpacity>
+            <View style={sm.sep} />
+            <TouchableOpacity style={sm.row} onPress={() => { setShowSettings(false); signOut(); }}>
+              <Ionicons name="log-out-outline" size={norm(18)} color="#E74C3C" />
+              <Text style={[sm.rowTxt, { color: "#E74C3C" }]}>Esci dal Gioco</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={sm.closeBtn} onPress={() => setShowSettings(false)}>
+              <Text style={sm.closeTxt}>Chiudi</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
     </View>
   );
@@ -105,35 +128,40 @@ export default function HeaderRPG() {
 const s = StyleSheet.create({
   container: {
     backgroundColor: BG,
-    paddingHorizontal: norm(14),
-    paddingBottom: norm(10),
+    paddingHorizontal: norm(16),
+    paddingBottom: norm(12),
     borderBottomWidth: 1,
-    borderBottomColor: GOLD + "25",
+    borderBottomColor: "rgba(212,175,55,0.15)",
   },
+  row1: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: norm(10) },
+  gearBtn: { width: norm(80) },
+  lvCenter: { flex: 1, alignItems: "center" },
+  lvText: { color: GOLD, fontSize: norm(16), fontWeight: "700", textTransform: "uppercase" },
+  egoBox: { width: norm(80), alignItems: "flex-end" },
+  egoLabel: { color: GOLD, fontSize: norm(15), fontWeight: "800" },
+  egoNome: { color: "#FFF", fontSize: norm(12), fontWeight: "400" },
+  expTrack: { height: norm(4), backgroundColor: "#333", borderRadius: 2, marginBottom: norm(15) },
+  expFill: { height: "100%", backgroundColor: GOLD },
+  row3: { flexDirection: "row", justifyContent: "space-between" },
+  barsCol: { flex: 1, marginRight: norm(20), gap: norm(10) },
+  statBarWrapper: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  barContainer: { flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 },
+  barTrack: { flex: 1, height: norm(8), backgroundColor: "#222", borderRadius: 4, overflow: "hidden" },
+  barFill: { height: "100%" },
+  statValueText: { fontSize: norm(13), fontWeight: "600", width: norm(50), textAlign: "right" },
+  valute: { gap: norm(4) },
+  chip: { flexDirection: "row", alignItems: "center", backgroundColor: "rgba(255,255,255,0.05)", paddingHorizontal: norm(8), paddingVertical: norm(3), borderRadius: 4, borderWidth: 1, minWidth: norm(65), justifyContent: "space-between" },
+  chipEmoji: { fontSize: norm(11) },
+  chipVal: { fontSize: norm(11), fontWeight: "700", marginLeft: 4 },
+});
 
-  /* Riga 1 */
-  row1:      { flexDirection: "row", alignItems: "center", marginBottom: norm(6) },
-  gearBtn:   { width: norm(28), alignItems: "flex-start" },
-  lvCenter:  { flex: 1, alignItems: "center" },
-  lvText:    { color: GOLD, fontSize: norm(14), fontWeight: "600", letterSpacing: 0.5 },
-  egoBox:    { width: norm(72), alignItems: "flex-end" },
-  egoLabel:  { color: GOLD, fontSize: norm(9), fontWeight: "700", letterSpacing: 1.5 },
-  egoNome:   { color: "#ccc", fontSize: norm(11), fontWeight: "500" },
-
-  /* EXP bar */
-  expTrack:  { height: norm(4), backgroundColor: "#1C1C1C", borderRadius: 2, overflow: "hidden", marginBottom: norm(8) },
-  expFill:   { height: "100%", backgroundColor: GOLD, borderRadius: 2 },
-
-  /* Riga 3 */
-  row3:      { flexDirection: "row", alignItems: "flex-start", gap: norm(10) },
-  barsCol:   { flex: 1, gap: norm(5) },
-  vigRow:    { flexDirection: "row", alignItems: "center", gap: norm(4) },
-  barTrack:  { flex: 1, backgroundColor: "#1C1C1C", borderRadius: 3, overflow: "hidden" },
-  barFill:   { height: "100%", borderRadius: 3 },
-
-  /* Valute */
-  valute:    { gap: norm(4) },
-  chip:      { flexDirection: "row", alignItems: "center", gap: norm(4), backgroundColor: "#1A1A1A", paddingHorizontal: norm(7), paddingVertical: norm(3), borderRadius: norm(5), borderWidth: 1, minWidth: norm(58) },
-  chipEmoji: { fontSize: norm(10) },
-  chipVal:   { fontSize: norm(10), fontWeight: "700" },
+const sm = StyleSheet.create({
+  overlay:  { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-start", alignItems: "flex-start", paddingTop: 80, paddingLeft: 16 },
+  menu:     { backgroundColor: "#1A1A1A", borderRadius: 12, borderWidth: 1, borderColor: "rgba(212,175,55,0.3)", padding: norm(16), minWidth: 220, gap: norm(4) },
+  title:    { color: GOLD, fontSize: norm(14), fontWeight: "700", marginBottom: norm(8) },
+  row:      { flexDirection: "row", alignItems: "center", gap: norm(10), paddingVertical: norm(12) },
+  rowTxt:   { color: "#F0F0F0", fontSize: norm(14), fontWeight: "600" },
+  sep:      { height: 1, backgroundColor: "#2A2A2A", marginVertical: norm(2) },
+  closeBtn: { marginTop: norm(8), backgroundColor: "#222", borderRadius: 8, padding: norm(10), alignItems: "center" },
+  closeTxt: { color: "#666", fontSize: norm(12) },
 });
