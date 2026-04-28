@@ -125,7 +125,7 @@ export default function Home() {
     const r   = Math.random();
     const loc = idLuogoAttuale;
     if (r < 0.20) return { tipo: "niente", testo: pick(["Cammini tranquillamente.", "Niente di insolito.", "Una brezza fresca ti accompagna."]) };
-    if (r < 0.38) return { tipo: "monete", quantita: Math.floor(Math.random() * 20) + 5 };
+    if (r < 0.35) return { tipo: "monete", quantita: Math.floor(Math.random() * 20) + 5 };
     if (r < 0.53) return { tipo: "loot", item_id: pick(ITEMS).id };
     if (r < 0.68) {
       if (npcPresenti.length === 0) return { tipo: "monete", quantita: Math.floor(Math.random() * 15) + 5 };
