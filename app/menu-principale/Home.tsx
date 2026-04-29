@@ -4,6 +4,7 @@ import {
   Modal, Alert, Dimensions, PixelRatio, Animated,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSistemaGioco } from "@/hooks/useSistemaGioco";
 import {
@@ -187,11 +188,9 @@ export default function Home() {
     chiudi();
   }
 
-  async function onCombatti(ev: Extract<EventoPasso, { tipo: "creatura" }>) {
-    if (!p) return;
-    await aggiornaStat({ inventario: addItem(ev.loot_id) });
-    await addExp(ev.exp);
+  function onCombatti(ev: Extract<EventoPasso, { tipo: "creatura" }>) {
     chiudi();
+    router.push({ pathname: "/menu-principale/Battaglia", params: { nome: ev.nome } });
   }
   async function onFuggi(ev: Extract<EventoPasso, { tipo: "creatura" }>) {
     if (!p) return;

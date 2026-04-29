@@ -81,7 +81,7 @@ export default function TabLayout() {
         />
         <Tabs.Screen name="index"     options={{ href: null }} />
         <Tabs.Screen name="Mappa"     options={{ href: null }} />
-        <Tabs.Screen name="Battaglia" options={{ href: null }} />
+        <Tabs.Screen name="Battaglia" options={{ href: null, tabBarStyle: { display: "none" } }} />
       </Tabs>
     </View>
   );
