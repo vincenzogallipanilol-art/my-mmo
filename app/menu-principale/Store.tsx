@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Alert, Dimensions, PixelRatio,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import { ITEMS, RARITA_COLOR } from "@/lib/data/items";
 import type { Item, ItemInventario } from "@/lib/data/items";
@@ -42,187 +43,177 @@ export default function Store() {
   const [cat, setCat] = useState<Categoria>("Tutti");
   const [acquistando, setAcquistando] = useState<string | null>(null);
 
-  if (!personaggio) {
-    return <View style={s.centered}><Text style={s.vuoto}>Nessun personaggio trovato.</Text></View>;
-  }
-
+  if (!personaggio) return null;
   const p = personaggio;
 
   const itemsFiltrati = cat === "Tutti"
     ? ITEMS
-    : cat === "Premium"
-    ? []
-    : ITEMS.filter((i) => CAT_MAP[cat].includes(i.categoria));
+    : cat === "Premium" ? [] : ITEMS.filter((i) => CAT_MAP[cat].includes(i.categoria));
 
   async function compra(item: Item) {
     if (p.argento < item.prezzo_oro) {
-      Alert.alert("Argento insufficiente", `Servono ${item.prezzo_oro} Ag. Hai solo ${p.argento} Ag.`);
+      Alert.alert("Argento insufficiente", `Ti mancano ${item.prezzo_oro - p.argento} Ag.`);
       return;
     }
     setAcquistando(item.id);
     try {
       const newInv = [...p.inventario];
       const idx = newInv.findIndex((s) => s.id_item === item.id);
-      if (idx >= 0) {
-        newInv[idx] = { ...newInv[idx], quantita: newInv[idx].quantita + 1 };
-      } else {
-        const nuovoSlot: ItemInventario = { id_item: item.id, quantita: 1, assicurato: false };
-        newInv.push(nuovoSlot);
-      }
+      if (idx >= 0) newInv[idx] = { ...newInv[idx], quantita: newInv[idx].quantita + 1 };
+      else newInv.push({ id_item: item.id, quantita: 1, assicurato: false });
+
       await aggiornaStat({ argento: p.argento - item.prezzo_oro, inventario: newInv });
-      Alert.alert("Acquistato!", `${item.emoji} ${item.nome} aggiunto alla borsa. -${item.prezzo_oro} 🪙`);
-    } catch (e: unknown) {
-      Alert.alert("Errore", e instanceof Error ? e.message : "Impossibile acquistare.");
-    } finally {
-      setAcquistando(null);
-    }
+    } catch (e) {
+      Alert.alert("Errore", "Transazione fallita.");
+    } finally { setAcquistando(null); }
   }
 
   async function compraPremium(item: ItemPremium) {
     if (p.diamanti < item.prezzo_diamanti) {
-      Alert.alert("Diamanti insufficienti.", `Servono ${item.prezzo_diamanti} 💎. Hai ${p.diamanti} 💎.`);
+      Alert.alert("Diamanti insufficienti", "Acquista diamanti nel menu ricarica.");
       return;
     }
     setAcquistando(item.id);
     try {
-      const updates: Record<string, unknown> = { diamanti: p.diamanti - item.prezzo_diamanti };
-      if (item.id === "prem_01") {
-        updates.hp = p.hp_max;
-        updates.vigore = p.vigore_max;
-      }
+      const updates: any = { diamanti: p.diamanti - item.prezzo_diamanti };
+      if (item.id === "prem_01") { updates.hp = p.hp_max; updates.vigore = p.vigore_max; }
       await aggiornaStat(updates);
-      Alert.alert("Acquistato!", `${item.emoji} ${item.nome} applicato!`);
-    } catch (e: unknown) {
-      Alert.alert("Errore", e instanceof Error ? e.message : "Impossibile acquistare.");
-    } finally {
-      setAcquistando(null);
-    }
+    } catch (e) {
+      Alert.alert("Errore", "Impossibile completare l'acquisto premium.");
+    } finally { setAcquistando(null); }
   }
 
   return (
     <View style={s.container}>
+      {/* Header Valute */}
       <View style={s.header}>
-        <Text style={s.headerTitle}>🛒 Negozio</Text>
+        <View>
+          <Text style={s.headerTitle}>🛒 Negozio</Text>
+          <Text style={s.headerSub}>Equipaggiamento e Risorse</Text>
+        </View>
         <View style={s.valutaBox}>
-          <Text style={s.valutaTxt}>🪙 {p.argento}Ag</Text>
-          <Text style={s.valutaSep}>·</Text>
-          <Text style={[s.valutaTxt, { color: DIAM }]}>💎 {p.diamanti}</Text>
+          <View style={s.valutaItem}>
+             <Text style={s.valutaTxt}>{p.argento} Ag</Text>
+          </View>
+          <View style={[s.valutaItem, { borderColor: DIAM + "40" }]}>
+             <Text style={[s.valutaTxt, { color: DIAM }]}>{p.diamanti} 💎</Text>
+          </View>
         </View>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filtriScroll} contentContainerStyle={s.filtri}>
-        {CATEGORIE.map((c) => (
-          <TouchableOpacity
-            key={c}
-            style={[s.filtroBtn, cat === c && s.filtroBtnActive, c === "Premium" && s.filtroPremium, cat === c && c === "Premium" && s.filtroPremiumActive]}
-            onPress={() => setCat(c)}
-          >
-            <Text style={[s.filtroTxt, cat === c && s.filtroTxtActive, c === "Premium" && { color: DIAM }]}>
-              {c === "Premium" ? "💎 Premium" : c}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      {/* Filtri Coerenti */}
+      <View style={s.filterWrapper}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filtri}>
+          {CATEGORIE.map((c) => (
+            <TouchableOpacity
+              key={c}
+              style={[s.filtroBtn, cat === c && s.filtroBtnActive, c === "Premium" && s.filtroPremium]}
+              onPress={() => setCat(c)}
+            >
+              <Text style={[s.filtroTxt, cat === c && s.filtroTxtActive]}>
+                {c.toUpperCase()}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
 
-      {cat === "Premium" ? (
-        <ScrollView contentContainerStyle={[s.grid, { flexDirection: "column" }]} showsVerticalScrollIndicator={false}>
-          {PREMIUM_ITEMS.map((item) => {
-            const nonAffordable = p.diamanti < item.prezzo_diamanti;
-            const loading = acquistando === item.id;
-            return (
-              <View key={item.id} style={[s.cardPremium, nonAffordable && { opacity: 0.6 }]}>
-                <Text style={s.premEmoji}>{item.emoji}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.premNome}>{item.nome}</Text>
-                  <Text style={s.premEff}>{item.effetto}</Text>
-                </View>
-                <View style={s.premRight}>
-                  <Text style={s.premPrezzo}>💎 {item.prezzo_diamanti}</Text>
-                  <TouchableOpacity
-                    style={[s.btnCompra, { backgroundColor: DIAM + "20", borderWidth: 1, borderColor: DIAM + "60" }, nonAffordable && s.btnCompraDis]}
+      <ScrollView contentContainerStyle={s.grid} showsVerticalScrollIndicator={false}>
+        {cat === "Premium" ? (
+          PREMIUM_ITEMS.map((item) => (
+            <View key={item.id} style={s.cardPremium}>
+              <View style={s.premIconBox}><Text style={{fontSize: norm(24)}}>{item.emoji}</Text></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.premNome}>{item.nome.toUpperCase()}</Text>
+                <Text style={s.premEff}>{item.effetto}</Text>
+                <View style={s.premPriceRow}>
+                  <Text style={s.premPriceTxt}>{item.prezzo_diamanti} DIAMANTI</Text>
+                  <TouchableOpacity 
+                    style={s.btnCompraPrem} 
                     onPress={() => compraPremium(item)}
-                    disabled={loading || nonAffordable}
+                    disabled={acquistando === item.id}
                   >
-                    <Text style={[s.btnCompraTxt, { color: DIAM }]}>{loading ? "..." : "Compra"}</Text>
+                    <Text style={s.btnCompraTxt}>ACQUISTA</Text>
                   </TouchableOpacity>
                 </View>
               </View>
-            );
-          })}
-        </ScrollView>
-      ) : (
-        <ScrollView contentContainerStyle={s.grid} showsVerticalScrollIndicator={false}>
-          {itemsFiltrati.map((item) => {
+            </View>
+          ))
+        ) : (
+          itemsFiltrati.map((item) => {
             const raritaColor = RARITA_COLOR[item.rarita];
-            const nonAffordable = p.argento < item.prezzo_oro;
-            const loading = acquistando === item.id;
+            const affordable = p.argento >= item.prezzo_oro;
             return (
               <View key={item.id} style={[s.card, { borderColor: raritaColor }]}>
-                <Text style={s.cardEmoji}>{item.emoji}</Text>
-                <View style={[s.raritaBadge, { backgroundColor: raritaColor + "20" }]}>
-                  <Text style={[s.raritaTxt, { color: raritaColor }]}>{item.rarita}</Text>
+                <View style={s.cardHeader}>
+                  <Text style={s.cardEmoji}>{item.emoji}</Text>
+                  <View style={[s.raritaDot, { backgroundColor: raritaColor }]} />
                 </View>
-                <Text style={s.cardNome}>{item.nome}</Text>
-                <Text style={s.cardEff}>{item.effetto}</Text>
+
+                <Text style={s.cardNome} numberOfLines={1}>{item.nome.toUpperCase()}</Text>
                 <Text style={s.cardCateg}>{item.categoria.replace("_", " ")}</Text>
-                <View style={s.cardFooter}>
-                  <Text style={[s.prezzo, nonAffordable && s.prezzoInsuff]}>
-                    🪙 {item.prezzo_oro}Ag
-                  </Text>
-                  <TouchableOpacity
-                    style={[s.btnCompra, nonAffordable && s.btnCompraDis]}
-                    onPress={() => compra(item)}
-                    disabled={loading || nonAffordable}
-                  >
-                    <Text style={[s.btnCompraTxt, nonAffordable && { color: DIM }]}>
-                      {loading ? "..." : nonAffordable ? "💸" : "Compra"}
-                    </Text>
-                  </TouchableOpacity>
+
+                <View style={s.priceBox}>
+                   <Text style={[s.prezzoTxt, !affordable && { color: ROSSO }]}>{item.prezzo_oro} Ag</Text>
                 </View>
+
+                <TouchableOpacity 
+                  style={[s.btnCompra, !affordable && s.btnDisabled]} 
+                  onPress={() => compra(item)}
+                  disabled={acquistando === item.id || !affordable}
+                >
+                  <Text style={[s.btnCompraTxt, !affordable && { color: DIM }]}>
+                    {acquistando === item.id ? "..." : "COMPRA"}
+                  </Text>
+                </TouchableOpacity>
               </View>
             );
-          })}
-        </ScrollView>
-      )}
+          })
+        )}
+      </ScrollView>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  container:        { flex: 1, backgroundColor: BG },
-  centered:         { flex: 1, backgroundColor: BG, alignItems: "center", justifyContent: "center" },
-  vuoto:            { color: DIM, fontSize: norm(14) },
-  header:           { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: norm(14), borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
-  headerTitle:      { color: GOLD, fontSize: norm(16), fontWeight: "700" },
-  valutaBox:        { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: GOLD + "12", paddingHorizontal: norm(10), paddingVertical: norm(5), borderRadius: 8, borderWidth: 1, borderColor: GOLD + "30" },
-  valutaTxt:        { color: GOLD, fontWeight: "700", fontSize: norm(12) },
-  valutaSep:        { color: "#333" },
-  filtriScroll:     { flexGrow: 0 },
-  filtri:           { paddingHorizontal: norm(12), paddingVertical: norm(10), gap: norm(8), flexDirection: "row" },
-  filtroBtn:        { paddingHorizontal: norm(12), paddingVertical: norm(6), borderRadius: 16, backgroundColor: PANEL, borderWidth: 1, borderColor: "#222" },
-  filtroBtnActive:  { backgroundColor: GOLD + "20", borderColor: GOLD },
-  filtroPremium:    { borderColor: DIAM + "40" },
-  filtroPremiumActive: { backgroundColor: DIAM + "15", borderColor: DIAM },
-  filtroTxt:        { color: DIM, fontSize: norm(12), fontWeight: "600" },
-  filtroTxtActive:  { color: GOLD },
-  grid:             { padding: norm(12), flexDirection: "row", flexWrap: "wrap", gap: norm(10), paddingBottom: norm(100) },
-  card:             { width: "47%", backgroundColor: PANEL, borderRadius: 10, borderWidth: 1.5, padding: norm(12), gap: norm(6) },
-  cardEmoji:        { fontSize: norm(28) },
-  raritaBadge:      { alignSelf: "flex-start", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  raritaTxt:        { fontSize: norm(9), fontWeight: "700" },
-  cardNome:         { color: TEXT, fontSize: norm(12), fontWeight: "700" },
-  cardEff:          { color: "#aaa", fontSize: norm(10) },
-  cardCateg:        { color: DIM, fontSize: norm(9) },
-  cardFooter:       { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
-  prezzo:           { color: GOLD, fontWeight: "700", fontSize: norm(12) },
-  prezzoInsuff:     { color: ROSSO },
-  btnCompra:        { backgroundColor: GOLD, paddingHorizontal: norm(10), paddingVertical: norm(6), borderRadius: 6 },
-  btnCompraDis:     { backgroundColor: "#222" },
-  btnCompraTxt:     { color: "#000", fontWeight: "800", fontSize: norm(11) },
-  cardPremium:      { flexDirection: "row", alignItems: "center", backgroundColor: PANEL, borderRadius: 10, borderWidth: 1.5, borderColor: DIAM + "40", padding: norm(14), gap: norm(12), marginBottom: norm(10) },
-  premEmoji:        { fontSize: norm(28) },
-  premNome:         { color: TEXT, fontSize: norm(13), fontWeight: "700" },
-  premEff:          { color: "#aaa", fontSize: norm(11), marginTop: 2 },
-  premRight:        { alignItems: "flex-end", gap: 6 },
-  premPrezzo:       { color: DIAM, fontWeight: "700", fontSize: norm(13) },
+  container:     { flex: 1, backgroundColor: BG },
+  header:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: norm(16), backgroundColor: PANEL, borderBottomWidth: 1, borderBottomColor: BORDER },
+  headerTitle:   { color: GOLD, fontSize: norm(16), fontWeight: "900", letterSpacing: 1 },
+  headerSub:     { color: DIM, fontSize: norm(10), fontWeight: "700", marginTop: 2 },
+
+  valutaBox:     { flexDirection: "row", gap: 8 },
+  valutaItem:    { backgroundColor: "#000", paddingHorizontal: norm(8), paddingVertical: norm(4), borderRadius: 6, borderWidth: 1, borderColor: GOLD + "40" },
+  valutaTxt:     { color: GOLD, fontWeight: "800", fontSize: norm(11) },
+
+  filterWrapper: { backgroundColor: PANEL, borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
+  filtri:        { padding: norm(12), gap: norm(8) },
+  filtroBtn:     { paddingHorizontal: norm(14), paddingVertical: norm(8), borderRadius: 4, backgroundColor: "#000", borderWidth: 1, borderColor: "#222" },
+  filtroBtnActive: { borderColor: GOLD, backgroundColor: GOLD + "10" },
+  filtroPremium: { borderColor: DIAM + "40" },
+  filtroTxt:     { color: DIM, fontSize: norm(10), fontWeight: "800", letterSpacing: 0.5 },
+  filtroTxtActive: { color: GOLD },
+
+  grid:          { padding: norm(16), flexDirection: "row", flexWrap: "wrap", gap: norm(12), paddingBottom: norm(100) },
+
+  card:          { width: "48.2%", backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, padding: norm(12), gap: norm(4) },
+  cardHeader:    { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  cardEmoji:     { fontSize: norm(24) },
+  raritaDot:     { width: 8, height: 8, borderRadius: 4, marginTop: 4 },
+  cardNome:      { color: TEXT, fontSize: norm(11), fontWeight: "900", marginTop: 4 },
+  cardCateg:     { color: DIM, fontSize: norm(9), fontWeight: "700" },
+
+  priceBox:      { marginTop: norm(8), marginBottom: norm(4) },
+  prezzoTxt:     { color: GOLD, fontWeight: "800", fontSize: norm(12) },
+
+  btnCompra:     { backgroundColor: "#000", borderWidth: 1, borderColor: GOLD, paddingVertical: norm(8), borderRadius: 6, alignItems: "center" },
+  btnDisabled:   { borderColor: "#222" },
+  btnCompraTxt:  { color: GOLD, fontWeight: "900", fontSize: norm(10), letterSpacing: 0.5 },
+
+  cardPremium:   { width: "100%", backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: DIAM + "40", padding: norm(16), flexDirection: "row", gap: norm(16), marginBottom: norm(4) },
+  premIconBox:   { width: norm(50), height: norm(50), backgroundColor: "#000", borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: DIAM + "20" },
+  premNome:      { color: TEXT, fontSize: norm(13), fontWeight: "900", letterSpacing: 0.5 },
+  premEff:       { color: "#aaa", fontSize: norm(11), marginTop: 2, lineHeight: norm(16) },
+  premPriceRow:  { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: norm(12) },
+  premPriceTxt:  { color: DIAM, fontWeight: "900", fontSize: norm(10) },
+  btnCompraPrem: { backgroundColor: DIAM + "10", borderWidth: 1, borderColor: DIAM, paddingHorizontal: norm(12), paddingVertical: norm(6), borderRadius: 4 },
 });

@@ -15,6 +15,7 @@ const PANEL = "#111111";
 const BORDER = "rgba(212,175,55,0.3)";
 const TEXT = "#F5F5F5";
 const DIM = "#888";
+const CONFIRM_GREEN = "#2ECC71"; // Verde per la conferma
 
 const STAT_COLORS: Record<string, string> = {
   for: "#E74C3C", int: "#3498DB", vel: "#2ECC71", res: "#95A5A6", luk: "#F1C40F",
@@ -33,7 +34,18 @@ function StatBar({ label, value, color }: { label: string; value: number; color:
   );
 }
 
-function RazzaCard({ razza, selected, onSelect }: { razza: Razza; selected: boolean; onSelect: () => void }) {
+// Props aggiornate per gestire la conferma
+function RazzaCard({ 
+  razza, 
+  selected, 
+  onSelect, 
+  onConfirm 
+}: { 
+  razza: Razza; 
+  selected: boolean; 
+  onSelect: () => void;
+  onConfirm: () => void;
+}) {
   return (
     <View style={[s.card, selected && s.cardSelected]}>
       <Text style={s.cardTitle}>{razza.nome}</Text>
@@ -54,8 +66,13 @@ function RazzaCard({ razza, selected, onSelect }: { razza: Razza; selected: bool
         <Text style={s.bonusText}>▲ {razza.bonus}</Text>
         <Text style={s.malusText}>▼ {razza.malus}</Text>
       </View>
-      <TouchableOpacity style={[s.btn, selected && s.btnSelected]} onPress={onSelect}>
-        <Text style={s.btnText}>{selected ? "✓ Razza Scelta" : "Scegli questa Razza"}</Text>
+
+      {/* Pulsante Dinamico */}
+      <TouchableOpacity 
+        style={[s.btn, selected ? s.btnConfirm : null]} 
+        onPress={selected ? onConfirm : onSelect}
+      >
+        <Text style={s.btnText}>{selected ? "CONFERMA" : "Scegli questa Razza"}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -98,8 +115,9 @@ export default function CreazionePersonaggio() {
         <>
           <View style={s.header}>
             <Text style={s.title}>Scegli la tua Razza</Text>
-            {slot && <Text style={s.subtitle}>Slot {slot} — La razza determina le tue statistiche base</Text>}
-            {!slot && <Text style={s.subtitle}>La razza determina le tue statistiche base</Text>}
+            <Text style={s.subtitle}>
+              {slot ? `Slot ${slot} — ` : ""}La razza determina le tue statistiche base
+            </Text>
           </View>
           <ScrollView style={s.scroll} contentContainerStyle={{ paddingBottom: botPad + 24 }}>
             {RAZZE.map((r) => (
@@ -108,18 +126,14 @@ export default function CreazionePersonaggio() {
                 razza={r}
                 selected={razzaScelta?.id === r.id}
                 onSelect={() => setRazzaScelta(r)}
+                onConfirm={() => setStep("nome")} // Passa allo step successivo
               />
             ))}
-            {razzaScelta && (
-              <TouchableOpacity style={s.continueBtn} onPress={() => setStep("nome")}>
-                <Text style={s.continueBtnText}>Continua con {razzaScelta.nome} →</Text>
-              </TouchableOpacity>
-            )}
           </ScrollView>
         </>
       ) : (
         <View style={[s.nomeContainer, { paddingBottom: botPad + 24 }]}>
-          <TouchableOpacity onPress={() => setStep("razza")} style={s.backBtn}>
+          <TouchableOpacity onPress={() => { setStep("razza"); setRazzaScelta(null); }} style={s.backBtn}>
             <Text style={s.backText}>← Cambia Razza</Text>
           </TouchableOpacity>
           <Text style={s.title}>Nome Personaggio</Text>
@@ -174,9 +188,12 @@ const s = StyleSheet.create({
   abilitaText:     { color: "#A8D8A8", fontSize: 12, marginTop: 4 },
   bonusText:       { color: "#4ECDC4", fontSize: 12 },
   malusText:       { color: "#E74C3C", fontSize: 12 },
-  btn:             { backgroundColor: BORDER, borderRadius: 8, paddingVertical: 10, alignItems: "center" },
-  btnSelected:     { backgroundColor: GOLD },
-  btnText:         { color: TEXT, fontWeight: "700", fontSize: 14 },
+
+  // Stili pulsante card
+  btn:             { backgroundColor: BORDER, borderRadius: 8, paddingVertical: 12, alignItems: "center" },
+  btnConfirm:      { backgroundColor: CONFIRM_GREEN },
+  btnText:         { color: TEXT, fontWeight: "800", fontSize: 14, letterSpacing: 1 },
+
   continueBtn:     { backgroundColor: GOLD, borderRadius: 12, paddingVertical: 16, alignItems: "center", marginVertical: 16 },
   continueBtnText: { color: BG, fontSize: 16, fontWeight: "800" },
   disabled:        { opacity: 0.4 },

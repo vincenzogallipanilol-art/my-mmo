@@ -50,40 +50,51 @@ export default function Home() {
   const { personaggio, aggiornaStat } = useAuth();
   useSistemaGioco();
 
-  const [showMappa, setShowMappa]   = useState(false);
-  const [showNpc, setShowNpc]       = useState(false);
-  const [showInfo, setShowInfo]     = useState(false);
-  const [npcSel, setNpcSel]        = useState<NpcRecord | null>(null);
-  const [risultato, setRisultato]   = useState<EventoPasso | null>(null);
-  const [viaggioMsg, setViaggioMsg] = useState<string | null>(null);
-  const [tickAttivo, setTickAttivo] = useState(false);
+  const [showMappa,    setShowMappa]    = useState(false);
+  const [showNpc,      setShowNpc]      = useState(false);
+  const [showInfo,     setShowInfo]     = useState(false);
+  const [showNegozio,  setShowNegozio]  = useState(false);
+  const [npcSel,       setNpcSel]       = useState<NpcRecord | null>(null);
+  const [risultato,    setRisultato]    = useState<EventoPasso | null>(null);
+  const [viaggioMsg,   setViaggioMsg]   = useState<string | null>(null);
+  const [tickAttivo,   setTickAttivo]   = useState(false);
+  // luogo esterno: null = dentro le mura, string = id luogo ma fuori mura
+  const [fuoriMura,    setFuoriMura]    = useState(false);
   const progresso = useRef(new Animated.Value(0)).current;
 
-  const p              = personaggio;
-  const livelloAttuale = p?.livello ?? 1;
-  const idLuogoAttuale = p?.loc_attuale ?? "Loc_0002";
-  const luogo          = getLuogoById(idLuogoAttuale);
-  const npcPresenti    = getNpcByLuogo(idLuogoAttuale);
-  const morto          = (p?.hp ?? 1) <= 0;
-
-  // ── Quest legate a questo luogo (deduplicato) ────────────────
-  const npcIds      = new Set(npcPresenti.map((n) => n.id));
-  const questLuogo  = Array.from(new Set((p?.quest_attive ?? []).filter((q) => npcIds.has(q))));
-
-  // ── Luoghi accessibili per la mappa ─────────────────────────
+  const p                = personaggio;
+  const livelloAttuale   = p?.livello ?? 1;
+  const idLuogoAttuale   = p?.loc_attuale ?? "Loc_0002";
+  const luogo            = getLuogoById(idLuogoAttuale);
+  const npcPresenti      = getNpcByLuogo(idLuogoAttuale);
+  const morto            = (p?.hp ?? 1) <= 0;
+  // safe_zone effettiva: luogo safe E non si è fuori mura
+  const isSafeZone       = (luogo?.safe_zone ?? false) && !fuoriMura;
   const luoghiAccessibili = LUOGHI.filter((l) => minLivello(l) <= livelloAttuale);
 
-  // ── Navigazione ──────────────────────────────────────────────
+  const npcIds     = new Set(npcPresenti.map((n) => n.id));
+  const questLuogo = Array.from(new Set((p?.quest_attive ?? []).filter((q) => npcIds.has(q))));
+
+  // ── Navigazione ──
   async function viaggiaVers(id: string) {
     const dest = getLuogoById(id);
     if (!dest) return;
     setShowMappa(false);
+    setFuoriMura(false);
     await aggiornaStat({ loc_attuale: id });
     setViaggioMsg(`Sei arrivato a ${dest.nome}! 🗺️`);
     setTimeout(() => setViaggioMsg(null), 3000);
   }
 
-  // ── NPC servizi ──────────────────────────────────────────────
+  // Doppio tap sul luogo corrente in mappa → esci fuori mura
+  function usciFuoriMura() {
+    setShowMappa(false);
+    setFuoriMura(true);
+    setViaggioMsg(`Sei uscito fuori dalle mura di ${luogo?.nome}. ⚠️ Zona pericolosa attiva.`);
+    setTimeout(() => setViaggioMsg(null), 3500);
+  }
+
+  // ── NPC ──
   async function guarisci() {
     if (!p || p.argento < 50) { Alert.alert("Argento insufficiente", "Servono 50 Ag."); return; }
     await aggiornaStat({ hp: p.hp_max, argento: p.argento - 50 });
@@ -100,7 +111,6 @@ export default function Home() {
     Alert.alert("Pasto", "Sazietà ripristinata! HP +10%.");
   }
 
-  // ── Inventario ───────────────────────────────────────────────
   function addItem(itemId: string) {
     if (!p) return [];
     const inv = [...p.inventario];
@@ -110,7 +120,6 @@ export default function Home() {
     return inv;
   }
 
-  // ── EXP ─────────────────────────────────────────────────────
   async function addExp(exp: number) {
     if (!p) return;
     const stato = checkLevelUp({ ...p, exp: p.exp + exp });
@@ -119,7 +128,7 @@ export default function Home() {
     if ((stato.livello ?? p.livello) > oldLv) Alert.alert("🎉 Level Up!", `Livello ${stato.livello}!`);
   }
 
-  // ── Genera evento ────────────────────────────────────────────
+  // ── Genera evento ──
   function genera(): EventoPasso {
     if (!p) return { tipo: "niente", testo: "Cammini tranquillamente." };
     const r   = Math.random();
@@ -128,10 +137,27 @@ export default function Home() {
     if (r < 0.35) return { tipo: "monete", quantita: Math.floor(Math.random() * 20) + 5 };
     if (r < 0.53) return { tipo: "loot", item_id: pick(ITEMS).id };
     if (r < 0.68) {
+      // In safe zone non escono creature — scala su NPC o loot
+      if (!isSafeZone) {
+        const c = pick(getCreature(loc));
+        return { tipo: "creatura", nome: c.nome, luk_creatura: c.luk, loot_id: c.loot_id, exp: c.exp };
+      }
+      // Fallback: NPC o monete
+      if (npcPresenti.length > 0) return { tipo: "npc", npc_id: pick(npcPresenti).id };
+      return { tipo: "monete", quantita: Math.floor(Math.random() * 15) + 5 };
+    }
+    if (r < 0.80) {
       if (npcPresenti.length === 0) return { tipo: "monete", quantita: Math.floor(Math.random() * 15) + 5 };
       return { tipo: "npc", npc_id: pick(npcPresenti).id };
     }
-    if (r < 0.84) { const c = pick(getCreature(loc)); return { tipo: "creatura", nome: c.nome, luk_creatura: c.luk, loot_id: c.loot_id, exp: c.exp }; }
+    if (r < 0.92) {
+      // Creatura solo fuori safe zone
+      if (!isSafeZone) {
+        const c = pick(getCreature(loc));
+        return { tipo: "creatura", nome: c.nome, luk_creatura: c.luk, loot_id: c.loot_id, exp: c.exp };
+      }
+      return { tipo: "loot", item_id: pick(ITEMS).id };
+    }
     return { tipo: "mercante", items: Array.from({ length: 3 }, () => pick(ITEMS).id) };
   }
 
@@ -144,15 +170,23 @@ export default function Home() {
       .start(() => setRisultato(genera()));
   }
 
+  // chiudi senza bottone aggiuntivo — ripristina il passo direttamente
   function chiudi() { setTickAttivo(false); progresso.setValue(0); setRisultato(null); }
 
-  // ── Azioni evento ────────────────────────────────────────────
   async function onMonete(q: number) { if (p) await aggiornaStat({ argento: p.argento + q }); chiudi(); }
   async function onLoot(id: string)  { if (p) await aggiornaStat({ inventario: addItem(id) }); chiudi(); }
+
+  // Quest: salva un oggetto strutturato in quest_attive invece del solo npcId
   async function onQuest(npcId: string) {
-    if (p) await aggiornaStat({ quest_attive: [...(p.quest_attive ?? []), npcId] });
+    if (!p) return;
+    const npc = npcPresenti.find((n) => n.id === npcId);
+    // Aggiunge l'id della quest strutturata se disponibile, altrimenti npcId come fallback
+    const questId = `quest_npc_${npcId}_${Date.now()}`;
+    await aggiornaStat({ quest_attive: [...(p.quest_attive ?? []), questId] });
+    Alert.alert("Quest accettata!", `Hai accettato la missione di ${npc?.nome ?? "NPC"}.`);
     chiudi();
   }
+
   async function onCombatti(ev: Extract<EventoPasso, { tipo: "creatura" }>) {
     if (!p) return;
     await aggiornaStat({ inventario: addItem(ev.loot_id) });
@@ -172,11 +206,23 @@ export default function Home() {
     chiudi();
   }
 
+  // Acquisto da NPC negozio
+  async function compraItemNpc(id: string, prezzo: number) {
+    if (!p) return;
+    if (p.argento < prezzo) { Alert.alert("Argento insufficiente", `Servono ${prezzo} Ag.`); return; }
+    await aggiornaStat({ argento: p.argento - prezzo, inventario: addItem(id) });
+    Alert.alert("Acquistato!", "Item aggiunto alla borsa.");
+  }
+
   const barWidth = progresso.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
 
   if (!p) return <View style={s.container} />;
 
-  // ── Contenuto pannello evento ─────────────────────────────────
+  // Items venduti da NPC negozio selezionato
+  const itemsNegozio = npcSel?.tipo === "Negozio" && npcSel.id !== "npc_barnaby"
+    ? ITEMS.filter((i) => !i.consumabile).slice(0, 6)
+    : ITEMS.filter((i) => i.consumabile).slice(0, 4);
+
   function renderEvento() {
     if (!risultato) {
       return (
@@ -194,16 +240,18 @@ export default function Home() {
 
     const ev = risultato;
 
-    if (ev.tipo === "niente") return (
-      <View style={s.eventoContent}>
-        <Text style={s.eventoEmoji}>🌿</Text>
-        <Text style={s.eventoTitolo}>Passo tranquillo</Text>
-        <Text style={s.eventoDescr}>{ev.testo}</Text>
-        <TouchableOpacity style={s.btnAzione} onPress={chiudi}>
-          <Text style={s.btnAzioneTxt}>Continua</Text>
-        </TouchableOpacity>
-      </View>
-    );
+    // "niente": nessun bottone Continua, il timer riparte subito
+    if (ev.tipo === "niente") {
+      // auto-chiudi dopo breve display
+      setTimeout(() => { if (risultato?.tipo === "niente") chiudi(); }, 1800);
+      return (
+        <View style={s.eventoContent}>
+          <Text style={s.eventoEmoji}>🌿</Text>
+          <Text style={s.eventoTitolo}>Passo tranquillo</Text>
+          <Text style={s.eventoDescr}>Niente di insolito.</Text>
+        </View>
+      );
+    }
 
     if (ev.tipo === "monete") return (
       <View style={s.eventoContent}>
@@ -243,6 +291,7 @@ export default function Home() {
             <TouchableOpacity style={s.btnAzioneHalf} onPress={() => onQuest(ev.npc_id)}>
               <Text style={s.btnAzioneTxt}>Accetta</Text>
             </TouchableOpacity>
+            {/* Ignora: chiude direttamente senza Alert */}
             <TouchableOpacity style={[s.btnAzioneHalf, s.btnSecondario]} onPress={chiudi}>
               <Text style={[s.btnAzioneTxt, { color: DIM }]}>Ignora</Text>
             </TouchableOpacity>
@@ -301,24 +350,24 @@ export default function Home() {
   return (
     <View style={s.container}>
 
-      {/* ── Header + bottoni (scroll in caso di banner) ── */}
-      <ScrollView
-        style={s.topScroll}
-        contentContainerStyle={s.topContent}
-        showsVerticalScrollIndicator={false}
-        scrollEnabled={!!(viaggioMsg || morto)}
-      >
-        {/* Intestazione luogo */}
-        <View style={s.luogoHeader}>
-          <Text style={s.luogoEmoji}>{luogo?.emoji ?? "🗺️"}</Text>
-          <View style={{ flex: 1 }}>
+      {/* ── Header luogo compatto ── */}
+      <View style={s.luogoHeader}>
+        <Text style={s.luogoEmoji}>{luogo?.emoji ?? "🗺️"}</Text>
+        <View style={{ flex: 1 }}>
+          <View style={s.luogoNomeRow}>
             <Text style={s.luogoNome}>{luogo?.nome ?? "Posizione sconosciuta"}</Text>
-            <Text style={s.luogoMeta}>{luogo?.tipo} · Lv. {luogo?.livello} · {luogo?.meteo}</Text>
+            {/* Pallino safe/pericolo a destra del nome */}
+            <View style={[s.safeDot, { backgroundColor: isSafeZone ? VERDE : ROSSO }]} />
           </View>
-          <View style={[s.safeDot, { backgroundColor: luogo?.safe_zone ? VERDE : ROSSO }]} />
+          <Text style={s.luogoMeta}>
+            {luogo?.tipo} · Lv. {luogo?.livello} · {luogo?.meteo}
+            {fuoriMura ? " · ⚠️ Fuori Mura" : ""}
+          </Text>
         </View>
+      </View>
 
-        {/* Banner viaggio */}
+      {/* ── Banner viaggio ── */}
+      <View style={{ paddingHorizontal: norm(14) }}>
         {viaggioMsg && (
           <View style={s.banner}><Text style={s.bannerTxt}>{viaggioMsg}</Text></View>
         )}
@@ -327,27 +376,27 @@ export default function Home() {
             <Text style={[s.bannerTxt, { color: ROSSO }]}>💀 Il personaggio è morto di fame — mangia!</Text>
           </View>
         )}
+      </View>
 
-        {/* 3 Bottoni azione */}
-        <View style={s.azioniGrid}>
-          <TouchableOpacity style={s.azioneBtn} onPress={() => setShowInfo(true)}>
-            <Text style={s.azioneBtnIcon}>🏰</Text>
-            <Text style={s.azioneBtnTxt}>Info Luogo</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={s.azioneBtn} onPress={() => setShowMappa(true)}>
-            <Text style={s.azioneBtnIcon}>🗺️</Text>
-            <Text style={s.azioneBtnTxt}>Mappa</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={s.azioneBtn} onPress={() => setShowNpc(true)}>
-            <Text style={s.azioneBtnIcon}>💬</Text>
-            <Text style={s.azioneBtnTxt}>NPC</Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-
-      {/* ── Pannello evento (riempie lo spazio rimanente) ── */}
+      {/* ── Pannello evento centrale ── */}
       <View style={s.eventoWrapper}>
         {renderEvento()}
+      </View>
+
+      {/* ── 3 Bottoni azione — più schiacciati ── */}
+      <View style={s.azioniGridSotto}>
+        <TouchableOpacity style={s.azioneBtn} onPress={() => setShowInfo(true)}>
+          <Text style={s.azioneBtnIcon}>🏰</Text>
+          <Text style={s.azioneBtnTxt}>Info Luogo</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={s.azioneBtn} onPress={() => setShowMappa(true)}>
+          <Text style={s.azioneBtnIcon}>🗺️</Text>
+          <Text style={s.azioneBtnTxt}>Mappa</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={s.azioneBtn} onPress={() => setShowNpc(true)}>
+          <Text style={s.azioneBtnIcon}>💬</Text>
+          <Text style={s.azioneBtnTxt}>NPC</Text>
+        </TouchableOpacity>
       </View>
 
       {/* ── Footer Fai un Passo ── */}
@@ -367,7 +416,6 @@ export default function Home() {
         <View style={s.overlay}>
           <View style={s.modal}>
             <Text style={s.modalTitle}>{luogo?.emoji} {luogo?.nome}</Text>
-
             <Text style={s.sectionLabel}>⚗️ Elementi</Text>
             <View style={s.elementiRow}>
               {(luogo?.elementi ?? []).map((el) => (
@@ -377,7 +425,6 @@ export default function Home() {
                 </View>
               ))}
             </View>
-
             <Text style={s.sectionLabel}>☠️ Corruzione</Text>
             <View style={s.percRow}>
               <View style={s.percTrack}>
@@ -385,7 +432,6 @@ export default function Home() {
               </View>
               <Text style={[s.percTxt, { color: VIOLA }]}>{luogo?.corruzione ?? 0}%</Text>
             </View>
-
             {(luogo?.religione ?? "N/A") !== "N/A" && (
               <>
                 <Text style={s.sectionLabel}>🙏 Fedeli — {luogo?.religione}</Text>
@@ -397,7 +443,6 @@ export default function Home() {
                 </View>
               </>
             )}
-
             <Text style={s.sectionLabel}>📜 Quest attive qui</Text>
             {questLuogo.length === 0
               ? <Text style={s.modalSub}>Nessuna quest attiva in questo luogo.</Text>
@@ -411,12 +456,10 @@ export default function Home() {
                   );
                 })
             }
-
             <View style={s.infoBox}>
               <Text style={s.infoText}>⚑ Fazione: {luogo?.fazione !== "N/A" ? luogo?.fazione : "Nessuna"}</Text>
-              <Text style={s.infoText}>{luogo?.safe_zone ? "✓ Zona Sicura" : "⚠ Zona Pericolosa"}</Text>
+              <Text style={s.infoText}>{isSafeZone ? "✓ Zona Sicura" : "⚠ Zona Pericolosa"}</Text>
             </View>
-
             <TouchableOpacity style={s.closeBtn} onPress={() => setShowInfo(false)}>
               <Text style={s.closeBtnTxt}>Chiudi</Text>
             </TouchableOpacity>
@@ -430,22 +473,33 @@ export default function Home() {
           <View style={s.modal}>
             <Text style={s.modalTitle}>🗺️ Mappa — Lv. {livelloAttuale}</Text>
             <ScrollView>
-              {luoghiAccessibili.map((l) => (
-                <TouchableOpacity
-                  key={l.id}
-                  style={[s.rowItem, l.id === idLuogoAttuale && { opacity: 0.4 }]}
-                  onPress={() => viaggiaVers(l.id)}
-                  disabled={l.id === idLuogoAttuale}
-                >
-                  <Text style={s.rowEmoji}>{l.emoji}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.rowNome}>{l.nome}</Text>
-                    <Text style={s.rowSub}>{l.tipo} · Lv. {l.livello} · {l.meteo}</Text>
-                  </View>
-                  {!l.safe_zone && <Ionicons name="warning" size={norm(14)} color={ROSSO} />}
-                  {l.id === idLuogoAttuale && <Text style={{ color: GOLD, fontSize: norm(10), fontWeight: "700" }}>◆ Qui</Text>}
-                </TouchableOpacity>
-              ))}
+              {luoghiAccessibili.map((l) => {
+                const isCurrent = l.id === idLuogoAttuale;
+                return (
+                  <TouchableOpacity
+                    key={l.id}
+                    style={[s.rowItem, isCurrent && s.rowItemCurrent]}
+                    onPress={() => {
+                      if (isCurrent) {
+                        // Secondo tap sul luogo corrente → esci fuori mura
+                        if (l.safe_zone) usciFuoriMura();
+                      } else {
+                        viaggiaVers(l.id);
+                      }
+                    }}
+                  >
+                    <Text style={s.rowEmoji}>{l.emoji}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.rowNome}>{l.nome}</Text>
+                      <Text style={s.rowSub}>{l.tipo} · Lv. {l.livello} · {l.meteo}</Text>
+                      {isCurrent && l.safe_zone && (
+                        <Text style={s.rowSubHint}>Tocca di nuovo per uscire fuori le mura</Text>
+                      )}
+                    </View>
+                    {!l.safe_zone && <Ionicons name="warning" size={norm(14)} color={ROSSO} />}
+                  </TouchableOpacity>
+                );
+              })}
               {luoghiAccessibili.length === 0 && <Text style={s.modalSub}>Nessuna destinazione disponibile.</Text>}
             </ScrollView>
             <TouchableOpacity style={s.closeBtn} onPress={() => setShowMappa(false)}>
@@ -462,13 +516,28 @@ export default function Home() {
             <Text style={s.modalTitle}>💬 NPC a {luogo?.nome}</Text>
             <ScrollView>
               {npcPresenti.map((npc) => (
-                <TouchableOpacity key={npc.id} style={s.rowItem}
-                  onPress={() => { setNpcSel(npc); setShowNpc(false); }}>
+                <TouchableOpacity
+                  key={npc.id}
+                  style={s.rowItem}
+                  onPress={() => {
+                    setShowNpc(false);
+                    if (npc.tipo === "Negozio") {
+                      // Apre direttamente il negozio
+                      setNpcSel(npc);
+                      setShowNegozio(true);
+                    } else {
+                      setNpcSel(npc);
+                    }
+                  }}
+                >
                   <Text style={s.rowEmoji}>{npc.emoji}</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={s.rowNome}>{npc.nome}</Text>
                     <Text style={s.rowSub}>{npc.ruolo} · {npc.orario}</Text>
                   </View>
+                  {npc.tipo === "Negozio" && (
+                    <Text style={s.negozioTag}>🛒</Text>
+                  )}
                   <Ionicons name="chevron-forward" size={norm(14)} color={DIM} />
                 </TouchableOpacity>
               ))}
@@ -481,32 +550,66 @@ export default function Home() {
         </View>
       </Modal>
 
-      {/* ══ MODAL NPC DETTAGLIO ══ */}
-      <Modal visible={!!npcSel} transparent animationType="fade" onRequestClose={() => setNpcSel(null)}>
+      {/* ══ MODAL NPC NEGOZIO (apre automaticamente se tipo Negozio) ══ */}
+      <Modal visible={showNegozio} transparent animationType="fade" onRequestClose={() => { setShowNegozio(false); setNpcSel(null); }}>
         <View style={s.overlay}>
           <View style={s.modal}>
-            {npcSel && (<>
-              <Text style={s.modalTitle}>{npcSel.emoji} {npcSel.nome}</Text>
-              <Text style={s.modalBody}>{npcSel.dialogo}</Text>
-              {npcSel.id === "npc_aria" && (
-                <TouchableOpacity style={s.npcAction} onPress={() => { setNpcSel(null); guarisci(); }}>
-                  <Text style={s.npcActionTxt}>💊 Cura HP al 100% — 50 Ag</Text>
-                </TouchableOpacity>
-              )}
-              {npcSel.id === "npc_barnaby" && (<>
-                <TouchableOpacity style={s.npcAction} onPress={() => { setNpcSel(null); riposa(); }}>
+            {npcSel && (
+              <>
+                <Text style={s.modalTitle}>{npcSel.emoji} {npcSel.nome}</Text>
+                <Text style={s.modalBody}>{npcSel.dialogo}</Text>
+                <Text style={s.sectionLabel}>🛒 BANCONE</Text>
+                <ScrollView>
+                  {itemsNegozio.map((item) => (
+                    <View key={item.id} style={s.shopRow}>
+                      <Text style={s.shopEmoji}>{item.emoji}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.shopNome}>{item.nome}</Text>
+                        <Text style={s.shopEff}>{item.effetto}</Text>
+                      </View>
+                      <View style={s.shopDx}>
+                        <Text style={s.shopPrezzo}>🪙 {item.prezzo_oro} Ag</Text>
+                        <TouchableOpacity style={s.btnCompra} onPress={() => compraItemNpc(item.id, item.prezzo_oro)}>
+                          <Text style={s.btnCompraTxt}>Compra</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))}
+                </ScrollView>
+              </>
+            )}
+            {npcSel?.id === "npc_barnaby" && (
+              <>
+                <TouchableOpacity style={s.npcAction} onPress={() => { setShowNegozio(false); riposa(); }}>
                   <Text style={s.npcActionTxt}>🛏️ Riposa — Vigore 100% — 10 Ag</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.npcAction} onPress={() => { setNpcSel(null); mangia(); }}>
+                <TouchableOpacity style={s.npcAction} onPress={() => { setShowNegozio(false); mangia(); }}>
                   <Text style={s.npcActionTxt}>🍞 Mangia — Sazietà piena</Text>
                 </TouchableOpacity>
-              </>)}
-              {(npcSel.tipo === "Negozio" && npcSel.id !== "npc_barnaby") && (
-                <TouchableOpacity style={[s.npcAction, { borderColor: GOLD + "50" }]} onPress={() => setNpcSel(null)}>
-                  <Text style={s.npcActionTxt}>🛒 Vai allo Store</Text>
-                </TouchableOpacity>
-              )}
-            </>)}
+              </>
+            )}
+            <TouchableOpacity style={s.closeBtn} onPress={() => { setShowNegozio(false); setNpcSel(null); }}>
+              <Text style={s.closeBtnTxt}>Chiudi</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ══ MODAL NPC DETTAGLIO (solo per non-negozio) ══ */}
+      <Modal visible={!!npcSel && !showNegozio} transparent animationType="fade" onRequestClose={() => setNpcSel(null)}>
+        <View style={s.overlay}>
+          <View style={s.modal}>
+            {npcSel && (
+              <>
+                <Text style={s.modalTitle}>{npcSel.emoji} {npcSel.nome}</Text>
+                <Text style={s.modalBody}>{npcSel.dialogo}</Text>
+                {npcSel.id === "npc_aria" && (
+                  <TouchableOpacity style={s.npcAction} onPress={() => { setNpcSel(null); guarisci(); }}>
+                    <Text style={s.npcActionTxt}>💊 Cura HP al 100% — 50 Ag</Text>
+                  </TouchableOpacity>
+                )}
+              </>
+            )}
             <TouchableOpacity style={s.closeBtn} onPress={() => setNpcSel(null)}>
               <Text style={s.closeBtnTxt}>Chiudi</Text>
             </TouchableOpacity>
@@ -521,46 +624,47 @@ export default function Home() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: BG },
 
-  /* Layout top (scroll solo se banner presente) */
-  topScroll:  { flexGrow: 0 },
-  topContent: { padding: norm(14), paddingBottom: norm(10) },
-
-  /* Intestazione luogo */
-  luogoHeader: { flexDirection: "row", alignItems: "center", gap: norm(10), marginBottom: norm(12), marginTop: norm(10), paddingHorizontal: norm(4) },
-  luogoEmoji:  { fontSize: norm(28) },
-  luogoNome:   { color: GOLD, fontSize: norm(18), fontWeight: "900", letterSpacing: 0.5 },
-  luogoMeta:   { color: DIM, fontSize: norm(10), marginTop: 2 },
-  safeDot:     { width: norm(8), height: norm(8), borderRadius: norm(4) },
+  /* Header luogo — compatto, una riga */
+  luogoHeader:   {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: norm(14),
+    paddingVertical: norm(10),
+    borderBottomWidth: 1,
+    borderBottomColor: "#1A1A1A",
+    gap: norm(10),
+  },
+  luogoEmoji:    { fontSize: norm(22) },
+  luogoNomeRow:  { flexDirection: "row", alignItems: "center", gap: norm(6) },
+  luogoNome:     { color: GOLD, fontSize: norm(15), fontWeight: "800" },
+  safeDot:       { width: norm(8), height: norm(8), borderRadius: norm(4) },
+  luogoMeta:     { color: DIM, fontSize: norm(10), marginTop: 2 },
 
   /* Banner */
-  banner:    { backgroundColor: "#0A2A0A", padding: 8, borderRadius: 8, marginBottom: 8, borderWidth: 1, borderColor: VERDE },
+  banner:    { backgroundColor: "#0A2A0A", padding: norm(7), borderRadius: 8, marginBottom: norm(6), borderWidth: 1, borderColor: VERDE },
   bannerTxt: { color: VERDE, textAlign: "center", fontSize: norm(11) },
 
-  /* 3 bottoni */
-  azioniGrid:   { flexDirection: "row", gap: norm(8) },
-  azioneBtn:    { flex: 1, backgroundColor: PANEL, borderRadius: 10, borderWidth: 1, borderColor: BORDER, paddingVertical: norm(16), alignItems: "center", gap: norm(6) },
-  azioneBtnIcon:{ fontSize: norm(22) },
-  azioneBtnTxt: { color: TEXT, fontSize: norm(10), fontWeight: "600" },
+  /* Griglia Azioni — più schiacciata */
+  azioniGridSotto: { flexDirection: "row", gap: norm(8), paddingHorizontal: norm(14), marginBottom: norm(8) },
+  azioneBtn:       { flex: 1, backgroundColor: PANEL, borderRadius: 10, borderWidth: 1, borderColor: BORDER, paddingVertical: norm(10), alignItems: "center", gap: norm(3) },
+  azioneBtnIcon:   { fontSize: norm(18) },
+  azioneBtnTxt:    { color: TEXT, fontSize: norm(10), fontWeight: "600" },
 
-  /* Pannello evento (spazio tra bottoni e footer) */
-  eventoWrapper: { flex: 1, borderTopWidth: 1, borderTopColor: "#1A1A1A", justifyContent: "center", alignItems: "center", paddingHorizontal: norm(14), paddingVertical: norm(10) },
-
+  /* Pannello evento */
+  eventoWrapper: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: norm(14) },
   eventoIdle:    { alignItems: "center", gap: norm(8) },
   eventoIdleTxt: { color: "#2A2A2A", fontSize: norm(12), textAlign: "center" },
-
   eventoContent: { width: "100%", alignItems: "center", gap: norm(6) },
   eventoEmoji:   { fontSize: norm(40) },
   eventoTitolo:  { color: GOLD, fontSize: norm(16), fontWeight: "800", textAlign: "center" },
   eventoDescr:   { color: TEXT, fontSize: norm(13), textAlign: "center", lineHeight: 20 },
   eventoSub:     { color: DIM, fontSize: norm(11), textAlign: "center" },
-
   eventoActions: { flexDirection: "row", gap: norm(8), marginTop: norm(4), width: "100%" },
   btnAzione:     { backgroundColor: GOLD + "20", borderRadius: 8, borderWidth: 1, borderColor: GOLD + "50", paddingVertical: norm(11), paddingHorizontal: norm(20), alignItems: "center", marginTop: norm(4) },
   btnAzioneHalf: { flex: 1, backgroundColor: GOLD + "20", borderRadius: 8, borderWidth: 1, borderColor: GOLD + "50", paddingVertical: norm(11), alignItems: "center" },
   btnSecondario: { backgroundColor: "#1A1A1A", borderColor: "#2A2A2A" },
   btnAzioneTxt:  { color: GOLD, fontSize: norm(13), fontWeight: "700" },
 
-  /* Mercante inline */
   mercanteRow:   { flexDirection: "row", alignItems: "center", width: "100%", paddingVertical: norm(6), borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
   mercanteEmoji: { fontSize: norm(18), marginRight: norm(10) },
   mercanteNome:  { color: TEXT, fontSize: norm(12), fontWeight: "600" },
@@ -569,9 +673,9 @@ const s = StyleSheet.create({
 
   /* Footer passo */
   passoContainer: { padding: norm(16), backgroundColor: BG, borderTopWidth: 1, borderTopColor: "rgba(212,175,55,0.1)" },
-  btnPasso:       { backgroundColor: GOLD, borderRadius: 12, paddingVertical: norm(16), alignItems: "center" },
-  btnPassoDis:    { opacity: 0.5 },
-  btnPassoTxt:    { color: "#000", fontWeight: "800", fontSize: norm(14) },
+  btnPasso:        { backgroundColor: GOLD, borderRadius: 12, paddingVertical: norm(16), alignItems: "center" },
+  btnPassoDis:     { opacity: 0.5 },
+  btnPassoTxt:     { color: "#000", fontWeight: "800", fontSize: norm(14) },
   progressoTrack: { height: norm(4), backgroundColor: "#1A1A1A", borderRadius: 2, marginBottom: norm(8), overflow: "hidden" },
   progressoFill:  { height: "100%", backgroundColor: GOLD },
 
@@ -581,10 +685,17 @@ const s = StyleSheet.create({
   modalTitle:  { color: GOLD, fontSize: norm(18), fontWeight: "bold", marginBottom: 12, textAlign: "center" },
   modalBody:   { color: TEXT, fontSize: norm(13), textAlign: "center", marginBottom: 10, lineHeight: 20, fontStyle: "italic" },
   modalSub:    { color: DIM, fontSize: norm(11), textAlign: "center", marginVertical: 8 },
-  rowItem:     { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#222" },
-  rowEmoji:    { fontSize: 20, marginRight: 12 },
+
+  rowItem:       { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#222" },
+  // Cornice dorata/bianca per il luogo corrente — NON grigio non selezionabile
+  rowItemCurrent:{ borderWidth: 2.5, borderColor: GOLD, borderRadius: 8, paddingHorizontal: 8, marginVertical: 5 },
+  rowEmoji:    { fontSize: 25, marginRight: 15 },
   rowNome:     { color: TEXT, fontSize: norm(14), fontWeight: "600" },
   rowSub:      { color: DIM, fontSize: norm(11) },
+  rowSubHint:  { color: GOLD + "80", fontSize: norm(9), marginTop: 2, fontStyle: "italic" },
+
+  negozioTag:  { color: GOLD, fontSize: norm(16), marginRight: norm(4) },
+
   closeBtn:    { marginTop: 12, backgroundColor: "#222", padding: 12, borderRadius: 8, alignItems: "center" },
   closeBtnTxt: { color: TEXT, fontWeight: "600" },
   npcAction:   { backgroundColor: GOLD + "20", borderRadius: 8, borderWidth: 1, borderColor: GOLD + "50", padding: norm(12), alignItems: "center", marginTop: 8 },
@@ -592,7 +703,6 @@ const s = StyleSheet.create({
   infoBox:     { backgroundColor: "#000", padding: 10, borderRadius: 8, marginTop: 10, gap: 4 },
   infoText:    { color: GOLD, fontSize: norm(11) },
 
-  /* Info luogo */
   sectionLabel: { color: "#999", fontSize: norm(11), fontWeight: "700", letterSpacing: 1, marginTop: norm(12), marginBottom: norm(4) },
   elementiRow:  { flexDirection: "row", flexWrap: "wrap", gap: norm(6) },
   elChip:       { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#1A1A1A", paddingHorizontal: norm(8), paddingVertical: norm(4), borderRadius: 8, borderWidth: 1, borderColor: BORDER },
@@ -605,4 +715,14 @@ const s = StyleSheet.create({
   questRow:     { flexDirection: "row", alignItems: "center", gap: norm(8), paddingVertical: norm(6), borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
   questEmoji:   { fontSize: norm(16) },
   questTxt:     { color: TEXT, fontSize: norm(12), fontWeight: "600" },
+
+  /* Negozio NPC */
+  shopRow:     { flexDirection: "row", alignItems: "center", paddingVertical: norm(10), borderBottomWidth: 1, borderBottomColor: "#1A1A1A", gap: norm(8) },
+  shopEmoji:   { fontSize: norm(20) },
+  shopNome:    { color: TEXT, fontSize: norm(12), fontWeight: "600" },
+  shopEff:     { color: DIM, fontSize: norm(10), marginTop: 2 },
+  shopDx:      { alignItems: "flex-end", gap: norm(4) },
+  shopPrezzo:  { color: GOLD, fontSize: norm(11), fontWeight: "700" },
+  btnCompra:   { backgroundColor: GOLD, borderRadius: 6, paddingHorizontal: norm(10), paddingVertical: norm(5) },
+  btnCompraTxt:{ color: "#000", fontWeight: "800", fontSize: norm(11) },
 });

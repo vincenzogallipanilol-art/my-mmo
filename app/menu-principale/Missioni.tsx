@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Dimensions, PixelRatio, Alert,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import { QUESTS, TIPO_BADGE } from "@/lib/data/quest";
 import type { Quest } from "@/lib/data/quest";
@@ -24,30 +25,39 @@ function QuestCard({ quest, onStart }: { quest: Quest; onStart: () => void }) {
   return (
     <View style={s.card}>
       <View style={s.cardHeader}>
-        <View style={[s.tipoBadge, { backgroundColor: badgeColor + "25" }]}>
-          <Text style={[s.tipoTxt, { color: badgeColor }]}>{quest.tipo}</Text>
+        <View style={[s.tipoBadge, { borderColor: badgeColor }]}>
+          <Text style={[s.tipoTxt, { color: badgeColor }]}>{quest.tipo.toUpperCase()}</Text>
         </View>
         {quest.cooldown !== "0" && (
-          <Text style={s.cooldown}>⏱ Cooldown: {quest.cooldown}</Text>
+          <View style={s.cooldownBox}>
+             <Ionicons name="time-outline" size={norm(10)} color={DIM} />
+             <Text style={s.cooldown}>{quest.cooldown}</Text>
+          </View>
         )}
       </View>
-      <Text style={s.cardTitle}>{quest.titolo}</Text>
+
+      <Text style={s.cardTitle}>{quest.titolo.toUpperCase()}</Text>
       <Text style={s.cardDesc}>{quest.descrizione}</Text>
-      <View style={s.obiettivo}>
-        <Text style={s.obiettivoIcon}>📍</Text>
+
+      <View style={s.obiettivoBox}>
+        <Ionicons name="map-outline" size={norm(12)} color={GOLD} />
         <Text style={s.obiettivoTxt}>{quest.obiettivo}</Text>
       </View>
-      <View style={s.premi}>
-        <View style={s.premioBox}>
-          <Text style={s.premioIcon}>🪙</Text>
-          <Text style={s.premioVal}>{quest.premio_oro}</Text>
+
+      <View style={s.footer}>
+        <View style={s.premioGroup}>
+          <View style={s.premioMini}>
+            <Ionicons name="sparkles" size={norm(10)} color={GOLD} />
+            <Text style={s.premioVal}>{quest.premio_exp} XP</Text>
+          </View>
+          <View style={s.premioMini}>
+            <Text style={s.coinIcon}>Ag</Text>
+            <Text style={s.premioVal}>{quest.premio_oro}</Text>
+          </View>
         </View>
-        <View style={s.premioBox}>
-          <Text style={s.premioIcon}>⭐</Text>
-          <Text style={s.premioVal}>{quest.premio_exp} EXP</Text>
-        </View>
+
         <TouchableOpacity style={s.btnInizio} onPress={onStart}>
-          <Text style={s.btnInizioTxt}>Inizia</Text>
+          <Text style={s.btnInizioTxt}>ACCETTA</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -60,21 +70,26 @@ export default function Missioni() {
 
   function startQuest(q: Quest) {
     Alert.alert(
-      `⚔️ ${q.titolo}`,
-      `Missione avviata!\n\n${q.obiettivo}\n\nRicompensa: ${q.premio_oro} 🪙 + ${q.premio_exp} EXP`,
-      [{ text: "OK" }]
+      `⚔️ MISSIONE AVVIATA`,
+      `${q.titolo}\n\nObiettivo: ${q.obiettivo}`,
+      [{ text: "AL LAVORO" }]
     );
   }
 
   return (
     <View style={s.container}>
+      {/* Header coerente con Shop/Borsa */}
       <View style={s.header}>
-        <Text style={s.headerTitle}>📜 Missioni</Text>
-        {personaggio && (
-          <Text style={s.headerSub}>Lv.{personaggio.livello} • {personaggio.nome_razza}</Text>
-        )}
+        <View>
+          <Text style={s.headerTitle}>📜 Missioni</Text>
+          {personaggio && (
+            <Text style={s.headerSub}>{personaggio.nome_razza.toUpperCase()} · LV.{personaggio.livello}</Text>
+          )}
+        </View>
+        <Ionicons name="document-text" size={norm(20)} color={GOLD} />
       </View>
 
+      {/* Tab bar RPG Style */}
       <View style={s.tabBar}>
         {(["attive", "completate"] as TabQ[]).map((t) => (
           <TouchableOpacity
@@ -83,7 +98,7 @@ export default function Missioni() {
             onPress={() => setTabQ(t)}
           >
             <Text style={[s.tabTxt, tabQ === t && s.tabTxtActive]}>
-              {t === "attive" ? "Attive" : "Completate"}
+              {t === "attive" ? "DISPONIBILI" : "ARCHIVIO"}
             </Text>
           </TouchableOpacity>
         ))}
@@ -96,9 +111,8 @@ export default function Missioni() {
           ))
         ) : (
           <View style={s.emptyBox}>
-            <Text style={s.emptyIcon}>📜</Text>
-            <Text style={s.emptyTxt}>Nessuna missione completata.</Text>
-            <Text style={s.emptyHint}>Completa le missioni attive per vederle qui!</Text>
+            <Ionicons name="archive-outline" size={norm(48)} color="#1A1A1A" />
+            <Text style={s.emptyTxt}>Cronologia vuota</Text>
           </View>
         )}
       </ScrollView>
@@ -107,34 +121,41 @@ export default function Missioni() {
 }
 
 const s = StyleSheet.create({
-  container:  { flex: 1, backgroundColor: BG },
-  header:     { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: norm(14), borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
-  headerTitle:{ color: GOLD, fontSize: norm(16), fontWeight: "700" },
-  headerSub:  { color: DIM, fontSize: norm(11) },
-  tabBar:     { flexDirection: "row", backgroundColor: "#0D0D0D", borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
-  tabBtn:     { flex: 1, paddingVertical: norm(12), alignItems: "center" },
-  tabActive:  { borderBottomWidth: 2, borderBottomColor: GOLD },
-  tabTxt:     { color: DIM, fontSize: norm(13), fontWeight: "600" },
-  tabTxtActive: { color: GOLD },
-  content:    { padding: norm(14), gap: norm(12), paddingBottom: norm(80) },
-  card:       { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, padding: norm(16), gap: norm(10) },
-  cardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  tipoBadge:  { paddingHorizontal: norm(8), paddingVertical: norm(4), borderRadius: 6 },
-  tipoTxt:    { fontSize: norm(10), fontWeight: "700", letterSpacing: 1 },
-  cooldown:   { color: DIM, fontSize: norm(10) },
-  cardTitle:  { color: GOLD, fontSize: norm(15), fontWeight: "700" },
-  cardDesc:   { color: "#999", fontSize: norm(12), lineHeight: norm(18) },
-  obiettivo:  { flexDirection: "row", alignItems: "flex-start", gap: 6, backgroundColor: "#1A1A1A", borderRadius: 8, padding: norm(10) },
-  obiettivoIcon: { fontSize: 12 },
-  obiettivoTxt:  { color: "#aaa", fontSize: norm(11), flex: 1 },
-  premi:      { flexDirection: "row", alignItems: "center", gap: norm(8) },
-  premioBox:  { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#1A1A1A", paddingHorizontal: norm(8), paddingVertical: norm(5), borderRadius: 6 },
-  premioIcon: { fontSize: norm(11) },
-  premioVal:  { color: TEXT, fontSize: norm(11), fontWeight: "600" },
-  btnInizio:  { marginLeft: "auto", backgroundColor: GOLD, paddingHorizontal: norm(14), paddingVertical: norm(8), borderRadius: 8 },
-  btnInizioTxt: { color: "#000", fontSize: norm(12), fontWeight: "800" },
-  emptyBox:   { alignItems: "center", gap: 12, paddingVertical: 60 },
-  emptyIcon:  { fontSize: 64 },
-  emptyTxt:   { color: DIM, fontSize: norm(14) },
-  emptyHint:  { color: "#333", fontSize: norm(12) },
+  container:   { flex: 1, backgroundColor: BG },
+  header:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: norm(16), backgroundColor: PANEL, borderBottomWidth: 1, borderBottomColor: BORDER },
+  headerTitle: { color: GOLD, fontSize: norm(16), fontWeight: "900", letterSpacing: 1 },
+  headerSub:   { color: DIM, fontSize: norm(10), fontWeight: "700", marginTop: 2 },
+
+  tabBar:      { flexDirection: "row", backgroundColor: PANEL, borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
+  tabBtn:      { flex: 1, paddingVertical: norm(14), alignItems: "center" },
+  tabActive:   { borderBottomWidth: 2, borderBottomColor: GOLD },
+  tabTxt:      { color: DIM, fontSize: norm(11), fontWeight: "800", letterSpacing: 0.5 },
+  tabTxtActive:{ color: GOLD },
+
+  content:     { padding: norm(16), gap: norm(12), paddingBottom: norm(100) },
+
+  card:        { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, padding: norm(16), gap: norm(12) },
+  cardHeader:  { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  tipoBadge:   { paddingHorizontal: norm(8), paddingVertical: norm(3), borderRadius: 4, borderWidth: 1 },
+  tipoTxt:     { fontSize: norm(9), fontWeight: "900", letterSpacing: 1 },
+  cooldownBox: { flexDirection: "row", alignItems: "center", gap: 4 },
+  cooldown:    { color: DIM, fontSize: norm(10), fontWeight: "700" },
+
+  cardTitle:   { color: GOLD, fontSize: norm(14), fontWeight: "900", letterSpacing: 0.5 },
+  cardDesc:    { color: "#aaa", fontSize: norm(11), lineHeight: norm(16), fontWeight: "500" },
+
+  obiettivoBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#000", borderRadius: 6, padding: norm(10), borderWidth: 1, borderColor: "#1A1A1A" },
+  obiettivoTxt: { color: "#888", fontSize: norm(10), fontWeight: "700", flex: 1 },
+
+  footer:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: norm(4) },
+  premioGroup: { flexDirection: "row", gap: norm(8) },
+  premioMini:  { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#000", paddingHorizontal: norm(8), paddingVertical: norm(5), borderRadius: 4, borderWidth: 1, borderColor: "#1A1A1A" },
+  coinIcon:    { color: GOLD, fontSize: norm(9), fontWeight: "900" },
+  premioVal:   { color: TEXT, fontSize: norm(10), fontWeight: "800" },
+
+  btnInizio:   { backgroundColor: GOLD, paddingHorizontal: norm(16), paddingVertical: norm(8), borderRadius: 4 },
+  btnInizioTxt:{ color: "#000", fontSize: norm(10), fontWeight: "900", letterSpacing: 0.5 },
+
+  emptyBox:    { alignItems: "center", justifyContent: "center", paddingVertical: norm(80), gap: 12 },
+  emptyTxt:    { color: DIM, fontSize: norm(13), fontWeight: "700" },
 });

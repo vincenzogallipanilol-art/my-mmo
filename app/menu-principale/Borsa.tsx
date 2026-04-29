@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Modal, Alert, Dimensions, PixelRatio,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import { ITEMS, RARITA_COLOR, SLOT_MAP } from "@/lib/data/items";
 import type { EquipSlots, Item } from "@/lib/data/items";
@@ -18,6 +19,7 @@ const TEXT  = "#F5F5F5";
 const DIM   = "#666";
 const ROSSO = "#E74C3C";
 const VERDE = "#27AE60";
+const BLU   = "#3498DB";
 
 export default function Borsa() {
   const { personaggio, aggiornaStat } = useAuth();
@@ -25,23 +27,21 @@ export default function Borsa() {
   const [slotIdx, setSlotIdx] = useState<number>(-1);
   const [errore, setErrore] = useState<string | null>(null);
 
-  if (!personaggio) {
-    return <View style={s.centered}><Text style={s.vuoto}>Nessun personaggio trovato.</Text></View>;
-  }
+  if (!personaggio) return null;
 
   const p = personaggio;
 
+  // --- LOGICA (rimasta invariata per funzionalità) ---
   async function equipItem(item: Item, idx: number) {
     setErrore(null);
     if (item.slot_equip === "Slot_Consumabile" || item.slot_equip === "Slot_Magia") {
-      setErrore("Questo oggetto non può essere equipaggiato in uno slot corpo/arma.");
+      setErrore("Questo oggetto non è equipaggiabile qui.");
       return;
     }
     const slotKey = SLOT_MAP[item.slot_equip];
     if (!slotKey) { setErrore("Slot non valido."); return; }
 
     const newEquip: EquipSlots = { ...p.equip };
-
     if (item.tipo_mano === "2H") {
       newEquip["Arma_Dx"] = item.id;
       newEquip["Arma_Sx"] = null;
@@ -49,7 +49,7 @@ export default function Borsa() {
       const armaDx = p.equip["Arma_Dx"];
       const itemDx = armaDx ? ITEMS.find((i) => i.id === armaDx) : null;
       if (itemDx?.tipo_mano === "2H") {
-        setErrore("Non puoi usare un'arma a due mani con uno scudo/daga.");
+        setErrore("Mano sinistra occupata da arma 2H.");
         return;
       }
       newEquip[slotKey] = item.id;
@@ -61,20 +61,13 @@ export default function Borsa() {
     newInv.splice(idx, 1);
     await aggiornaStat({ equip: newEquip, inventario: newInv });
     setItemSel(null);
-    Alert.alert("Equipaggiato!", `${item.nome} equipaggiato con successo.`);
   }
 
   async function usaItem(item: Item, idx: number) {
     const updates: Partial<typeof p> = {};
-    if (item.cura_hp) {
-      updates.hp = Math.min(p.hp + item.cura_hp, p.hp_max);
-    }
-    if (item.recupero_mana) {
-      updates.mana = Math.min(p.mana + item.recupero_mana, p.mana_max);
-    }
-    if (item.recupero_vigore) {
-      updates.vigore = Math.min(p.vigore + item.recupero_vigore, p.vigore_max);
-    }
+    if (item.cura_hp) updates.hp = Math.min(p.hp + item.cura_hp, p.hp_max);
+    if (item.recupero_mana) updates.mana = Math.min(p.mana + item.recupero_mana, p.mana_max);
+    if (item.recupero_vigore) updates.vigore = Math.min(p.vigore + item.recupero_vigore, p.vigore_max);
     if (item.recupero_fame) {
       updates.contatore_fame = Math.min((p.contatore_fame ?? 0) + item.recupero_fame, 259200);
       updates.ultima_fame_update = Date.now();
@@ -82,58 +75,54 @@ export default function Borsa() {
 
     const newInv = [...p.inventario];
     const slot = newInv[idx];
-    if (slot.quantita <= 1) {
-      newInv.splice(idx, 1);
-    } else {
-      newInv[idx] = { ...slot, quantita: slot.quantita - 1 };
-    }
-    updates.inventario = newInv;
+    if (slot.quantita <= 1) newInv.splice(idx, 1);
+    else newInv[idx] = { ...slot, quantita: slot.quantita - 1 };
 
+    updates.inventario = newInv;
     await aggiornaStat(updates);
     setItemSel(null);
-    Alert.alert("Usato!", `${item.nome} utilizzato!`);
   }
 
   async function buttaItem(idx: number) {
-    Alert.alert("Conferma", "Sei sicuro di voler buttare questo oggetto?", [
+    Alert.alert("Attenzione", "Vuoi distruggere questo oggetto?", [
       { text: "Annulla", style: "cancel" },
-      {
-        text: "Butta", style: "destructive",
-        onPress: async () => {
+      { text: "Distruggi", style: "destructive", onPress: async () => {
           const newInv = [...p.inventario];
           newInv.splice(idx, 1);
           await aggiornaStat({ inventario: newInv });
           setItemSel(null);
-        },
-      },
+      }},
     ]);
   }
 
   async function toggleAssicura(idx: number) {
     const newInv = [...p.inventario];
     const slot = newInv[idx];
-    if (!slot.assicurato && p.oro < 100) {
-      Alert.alert("Oro insufficiente", "Servono 100 oro per assicurare l'oggetto.");
+    if (!slot.assicurato && p.argento < 100) {
+      Alert.alert("Argento insufficiente", "Servono 100 Ag per l'assicurazione.");
       return;
     }
-    const costoDelta = slot.assicurato ? 0 : -100;
+    const costo = slot.assicurato ? 0 : -100;
     newInv[idx] = { ...slot, assicurato: !slot.assicurato };
-    await aggiornaStat({ inventario: newInv, oro: p.oro + costoDelta });
+    await aggiornaStat({ inventario: newInv, argento: p.argento + costo });
     setItemSel(null);
   }
 
   return (
     <View style={s.container}>
+      {/* Header coerente con Home/Eroe */}
       <View style={s.header}>
-        <Text style={s.headerTitle}>🎒 Borsa</Text>
-        <Text style={s.headerSub}>{p.inventario.length}/{p.carico_max} slot usati</Text>
+        <View>
+          <Text style={s.headerTitle}>🎒 Borsa</Text>
+          <Text style={s.headerSub}>{p.inventario.length} / {p.carico_max} slot occupati</Text>
+        </View>
+        <Ionicons name="briefcase" size={norm(20)} color={GOLD} />
       </View>
 
       {p.inventario.length === 0 ? (
         <View style={s.emptyBox}>
-          <Text style={s.emptyIcon}>🎒</Text>
-          <Text style={s.emptyTxt}>La borsa è vuota.</Text>
-          <Text style={s.emptyHint}>Compra oggetti nel negozio!</Text>
+          <Ionicons name="cube-outline" size={norm(48)} color="#1A1A1A" />
+          <Text style={s.emptyTxt}>Lo zaino è vuoto</Text>
         </View>
       ) : (
         <ScrollView contentContainerStyle={s.grid} showsVerticalScrollIndicator={false}>
@@ -141,32 +130,29 @@ export default function Borsa() {
             const item = ITEMS.find((i) => i.id === slot.id_item);
             if (!item) return null;
             const raritaColor = RARITA_COLOR[item.rarita];
+
             return (
               <TouchableOpacity
                 key={idx}
                 style={[s.card, { borderColor: raritaColor }]}
                 onPress={() => { setItemSel(item); setSlotIdx(idx); setErrore(null); }}
               >
+                {slot.assicurato && <View style={s.shieldIcon}><Ionicons name="shield-checkmark" size={norm(10)} color={BLU} /></View>}
                 <Text style={s.cardEmoji}>{item.emoji}</Text>
-                <Text style={s.cardNome} numberOfLines={2}>{item.nome}</Text>
-                <View style={[s.raritaBadge, { backgroundColor: raritaColor + "30" }]}>
-                  <Text style={[s.raritaTxt, { color: raritaColor }]}>{item.rarita}</Text>
+                <Text style={s.cardNome} numberOfLines={1}>{item.nome}</Text>
+
+                <View style={s.cardFooter}>
+                  <View style={s.qtaBadge}><Text style={s.qtaTxt}>x{slot.quantita}</Text></View>
+                  <View style={[s.raritaDot, { backgroundColor: raritaColor }]} />
                 </View>
-                <Text style={s.qta}>×{slot.quantita}</Text>
-                {slot.assicurato && <Text style={s.assicuratoBadge}>🛡️</Text>}
               </TouchableOpacity>
             );
           })}
         </ScrollView>
       )}
 
-      {/* Modal dettaglio item */}
-      <Modal
-        visible={!!itemSel}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setItemSel(null)}
-      >
+      {/* Modal dettaglio coerente con lo stile della Home */}
+      <Modal visible={!!itemSel} transparent animationType="fade" onRequestClose={() => setItemSel(null)}>
         <View style={s.overlay}>
           <View style={s.modal}>
             {itemSel && (() => {
@@ -176,41 +162,49 @@ export default function Borsa() {
               return (
                 <>
                   <View style={s.modalHeader}>
-                    <Text style={s.modalEmoji}>{item.emoji}</Text>
+                    <View style={[s.modalAvatar, { borderColor: raritaColor }]}>
+                      <Text style={{ fontSize: norm(28) }}>{item.emoji}</Text>
+                    </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[s.modalTitle, { color: raritaColor }]}>{item.nome}</Text>
-                      <Text style={s.modalRarita}>{item.rarita} · {item.categoria}</Text>
+                      <Text style={[s.modalTitle, { color: raritaColor }]}>{item.nome.toUpperCase()}</Text>
+                      <Text style={s.modalSubInfo}>{item.rarita} · {item.categoria}</Text>
                     </View>
                   </View>
-                  <Text style={s.modalEff}>{item.effetto}</Text>
+
+                  <View style={s.descBox}>
+                    <Text style={s.modalEffText}>{item.effetto}</Text>
+                  </View>
+
                   {errore && <Text style={s.erroreTxt}>⚠️ {errore}</Text>}
 
                   <View style={s.btnGroup}>
                     {item.tipo_uso === "Equipaggia" && (
-                      <TouchableOpacity style={s.btnEquip} onPress={() => equipItem(item, slotIdx)}>
-                        <Text style={s.btnTxt}>⚔️ Equipaggia</Text>
+                      <TouchableOpacity style={s.btnAction} onPress={() => equipItem(item, slotIdx)}>
+                        <Text style={s.btnActionTxt}>EQUIPAGGIA</Text>
                       </TouchableOpacity>
                     )}
                     {item.consumabile && (
-                      <TouchableOpacity style={s.btnUsa} onPress={() => usaItem(item, slotIdx)}>
-                        <Text style={s.btnTxt}>✨ Usa</Text>
+                      <TouchableOpacity style={[s.btnAction, { borderColor: VERDE }]} onPress={() => usaItem(item, slotIdx)}>
+                        <Text style={[s.btnActionTxt, { color: VERDE }]}>USA OGGETTO</Text>
                       </TouchableOpacity>
                     )}
                     {slot && (
-                      <TouchableOpacity
-                        style={[s.btnAssicura, slot.assicurato && s.btnAssicuraActive]}
+                      <TouchableOpacity 
+                        style={[s.btnAction, { borderColor: BLU }, slot.assicurato && { backgroundColor: BLU + "20" }]} 
                         onPress={() => toggleAssicura(slotIdx)}
                       >
-                        <Text style={s.btnTxt}>{slot.assicurato ? "🛡️ Assicurato" : "🛡️ Assicura (100 🪙/mese)"}</Text>
+                        <Text style={[s.btnActionTxt, { color: BLU }]}>
+                          {slot.assicurato ? "✓ ASSICURATO" : "ASSICURA (100 Ag)"}
+                        </Text>
                       </TouchableOpacity>
                     )}
-                    <TouchableOpacity style={s.btnButta} onPress={() => buttaItem(slotIdx)}>
-                      <Text style={[s.btnTxt, { color: ROSSO }]}>🗑️ Butta</Text>
+                    <TouchableOpacity style={[s.btnAction, { borderColor: ROSSO }]} onPress={() => buttaItem(slotIdx)}>
+                      <Text style={[s.btnActionTxt, { color: ROSSO }]}>ELIMINA</Text>
                     </TouchableOpacity>
                   </View>
 
                   <TouchableOpacity style={s.closeBtn} onPress={() => setItemSel(null)}>
-                    <Text style={s.closeBtnTxt}>Chiudi</Text>
+                    <Text style={s.closeBtnTxt}>CHIUDI</Text>
                   </TouchableOpacity>
                 </>
               );
@@ -223,39 +217,39 @@ export default function Borsa() {
 }
 
 const s = StyleSheet.create({
-  container:        { flex: 1, backgroundColor: BG },
-  centered:         { flex: 1, backgroundColor: BG, alignItems: "center", justifyContent: "center" },
-  vuoto:            { color: DIM, fontSize: norm(14) },
-  header:           { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: norm(14), borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
-  headerTitle:      { color: GOLD, fontSize: norm(16), fontWeight: "700" },
-  headerSub:        { color: DIM, fontSize: norm(11) },
-  emptyBox:         { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  emptyIcon:        { fontSize: 64 },
-  emptyTxt:         { color: DIM, fontSize: norm(14) },
-  emptyHint:        { color: "#333", fontSize: norm(12) },
-  grid:             { padding: norm(12), flexDirection: "row", flexWrap: "wrap", gap: norm(10), paddingBottom: norm(80) },
-  card:             { width: "29%", backgroundColor: PANEL, borderRadius: 10, borderWidth: 1.5, padding: norm(10), alignItems: "center", gap: 4 },
-  cardEmoji:        { fontSize: norm(26) },
-  cardNome:         { color: TEXT, fontSize: norm(9), textAlign: "center" },
-  raritaBadge:      { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  raritaTxt:        { fontSize: norm(8), fontWeight: "700" },
-  qta:              { color: GOLD, fontSize: norm(11), fontWeight: "700" },
-  assicuratoBadge:  { position: "absolute", top: 4, right: 4, fontSize: 10 },
-  overlay:          { flex: 1, backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "flex-end" },
-  modal:            { backgroundColor: "#111", borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: BORDER, padding: norm(20), gap: norm(12) },
-  modalHeader:      { flexDirection: "row", alignItems: "center", gap: norm(12) },
-  modalEmoji:       { fontSize: norm(32) },
-  modalTitle:       { fontSize: norm(16), fontWeight: "700" },
-  modalRarita:      { color: DIM, fontSize: norm(11), marginTop: 2 },
-  modalEff:         { color: "#aaa", fontSize: norm(13), backgroundColor: "#1A1A1A", padding: norm(10), borderRadius: 8 },
-  erroreTxt:        { color: ROSSO, fontSize: norm(12), textAlign: "center" },
-  btnGroup:         { gap: norm(8) },
-  btnEquip:         { backgroundColor: GOLD + "20", borderRadius: 8, borderWidth: 1, borderColor: GOLD + "50", padding: norm(12), alignItems: "center" },
-  btnUsa:           { backgroundColor: "#2ECC71" + "20", borderRadius: 8, borderWidth: 1, borderColor: "#2ECC71" + "50", padding: norm(12), alignItems: "center" },
-  btnAssicura:      { backgroundColor: "#3498DB" + "20", borderRadius: 8, borderWidth: 1, borderColor: "#3498DB" + "50", padding: norm(12), alignItems: "center" },
-  btnAssicuraActive:{ backgroundColor: "#3498DB" + "40" },
-  btnButta:         { backgroundColor: ROSSO + "10", borderRadius: 8, borderWidth: 1, borderColor: ROSSO + "30", padding: norm(12), alignItems: "center" },
-  btnTxt:           { color: TEXT, fontWeight: "600", fontSize: norm(13) },
-  closeBtn:         { backgroundColor: "#1A1A1A", borderRadius: 8, padding: norm(12), alignItems: "center" },
-  closeBtnTxt:      { color: DIM, fontSize: norm(13) },
+  container:     { flex: 1, backgroundColor: BG },
+  header:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: norm(16), backgroundColor: PANEL, borderBottomWidth: 1, borderBottomColor: BORDER },
+  headerTitle:   { color: GOLD, fontSize: norm(16), fontWeight: "900", letterSpacing: 1 },
+  headerSub:     { color: DIM, fontSize: norm(11), fontWeight: "700" },
+
+  grid:          { padding: norm(16), flexDirection: "row", flexWrap: "wrap", gap: norm(10), paddingBottom: norm(40) },
+  card:          { width: "31.2%", backgroundColor: PANEL, borderRadius: 10, borderWidth: 1, padding: norm(10), alignItems: "center", gap: norm(6) },
+  cardEmoji:     { fontSize: norm(24) },
+  cardNome:      { color: TEXT, fontSize: norm(10), fontWeight: "700", textAlign: "center" },
+  cardFooter:    { flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", marginTop: 2 },
+  qtaBadge:      { backgroundColor: "#000", paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
+  qtaTxt:        { color: GOLD, fontSize: norm(9), fontWeight: "800" },
+  raritaDot:     { width: 6, height: 6, borderRadius: 3 },
+  shieldIcon:    { position: "absolute", top: 6, right: 6 },
+
+  emptyBox:      { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  emptyTxt:      { color: DIM, fontSize: norm(14), fontWeight: "700" },
+
+  overlay:       { flex: 1, backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "center", padding: norm(20) },
+  modal:         { backgroundColor: PANEL, borderRadius: 16, borderWidth: 1, borderColor: BORDER, padding: norm(20), gap: norm(16) },
+  modalHeader:   { flexDirection: "row", alignItems: "center", gap: norm(12) },
+  modalAvatar:   { width: norm(50), height: norm(50), borderRadius: 8, backgroundColor: "#000", alignItems: "center", justifyContent: "center", borderWidth: 1 },
+  modalTitle:    { fontSize: norm(16), fontWeight: "900", letterSpacing: 0.5 },
+  modalSubInfo:  { color: DIM, fontSize: norm(11), fontWeight: "700", marginTop: 2 },
+
+  descBox:       { backgroundColor: "#000", padding: norm(12), borderRadius: 8, borderWidth: 1, borderColor: "#1A1A1A" },
+  modalEffText:  { color: "#aaa", fontSize: norm(12), lineHeight: norm(18), textAlign: "center" },
+
+  erroreTxt:     { color: ROSSO, fontSize: norm(11), fontWeight: "700", textAlign: "center" },
+  btnGroup:      { gap: norm(8) },
+  btnAction:     { padding: norm(12), borderRadius: 8, borderWidth: 1, borderColor: GOLD, alignItems: "center" },
+  btnActionTxt:  { color: GOLD, fontWeight: "800", fontSize: norm(11), letterSpacing: 1 },
+
+  closeBtn:      { padding: norm(12), alignItems: "center", marginTop: norm(4) },
+  closeBtnTxt:   { color: DIM, fontSize: norm(11), fontWeight: "800", letterSpacing: 1 },
 });
