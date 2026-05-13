@@ -132,7 +132,7 @@ export default function Login() {
       {/* Sfondo animato con fade-in */}
       <Animated.View style={{ flex: 1, backgroundColor: BG, opacity: fadeSfondo }}>
         <ImageBackground
-          source={require("../attached_assets/Login.png")}
+          source={require("../../attached_assets/Login.png")}
           style={s.background}
           resizeMode="cover"
         >

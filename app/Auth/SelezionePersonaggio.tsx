@@ -74,7 +74,7 @@ export default function SelezionePersonaggio() {
     <View style={s.mainContainer}>
       <Animated.View style={{ flex: 1, opacity: fadeSfondo }}>
         <ImageBackground
-          source={require("../attached_assets/Login.png")}
+          source={require("../../attached_assets/Login.png")}
           style={s.backgroundImage}
           resizeMode="cover"
         >

@@ -2,7 +2,7 @@ import { Tabs, usePathname } from "expo-router";
 import { Platform, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import HeaderRPG from "@/components/HeaderRPG";
+import HeaderRPG from "@/components/Condivisi/HeaderRPG";
 
 type TabIconProps = { color: string; size: number };
 
