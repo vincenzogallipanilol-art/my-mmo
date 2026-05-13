@@ -8,12 +8,13 @@ import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const firebaseConfig = {
-  apiKey:            process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
-  authDomain:        process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId:         process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket:     process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId:             process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+  apiKey: "AIzaSyCRn5z6tBfNKKzc3b5dF9OpKwc-Q-hTAhU",
+  authDomain: "my-mmo-2c63a.firebaseapp.com",
+  projectId: "my-mmo-2c63a",
+  storageBucket: "my-mmo-2c63a.firebasestorage.app",
+  messagingSenderId: "657064027682",
+  appId: "1:657064027682:web:2fbbd030f48e8029514c7b",
+  measurementId: "G-HZ1M1TN55Z"
 };
 
 const missingVars = Object.entries(firebaseConfig)

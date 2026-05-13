@@ -11,10 +11,11 @@ run = ["npm", "run", "server:prod"]
 
 [[ports]]
 localPort = 5000
-externalPort = 8081
+externalPort = 80
 
 [[ports]]
 localPort = 8081
+externalPort = 8081
 
 [[ports]]
 localPort = 8082
@@ -62,12 +63,12 @@ author = "agent"
 mode = "sequential"
 
 [workflows.workflow.metadata]
-outputType = "console"
+outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npm run expo:dev"
-waitForPort = 8081
+waitForPort = 5000
 
 [userenv]
 
