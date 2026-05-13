@@ -5,7 +5,7 @@ import {
   Inter_700Bold,
   useFonts,
 } from "@expo-google-fonts/inter";
-import { router, Stack, useSegments } from "expo-router";
+import { router, Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { Asset } from "expo-asset";
 import React, { useEffect, useState } from "react";
@@ -18,32 +18,27 @@ SplashScreen.preventAutoHideAsync();
 
 function GatewayNavigation() {
   const { utente, caricando, personaggioAttivo } = useAuth();
-  const segments = useSegments();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (caricando) return;
 
-    const inMenu = segments[0] === "menu-principale";
-    const inSelezione = segments[0] === "SelezionePersonaggio";
-    const inCreazione = segments[0] === "CreazionePersonaggio";
-    const inLogin = segments[0] === "Login";
+    const inMenu = pathname.startsWith("/menu-principale");
+    const inSelezione = pathname.startsWith("/Auth/SelezionePersonaggio");
+    const inCreazione = pathname.startsWith("/Auth/CreazionePersonaggio");
+    const inLogin = pathname.startsWith("/Auth/Login");
+    const inIndex = pathname === "/" || pathname === "/index";
 
     if (!utente) {
-      if (!inLogin) router.replace("/Login");
+      if (!inLogin) router.replace("/Auth/Login");
     } else if (!personaggioAttivo) {
-      if (!inSelezione && !inCreazione) router.replace("/SelezionePersonaggio");
+      if (!inSelezione && !inCreazione) router.replace("/Auth/SelezionePersonaggio");
     } else {
-      if (
-        inLogin ||
-        inSelezione ||
-        inCreazione ||
-        segments[0] === "index" ||
-        !segments[0]
-      ) {
+      if (inLogin || inSelezione || inCreazione || inIndex) {
         router.replace("/menu-principale/Home");
       }
     }
-  }, [utente, caricando, personaggioAttivo, segments]);
+  }, [utente, caricando, personaggioAttivo, pathname]);
 
   return null;
 }
@@ -54,9 +49,9 @@ function RootLayoutNav() {
       <GatewayNavigation />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="Login" />
-        <Stack.Screen name="SelezionePersonaggio" />
-        <Stack.Screen name="CreazionePersonaggio" />
+        <Stack.Screen name="Auth/Login" />
+        <Stack.Screen name="Auth/SelezionePersonaggio" />
+        <Stack.Screen name="Auth/CreazionePersonaggio" />
         <Stack.Screen name="menu-principale" />
         <Stack.Screen name="+not-found" />
       </Stack>
@@ -75,18 +70,22 @@ export default function RootLayout() {
   const [imageLoaded, setImageLoaded] = useState(false);
 
   useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout>;
     async function loadAssets() {
       try {
-  // Usiamo Asset.fromModule per avere un controllo maggiore
         const imageAsset = Asset.fromModule(require("../attached_assets/Login.png"));
-        await imageAsset.downloadAsync(); // Forza il download/caricamento completo
+        await imageAsset.downloadAsync();
       } catch (e) {
         console.warn(e);
       } finally {
         setImageLoaded(true);
+        clearTimeout(timeoutId);
       }
     }
     loadAssets();
+    // Fallback di sicurezza: non bloccare mai l'app se l'asset fallisce
+    timeoutId = setTimeout(() => setImageLoaded(true), 3000);
+    return () => clearTimeout(timeoutId);
   }, []);
 
   useEffect(() => {
