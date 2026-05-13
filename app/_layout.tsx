@@ -1,9 +1,14 @@
 import {
-  Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  useFonts,
 } from "@expo-google-fonts/inter";
 import { router, Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import { Asset } from "expo-asset";
+import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -18,17 +23,23 @@ function GatewayNavigation() {
   useEffect(() => {
     if (caricando) return;
 
-    const inMenu       = segments[0] === "menu-principale";
-    const inSelezione  = segments[0] === "SelezionePersonaggio";
-    const inCreazione  = segments[0] === "CreazionePersonaggio";
-    const inLogin      = segments[0] === "Login";
+    const inMenu = segments[0] === "menu-principale";
+    const inSelezione = segments[0] === "SelezionePersonaggio";
+    const inCreazione = segments[0] === "CreazionePersonaggio";
+    const inLogin = segments[0] === "Login";
 
     if (!utente) {
       if (!inLogin) router.replace("/Login");
     } else if (!personaggioAttivo) {
       if (!inSelezione && !inCreazione) router.replace("/SelezionePersonaggio");
     } else {
-      if (inLogin || inSelezione || inCreazione || segments[0] === "index" || !segments[0]) {
+      if (
+        inLogin ||
+        inSelezione ||
+        inCreazione ||
+        segments[0] === "index" ||
+        !segments[0]
+      ) {
         router.replace("/menu-principale/Home");
       }
     }
@@ -55,14 +66,39 @@ function RootLayoutNav() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
   });
 
-  useEffect(() => {
-    if (fontsLoaded || fontError) SplashScreen.hideAsync();
-  }, [fontsLoaded, fontError]);
+  const [imageLoaded, setImageLoaded] = useState(false);
 
-  if (!fontsLoaded && !fontError) return null;
+  useEffect(() => {
+    async function loadAssets() {
+      try {
+  // Usiamo Asset.fromModule per avere un controllo maggiore
+        const imageAsset = Asset.fromModule(require("../attached_assets/Login.png"));
+        await imageAsset.downloadAsync(); // Forza il download/caricamento completo
+      } catch (e) {
+        console.warn(e);
+      } finally {
+        setImageLoaded(true);
+      }
+    }
+    loadAssets();
+  }, []);
+
+  useEffect(() => {
+    // Nascondi lo splash screen solo quando sia i font che l'immagine sono pronti
+    if ((fontsLoaded || fontError) && imageLoaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded, fontError, imageLoaded]);
+
+  if ((!fontsLoaded && !fontError) || !imageLoaded) {
+    return null;
+  }
 
   return (
     <ErrorBoundary>

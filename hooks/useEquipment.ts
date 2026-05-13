@@ -1,0 +1,1 @@
+//La logica per mettere/togliere oggetti

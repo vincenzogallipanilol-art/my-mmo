@@ -1,0 +1,1 @@
+//Spostiamo qui la tabella con le Emoji

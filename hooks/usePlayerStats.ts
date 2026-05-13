@@ -1,0 +1,1 @@
+//Qui scrivi la logica che somma i bonus degli oggetti equipaggiati alle statistiche base. Recupera HP, Oro, Livello, Morti

@@ -1,0 +1,1 @@
+//Il singolo slot cliccabile

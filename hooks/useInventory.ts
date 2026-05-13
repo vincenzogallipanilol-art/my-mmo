@@ -1,0 +1,1 @@
+//Gestisce i filtri della borsa (es. mostrami solo "Anelli").
