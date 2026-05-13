@@ -165,6 +165,7 @@ export default function Battaglia() {
 
   // ── Conta le pozioni di un tipo nell'inventario ──
   function contaPozioni(tipo: "hp" | "vig" | "mana"): number {
+    if (!p) return 0;
     const idMap: Record<"hp" | "vig" | "mana", string> = {
       hp:   "itm_02",
       vig:  "itm_14",

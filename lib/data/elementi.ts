@@ -29,6 +29,9 @@ export interface SlotElemento {
 export interface Magia {
   id: string;
   nome: string;
+  descrizione?: string;
+  danno_base?: number;
+  consumo_mana?: number;
   bonus_attacco_magico: string;
   resistenza_magica: string;
   vulnerabilita_magica: string;

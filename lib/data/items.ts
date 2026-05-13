@@ -37,7 +37,9 @@ export type SlotEquip =
   | "SLOT_STIVALI"
   | "SLOT_ANELLO"
   | "SLOT_COLLANA"
-  | "SLOT_CONSUMABILE";
+  | "SLOT_CONSUMABILE"
+  | "Slot_Consumabile"
+  | "Slot_Magia";
 
 export type Item = {
   id: string;
@@ -50,6 +52,7 @@ export type Item = {
   livello_min: number;
   immagine: string; // Aggiunto per itm.png
   slot_equip: SlotEquip;
+  slot_item: SlotEquip; // Alias per compatibilità componenti
 
   // Bonus allineati al CSV
   bonus_for: number;
@@ -57,12 +60,28 @@ export type Item = {
   bonus_vel: number;
   bonus_int: number;
   bonus_luk: number;
+  bonus_res: number; // Aggiunto per compatibilità
   bonus_hp: number;
   bonus_man: number; // Nel CSV è Bonus_MAN
   bonus_vig: number; // Nel CSV è Bonus_VIG
   bonus_exp: number; // Nel CSV è Bonus_EXP
 
+  // Effetti consumabili
+  cura_hp: number;
+  recupero_mana: number;
+  recupero_vigore: number;
+
   consumabile: boolean;
+  emoji: string;
+  effetto: string;
+  tipo_mano: "1H" | "2H" | string;
+  tipo_uso?: string;
+};
+
+export type ItemInventario = {
+  id_item: string;
+  quantita: number;
+  assicurato: boolean;
 };
 
 // --- LOGICA DI CARICAMENTO ---
@@ -93,6 +112,9 @@ export const fetchItemsFromFirestore = async (): Promise<Item[]> => {
         livello_min: Number(d.Livello_minimo || 1),
         immagine: d["itm.png"] || "", // Mappa il campo itm.png del CSV
         slot_equip: d.Slot_item,
+        slot_item: d.Slot_item || "SLOT_CONSUMABILE",
+        emoji: d.Emoji_item || "",
+        effetto: d.Effetto_item || "",
 
         // Mappatura precisa nomi campi CSV (Attenzione alle maiuscole!)
         bonus_for: Number(d.Bonus_FOR || 0),
@@ -100,10 +122,16 @@ export const fetchItemsFromFirestore = async (): Promise<Item[]> => {
         bonus_vel: Number(d.Bonus_VEL || 0),
         bonus_int: Number(d.Bonus_INT || 0),
         bonus_luk: Number(d.Bonus_LUK || 0),
+        bonus_res: Number(d.Bonus_RES || 0),
         bonus_hp: Number(d.Bonus_HP || 0),
-        bonus_man: Number(d.Bonus_MAN || 0), 
+        bonus_man: Number(d.Bonus_MAN || 0),
         bonus_vig: Number(d.Bonus_VIG || 0),
         bonus_exp: Number(d.Bonus_EXP || 0),
+
+        cura_hp: Number(d.Cura_HP || 0),
+        recupero_mana: Number(d.Recupero_Mana || 0),
+        recupero_vigore: Number(d.Recupero_Vigore || 0),
+        tipo_mano: d.Tipo_mano || "1H",
 
         consumabile: d.Consumabile === 1 || d.Consumabile === true,
       } as Item);
@@ -125,7 +153,9 @@ export function getItemById(id: string): Item | undefined {
 // --- CONFIGURAZIONE SLOT ---
 
 export type EquipSlots = {
-  Arma:    string | null; 
+  Arma:    string | null;
+  Arma_Dx: string | null;
+  Arma_Sx: string | null;
   Elmo:    string | null;
   Corazza: string | null;
   Guanti:  string | null;
@@ -148,6 +178,8 @@ export const SLOT_MAP: Record<string, keyof EquipSlots> = {
 
 export const EQUIP_VUOTO: EquipSlots = {
   Arma: null,
+  Arma_Dx: null,
+  Arma_Sx: null,
   Elmo: null,
   Corazza: null,
   Guanti: null,

@@ -116,7 +116,8 @@ export default function Home() {
   const hpPerc   = p ? Math.max(0, Math.min(100, (p.hp / p.hp_max) * 100)) : 0;
   const vigPerc  = p ? Math.max(0, Math.min(100, (p.vigore / p.vigore_max) * 100)) : 0;
   const manaPerc = p ? Math.max(0, Math.min(100, (p.mana / p.mana_max) * 100)) : 0;
-  const expPerc  = p && p.expProssimo > 0 ? Math.min(100, (p.exp / p.expProssimo) * 100) : 0;
+  const expMax   = p?.livello ? p.livello * 100 : 100;
+  const expPerc  = p ? Math.min(100, (p.exp / expMax) * 100) : 0;
 
   // ── Navigazione verso un luogo ──
   async function viaggiaVers(id: string) {

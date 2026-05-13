@@ -20,7 +20,7 @@ type AuthContextType = {
   personaggio: Personaggio | null;
   caricando: boolean;
   haPersonaggio: boolean;
-  setSlotAttivo: (id: string) => Promise<void>;
+  setSlotAttivo: (id: string | null) => Promise<void>;
   creaPersonaggio: (pg: Personaggio) => Promise<void>;
   eliminaSlot: (pgId: string) => Promise<void>;
   aggiornaStat: (updates: Partial<Personaggio>) => Promise<void>;
@@ -102,9 +102,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const setSlotAttivo = useCallback(async (pgId: string) => {
+  const setSlotAttivo = useCallback(async (pgId: string | null) => {
     if (!utente) return;
-    await firestoreSetSlotAttivo(utente.uid, pgId);
+    if (pgId) {
+      await firestoreSetSlotAttivo(utente.uid, pgId);
+    } else {
+      await firestoreSetSlotAttivo(utente.uid, "");
+    }
     const pg = personaggi.find((p) => p.id === pgId) ?? null;
     setPersonaggioAttivo(pg);
     if (pg) avviaListener(utente.uid, pg.id);

@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Cronache del Destino",
+    "slug": "cronache-del-destino",
+    "version": "1.0.0",
+    "scheme": "cronache",
+    "platforms": ["ios", "android", "web"],
+    "orientation": "portrait",
+    "icon": "./attached_assets/Login.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./attached_assets/Login.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#0A0A0A"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mythica.cronache"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./attached_assets/Login.png",
+        "backgroundColor": "#0A0A0A"
+      },
+      "package": "com.mythica.cronache"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}

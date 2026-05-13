@@ -6,7 +6,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
-import { deletePersonaggio } from "@/lib/firestore";
+import { eliminaPersonaggio } from "@/lib/firestore";
 import { db } from "@/lib/firebase";
 import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
 import { RARITA_COLOR, Item } from "@/lib/data/items";
@@ -79,7 +79,7 @@ export default function HeaderRPG() {
   };
 
   const livelloAttuale = p.livello || 1;
-  const expPerc = p.expMax > 0 ? (p.exp / p.expMax) * 100 : 0;
+  const expPerc = (p.expMax ?? 0) > 0 ? (p.exp / (p.expMax ?? 1)) * 100 : 0;
 
   const getAvatarEmoji = () => {
     switch (p.razza) {
@@ -95,7 +95,7 @@ export default function HeaderRPG() {
     if (!p.id) return;
     setEliminando(true);
     try {
-      await deletePersonaggio(p.id);
+      await eliminaPersonaggio(p.uid, p.id);
       setShowElimina(false);
       setSlotAttivo(null);
       router.replace("/SelezionePersonaggio");
@@ -236,12 +236,12 @@ export default function HeaderRPG() {
                       <View style={ss.itemRow}>
                         <Text style={ss.itemEmoji}>📦</Text>
                         <View style={{flex: 1}}>
-                          <Text style={ss.itemName}>{item.Nome_item}</Text>
-                          <Text style={[ss.itemRarita, {color: RARITA_COLOR[item.Rarita_item as any] || "#FFF"}]}>
-                            {item.Rarita_item}
+                          <Text style={ss.itemName}>{item.nome}</Text>
+                          <Text style={[ss.itemRarita, {color: RARITA_COLOR[item.rarita] || "#FFF"}]}>
+                            {item.rarita}
                           </Text>
                         </View>
-                        <Text style={ss.itemLv}>Lv. {item.Livello_minimo || 1}</Text>
+                        <Text style={ss.itemLv}>Lv. {item.livello_min || 1}</Text>
                       </View>
                     )}
                   />
@@ -259,8 +259,8 @@ export default function HeaderRPG() {
              <Text style={si.pgNome}>{p.nome}</Text>
              <Text style={si.pgLiv}>Livello {livelloAttuale} {p.razza}</Text>
              <View style={si.statsGrid}>
-               <View style={si.statRow}><Text style={si.label}>❤️ HP:</Text><Text style={si.val}>{p.hp}/{p.hpMax}</Text></View>
-               <View style={si.statRow}><Text style={si.label}>✨ MANA:</Text><Text style={si.val}>{p.mp}/{p.mpMax}</Text></View>
+               <View style={si.statRow}><Text style={si.label}>❤️ HP:</Text><Text style={si.val}>{p.hp}/{p.hp_max}</Text></View>
+               <View style={si.statRow}><Text style={si.label}>✨ MANA:</Text><Text style={si.val}>{p.mana}/{p.mana_max}</Text></View>
                <View style={si.statRow}><Text style={si.label}>💰 ORO:</Text><Text style={[si.val, {color: GOLD}]}>{p.oro}</Text></View>
                <View style={si.statRow}><Text style={si.label}>💎 DIAMANTI:</Text><Text style={[si.val, {color: '#5DADE2'}]}>{p.diamanti || 0}</Text></View>
              </View>

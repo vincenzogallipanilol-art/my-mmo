@@ -42,6 +42,23 @@ export type Personaggio = {
   assicurazioni: string[];
   quest_attive: string[];
   creato_il: number;
+
+  // Campi estesi per compatibilità componenti
+  quick_slots?: (string | null)[];
+  elementi?: { elemento_id: string; livello: number }[];
+  expProssimo?: number;
+  expMax?: number;
+  forza?: number;
+  intelligenza?: number;
+  velocita?: number;
+  resistenza?: number;
+  razza?: string;
+
+  // Alias usati da alcuni componenti legacy
+  hpMax?: number;
+  mp?: number;
+  mpMax?: number;
+  equipaggiamento?: EquipSlots;
 };
 
 export const ARGENTO_PER_ORO = 500;
