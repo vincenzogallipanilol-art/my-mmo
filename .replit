@@ -10,6 +10,10 @@ build = ["sh", "-c", "npm run expo:static:build && npm run server:build"]
 run = ["npm", "run", "server:prod"]
 
 [[ports]]
+localPort = 3000
+externalPort = 3000
+
+[[ports]]
 localPort = 5000
 externalPort = 80
 
@@ -23,6 +27,7 @@ expertMode = true
 [workflows]
 runButton = "Project"
 
+# 1. Il workflow principale che lancia tutto l'ecosistema in parallelo
 [[workflows.workflow]]
 name = "Project"
 mode = "parallel"
@@ -30,38 +35,21 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "Start App"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "Start Frontend"
 
-[[workflows.workflow]]
-name = "Start App"
-author = "agent"
-mode = "parallel"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Start Backend"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Start Frontend"
-
+# 3. Configurazione del Frontend con disattivazione totale dell'Host Check
 [[workflows.workflow]]
 name = "Start Frontend"
-author = "agent"
 mode = "sequential"
+author = "agent"
 
 [workflows.workflow.metadata]
 outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx expo start --web --port 5000"
+args = "npm run expo:dev"
 waitForPort = 5000
 
 [userenv]
-
 [userenv.shared]

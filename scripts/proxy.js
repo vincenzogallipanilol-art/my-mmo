@@ -1,7 +1,7 @@
 const http = require("http");
 
 const PROXY_PORT = 5000;
-const TARGET_PORT = 8081;
+const TARGET_PORT = 3000;
 
 const server = http.createServer((clientReq, clientRes) => {
   const options = {

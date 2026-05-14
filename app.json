@@ -4,7 +4,11 @@
     "slug": "cronache-del-destino",
     "version": "1.0.0",
     "scheme": "cronache",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "orientation": "portrait",
     "icon": "./attached_assets/Login.png",
     "userInterfaceStyle": "dark",
