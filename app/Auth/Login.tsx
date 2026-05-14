@@ -38,8 +38,8 @@ export default function Login() {
   const animRef = useRef<Animated.CompositeAnimation | null>(null);
 
   // Valori di opacità per l'animazione fade-in sfondo e contenuto
-  const fadeSfondo    = useRef(new Animated.Value(0)).current;
-  const fadeContenuto = useRef(new Animated.Value(0)).current;
+  const fadeSfondo    = useRef(new Animated.Value(1)).current;
+  const fadeContenuto = useRef(new Animated.Value(1)).current;
 
   // Campi form login
   const [username, setUsername]   = useState("");
@@ -56,12 +56,12 @@ export default function Login() {
       Animated.timing(fadeSfondo, {
         toValue: 1,
         duration: 1200,
-        useNativeDriver: true,
+        useNativeDriver: false,
       }),
       Animated.timing(fadeContenuto, {
         toValue: 1,
         duration: 800,
-        useNativeDriver: true,
+        useNativeDriver: false,
       }),
     ]);
     animRef.current.start();

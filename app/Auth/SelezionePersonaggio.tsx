@@ -38,12 +38,12 @@ export default function SelezionePersonaggio() {
       Animated.timing(fadeSfondo, {
         toValue: 1,
         duration: 1000,
-        useNativeDriver: true,
+        useNativeDriver: false,
       }),
       Animated.timing(fadeContenuto, {
         toValue: 1,
         duration: 600,
-        useNativeDriver: true,
+        useNativeDriver: false,
       }),
     ]);
     animRef.current.start();

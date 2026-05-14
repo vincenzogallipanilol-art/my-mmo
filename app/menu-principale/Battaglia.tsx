@@ -178,11 +178,11 @@ export default function Battaglia() {
   // ── Riproduce animazione shake su un avatar ──
   function triggerShake(anim: Animated.Value) {
     Animated.sequence([
-      Animated.timing(anim, { toValue: 8, duration: 40, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: -8, duration: 40, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: 6, duration: 40, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: -6, duration: 40, useNativeDriver: true }),
-      Animated.timing(anim, { toValue: 0, duration: 40, useNativeDriver: true }),
+      Animated.timing(anim, { toValue: 8, duration: 40, useNativeDriver: false }),
+      Animated.timing(anim, { toValue: -8, duration: 40, useNativeDriver: false }),
+      Animated.timing(anim, { toValue: 6, duration: 40, useNativeDriver: false }),
+      Animated.timing(anim, { toValue: -6, duration: 40, useNativeDriver: false }),
+      Animated.timing(anim, { toValue: 0, duration: 40, useNativeDriver: false }),
     ]).start();
   }
 
@@ -193,8 +193,8 @@ export default function Battaglia() {
     floatOpacity.setValue(1);
     floatTranslateY.setValue(0);
     Animated.parallel([
-      Animated.timing(floatOpacity, { toValue: 0, duration: 900, useNativeDriver: true }),
-      Animated.timing(floatTranslateY, { toValue: -norm(40), duration: 900, useNativeDriver: true }),
+      Animated.timing(floatOpacity, { toValue: 0, duration: 900, useNativeDriver: false }),
+      Animated.timing(floatTranslateY, { toValue: -norm(40), duration: 900, useNativeDriver: false }),
     ]).start(() => setFloatDanno(null));
   }
 
@@ -205,8 +205,8 @@ export default function Battaglia() {
     floatOpacityP.setValue(1);
     floatTranslateYP.setValue(0);
     Animated.parallel([
-      Animated.timing(floatOpacityP, { toValue: 0, duration: 900, useNativeDriver: true }),
-      Animated.timing(floatTranslateYP, { toValue: -norm(40), duration: 900, useNativeDriver: true }),
+      Animated.timing(floatOpacityP, { toValue: 0, duration: 900, useNativeDriver: false }),
+      Animated.timing(floatTranslateYP, { toValue: -norm(40), duration: 900, useNativeDriver: false }),
     ]).start(() => setFloatDannoP(null));
   }
 
