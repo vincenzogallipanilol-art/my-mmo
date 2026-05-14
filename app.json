@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Cronache del Destino",
-    "slug": "cronache-del-destino",
+    "name": "My MMO",
+    "slug": "My MMO",
     "version": "1.0.0",
-    "scheme": "cronache",
+    "scheme": "My MMO",
     "platforms": [
       "ios",
       "android",
@@ -19,14 +19,14 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.mythica.cronache"
+      "bundleIdentifier": "com.my.mmo"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./attached_assets/Login.png",
         "backgroundColor": "#0A0A0A"
       },
-      "package": "com.mythica.cronache"
+      "package": "com.my.mmo"
     },
     "web": {
       "bundler": "metro"

@@ -1,15 +1,15 @@
 {
-  "name": "cronache-del-destino",
+  "name": "My MMO",
   "main": "expo-router/entry",
   "version": "1.0.0",
   "scripts": {
-    "expo:dev": "./node_modules/.bin/expo start --web --port 5000",
+    "expo:dev": "EXPO_ROUTER_APP_ROOT=./app EXPO_ROUTER_IMPORT_MODE_WEB=sync ./node_modules/.bin/expo start --web --port 5000",
     "lint": "./node_modules/.bin/expo lint"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.2.3",
     "@expo/vector-icons": "^13.0.0",
-    "@react-native-async-storage/async-storage": "1.19.3",
+    "@react-native-async-storage/async-storage": "1.18.2",
     "@tanstack/react-query": "^4.36.1",
     "expo": "~49.0.23",
     "expo-application": "~5.3.0",
@@ -31,11 +31,11 @@
     "firebase": "^10.5.0",
     "react": "18.2.0",
     "react-dom": "18.2.0",
-    "react-native": "0.72.6",
+    "react-native": "0.72.10",
     "react-native-gesture-handler": "~2.12.1",
     "react-native-keyboard-controller": "~1.7.0",
     "react-native-reanimated": "~3.3.0",
-    "react-native-safe-area-context": "~4.6.3",
+    "react-native-safe-area-context": "4.6.3",
     "react-native-screens": "~3.22.0",
     "react-native-svg": "13.9.0",
     "react-native-web": "~0.19.6",
