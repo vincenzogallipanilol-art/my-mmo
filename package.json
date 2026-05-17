@@ -3,7 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "scripts": {
-    "expo:dev": "EXPO_ROUTER_APP_ROOT=./app EXPO_ROUTER_IMPORT_MODE_WEB=sync ./node_modules/.bin/expo start --web --port 5000",
+    "expo:dev": "EXPO_NO_REACT_NATIVE_DEVTOOLS=1 EXPO_ROUTER_APP_ROOT=./app EXPO_ROUTER_IMPORT_MODE_WEB=sync ./node_modules/.bin/expo start --web --port 5000",
     "lint": "./node_modules/.bin/expo lint"
   },
   "dependencies": {

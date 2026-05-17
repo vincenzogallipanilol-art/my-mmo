@@ -52,7 +52,7 @@ const QuestCard = memo(function QuestCard({
       </View>
 
       {/* Titolo e descrizione */}
-      <Text style={s.cardTitle}>{quest.nome}</Text>
+      <Text style={s.cardTitle}>{quest.titolo}</Text>
       <Text style={s.cardDesc}>{quest.descrizione}</Text>
 
       {/* Obiettivo della quest */}
@@ -92,14 +92,14 @@ export default function Missioni() {
   function startQuest(q: Quest) {
     Alert.alert(
       `⚔️ MISSIONE AVVIATA`,
-      `"${q.nome}" — ${q.obiettivo}`,
+      `"${q.titolo}" — ${q.obiettivo}`,
       [{ text: "OK" }]
     );
   }
 
   // Filtra le quest in base alla tab selezionata
-  const questeAttive     = QUESTS.filter((q) => !q.completata);
-  const questeCompletate = QUESTS.filter((q) => q.completata);
+  const questeAttive     = QUESTS;
+  const questeCompletate: Quest[] = [];
   const listaVisibile    = tabQ === "attive" ? questeAttive : questeCompletate;
 
   return (

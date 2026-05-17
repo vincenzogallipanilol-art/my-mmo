@@ -105,7 +105,7 @@ export async function aggiornaPersonaggio(
   pgId: string,
   updates: Partial<Personaggio>
 ): Promise<void> {
-  await updateDoc(percRef(uid, pgId), updates as Record<string, unknown>);
+  await updateDoc(percRef(uid, pgId), updates as any);
 }
 
 export async function eliminaPersonaggio(uid: string, pgId: string): Promise<void> {

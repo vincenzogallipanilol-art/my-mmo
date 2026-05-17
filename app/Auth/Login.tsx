@@ -262,7 +262,7 @@ const s = StyleSheet.create({
   darkOverlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.6)" },
   scrollContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, gap: 40 },
   logoArea:      { alignItems: "center", gap: 10 },
-  title:         { color: GOLD, fontSize: 52, fontWeight: "300", letterSpacing: 10, textShadow: "2px 2px 10px black" },
+  title:         { color: GOLD, fontSize: 52, fontWeight: "300", letterSpacing: 10, textShadowColor: "black", textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 10 },
   sub:           { color: "rgba(255,255,255,0.75)", fontSize: 13, letterSpacing: 2 },
   tags:          { color: "rgba(255,255,255,0.45)", fontSize: 11, letterSpacing: 1, marginTop: 4 },
   btnArea:       { width: "100%", maxWidth: 420, gap: 14 },
