@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "My MMO",
-    "slug": "My MMO",
+    "name": "Cronache del Destino",
+    "slug": "cronache-del-destino",
     "version": "1.0.0",
-    "scheme": "My MMO",
+    "scheme": "cronache",
     "platforms": [
       "ios",
       "android",

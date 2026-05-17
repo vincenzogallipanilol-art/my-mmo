@@ -165,7 +165,7 @@ const s = StyleSheet.create({
   title:          { color: GOLD, fontSize: 32, fontWeight: "300", letterSpacing: 8 },
   sub:            { color: DIM, fontSize: 12, letterSpacing: 3, marginTop: 4, textTransform: "uppercase" },
   scroll:         { padding: 24, gap: 16, paddingBottom: 100 },
-  card:           { backgroundColor: PANEL, borderRadius: 4, borderWidth: 1, borderColor: BORDER, padding: 20, gap: 15, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.5, shadowRadius: 10 },
+  card:           { backgroundColor: PANEL, borderRadius: 4, borderWidth: 1, borderColor: BORDER, padding: 20, gap: 15, boxShadow: "0px 4px 10px rgba(0,0,0,0.5)" },
   cardHeader:     { flexDirection: "row", alignItems: "center", gap: 12 },
   slotBadge:      { width: 30, height: 30, backgroundColor: "rgba(212,175,55,0.1)", borderWidth: 1, borderColor: GOLD, alignItems: "center", justifyContent: "center" },
   slotNum:        { color: GOLD, fontSize: 12, fontWeight: "bold" },

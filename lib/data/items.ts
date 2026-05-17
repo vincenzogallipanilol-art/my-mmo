@@ -35,6 +35,7 @@ export type SlotEquip =
   | "SLOT_GUANTI"
   | "SLOT_GAMBALI"
   | "SLOT_STIVALI"
+  | "SLOT_SCUDO"
   | "SLOT_ANELLO"
   | "SLOT_COLLANA"
   | "SLOT_CONSUMABILE"

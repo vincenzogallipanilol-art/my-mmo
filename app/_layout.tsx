@@ -10,7 +10,6 @@ import * as SplashScreen from "expo-splash-screen";
 import { Asset } from "expo-asset";
 import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { KeyboardProvider } from "react-native-keyboard-controller";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 
@@ -102,11 +101,9 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <KeyboardProvider>
-          <AuthProvider>
-            <RootLayoutNav />
-          </AuthProvider>
-        </KeyboardProvider>
+        <AuthProvider>
+          <RootLayoutNav />
+        </AuthProvider>
       </GestureHandlerRootView>
     </ErrorBoundary>
   );

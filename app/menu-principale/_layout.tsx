@@ -39,7 +39,7 @@ export default function TabLayout() {
           options={{
             title: "Store",
             tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="bag-handle" size={size} color={color} />
+              <Ionicons name="cart" size={size} color={color} />
             ),
           }}
         />
@@ -66,7 +66,7 @@ export default function TabLayout() {
           options={{
             title: "Borsa",
             tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="bag" size={size} color={color} />
+              <Ionicons name="briefcase" size={size} color={color} />
             ),
           }}
         />
@@ -79,7 +79,6 @@ export default function TabLayout() {
             ),
           }}
         />
-        <Tabs.Screen name="index"     options={{ href: null }} />
         <Tabs.Screen name="Mappa"     options={{ href: null }} />
         <Tabs.Screen name="Battaglia" options={{ href: null, tabBarStyle: { display: "none" } }} />
       </Tabs>

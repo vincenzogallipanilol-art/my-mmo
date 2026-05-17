@@ -17,8 +17,8 @@ import * as WebBrowser from "expo-web-browser";
 WebBrowser.maybeCompleteAuthSession();
 
 const { width, height } = Dimensions.get("window");
-const GOLD = "#D4AF37";
-const BG   = "#000000";
+const BG    = "#0A0A0A";
+const GOLD  = "#D4AF37";
 
 // Dominio fittizio usato per costruire le email Firebase
 const EMAIL_DOMAIN = "@mythica.game";
@@ -262,7 +262,7 @@ const s = StyleSheet.create({
   darkOverlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.6)" },
   scrollContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, gap: 40 },
   logoArea:      { alignItems: "center", gap: 10 },
-  title:         { color: GOLD, fontSize: 52, fontWeight: "300", letterSpacing: 10, textShadowColor: "black", textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 10 },
+  title:         { color: GOLD, fontSize: 52, fontWeight: "300", letterSpacing: 10, textShadow: "2px 2px 10px black" },
   sub:           { color: "rgba(255,255,255,0.75)", fontSize: 13, letterSpacing: 2 },
   tags:          { color: "rgba(255,255,255,0.45)", fontSize: 11, letterSpacing: 1, marginTop: 4 },
   btnArea:       { width: "100%", maxWidth: 420, gap: 14 },

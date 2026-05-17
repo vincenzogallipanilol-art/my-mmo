@@ -90,7 +90,7 @@ const SLOT_LABELS: Array<{
     categoryFilter: "Accessorio_Anello",
   },
   { key: "Arma_Dx", label: "Arma", icon: "🗡️", categoryFilter: "Arma_1H" },
-  { key: "Arma_Sx", label: "Scudo", icon: "🔱", categoryFilter: "Arma_2H" },
+  { key: "Arma_Sx", label: "Scudo", icon: "🔱", categoryFilter: "SLOT_SCUDO" },
   {
     key: "Gambali",
     label: "Gambali",
