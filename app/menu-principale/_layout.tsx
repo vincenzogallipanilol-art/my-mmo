@@ -1,86 +1,114 @@
-import { Tabs, usePathname } from "expo-router";
+import { Tabs, usePathname, Redirect } from "expo-router";
 import { Platform, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import HeaderRPG from "@/components/Condivisi/HeaderRPG";
 
-type TabIconProps = { color: string; size: number };
+type TabIconProps = { color: string; size: number; focused: boolean };
 
-const GOLD = "#D4AF37";
+// Oro ambrato coerente con il nuovo stile della Header
+const GOLD = "#E6A15C";
+const INACTIVE_COLOR = "#52526B";
+
+// Altezza della bottom bar in base alla piattaforma
 const TAB_BAR_HEIGHT = Platform.OS === "web" ? 84 : 64;
 
 export default function TabLayout() {
   const pathname = usePathname();
-  const showHeader = pathname === "/menu-principale/Home";
+
+  // Reindirizza alla Home se si accede alla root del menu senza tab specificato
+  if (pathname === "/menu-principale" || pathname === "/menu-principale/") {
+    return <Redirect href="/menu-principale/Home" />;
+  }
+
+  // Nascondi la barra di navigazione SOLO in battaglia
+  const isBattaglia = pathname === "/menu-principale/Battaglia";
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#0A0A0A" }}>
-      {/* L'HeaderRPG rimane se vuoi mantenere le stats, 
-          ma il tasto impostazioni ora sarà gestito internamente alla Home */}
-      {showHeader && <HeaderRPG />}
+    <View style={{ flex: 1, backgroundColor: "#0D0D11" }}>
+      {/* Header RPG fisso e visibile in tutto il cluster del menu principale */}
+      <HeaderRPG />
+
       <Tabs
         screenOptions={{
           tabBarActiveTintColor: GOLD,
-          tabBarInactiveTintColor: "#555",
+          tabBarInactiveTintColor: INACTIVE_COLOR,
           headerShown: false,
           tabBarStyle: {
-            backgroundColor: "#0D0D0D",
-            borderTopColor: "rgba(212,175,55,0.2)",
-            borderTopWidth: StyleSheet.hairlineWidth,
+            backgroundColor: "#111116",
+            borderTopColor: "rgba(230,161,92,0.12)",
+            borderTopWidth: 1,
             height: TAB_BAR_HEIGHT,
             paddingBottom: Platform.OS === "web" ? 34 : 8,
             paddingTop: 8,
+            display: isBattaglia ? "none" : "flex",
           },
-          tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
+          tabBarLabelStyle: {
+            fontSize: 10,
+            fontWeight: "750",
+            letterSpacing: 0.3,
+            textTransform: "uppercase",
+          },
         }}
       >
+        {/* Tab Store */}
         <Tabs.Screen
           name="Store"
           options={{
             title: "Store",
-            tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="cart" size={size} color={color} />
+            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
+              <Ionicons name={focused ? "cart" : "cart-outline"} size={size} color={color} />
             ),
           }}
         />
+
+        {/* Tab Missioni */}
         <Tabs.Screen
           name="Missioni"
           options={{
             title: "Missioni",
-            tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="list" size={size} color={color} />
+            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
+              <Ionicons name={focused ? "journal" : "journal-outline"} size={size} color={color} />
             ),
           }}
         />
+
+        {/* Tab Home - centrale e dominante */}
         <Tabs.Screen
           name="Home"
           options={{
             title: "Home",
-            tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="home" size={size + 4} color={color} />
+            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
+              <Ionicons name={focused ? "shield" : "shield-outline"} size={size + 2} color={color} />
             ),
           }}
         />
+
+        {/* Tab World */}
         <Tabs.Screen
-          name="Borsa"
+          name="World"
           options={{
-            title: "Borsa",
-            tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="briefcase" size={size} color={color} />
+            title: "World",
+            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
+              <Ionicons name={focused ? "globe" : "globe-outline"} size={size} color={color} />
             ),
           }}
         />
+
+        {/* Tab Eroe */}
         <Tabs.Screen
           name="Eroe"
           options={{
             title: "Eroe",
-            tabBarIcon: ({ color, size }: TabIconProps) => (
-              <Ionicons name="person" size={size} color={color} />
+            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
+              <Ionicons name={focused ? "person" : "person-outline"} size={size} color={color} />
             ),
           }}
         />
+
+        {/* Schermate nascoste dalla bottom bar */}
         <Tabs.Screen name="Mappa"     options={{ href: null }} />
-        <Tabs.Screen name="Battaglia" options={{ href: null, tabBarStyle: { display: "none" } }} />
+        <Tabs.Screen name="Battaglia" options={{ href: null }} />
       </Tabs>
     </View>
   );

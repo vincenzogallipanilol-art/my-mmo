@@ -40,34 +40,34 @@ export type SlotEquip =
   | "SLOT_COLLANA"
   | "SLOT_CONSUMABILE"
   | "Slot_Consumabile"
-  | "Slot_Magia";
+  | "Slot_Magia"
+  | "SLOT_ZAINO";
 
 export type Item = {
   id: string;
   nome: string;
-  categoria: string;
+  categoria: string;   // Categoria_item dal CSV: "ARMA", "SCUDO", "ELMO", "CORAZZA", "GUANTI", "GAMBALI", "STIVALI", "ANELLO", "COLLANA", "CONSUMABILE", "COLLEZIONABILE", "UTILITA'"
   rarita: RaritaKey;
   descrizione: string;
   prezzo_oro: number;
+  prezzo_argento: number;
   prezzo_diamanti: number;
   livello_min: number;
-  immagine: string; // Aggiunto per itm.png
-  slot_equip: SlotEquip;
-  slot_item: SlotEquip; // Alias per compatibilità componenti
+  immagine: string;
+  slot_equip: SlotEquip; // Slot_item dal CSV: "SLOT_ARMA", "SLOT_SCUDO", "SLOT_ELMO", ecc.
+  slot_item: SlotEquip;
 
-  // Bonus allineati al CSV
   bonus_for: number;
   bonus_cos: number;
   bonus_vel: number;
   bonus_int: number;
   bonus_luk: number;
-  bonus_res: number; // Aggiunto per compatibilità
+  bonus_res: number;
   bonus_hp: number;
-  bonus_man: number; // Nel CSV è Bonus_MAN
-  bonus_vig: number; // Nel CSV è Bonus_VIG
-  bonus_exp: number; // Nel CSV è Bonus_EXP
+  bonus_man: number;
+  bonus_vig: number;
+  bonus_exp: number;
 
-  // Effetti consumabili
   cura_hp: number;
   recupero_mana: number;
   recupero_vigore: number;
@@ -89,7 +89,12 @@ export type ItemInventario = {
 
 export let ITEMS: Item[] = [];
 
+// Flag: impedisce duplicazioni se fetchItemsFromFirestore viene richiamata
+// più volte (cambio schermata, remount, ecc.)
+let _itemsCaricati = false;
+
 export const fetchItemsFromFirestore = async (): Promise<Item[]> => {
+  if (_itemsCaricati) return ITEMS;
   try {
     const q = query(collection(db, "Items"));
     const querySnapshot = await getDocs(q);
@@ -98,47 +103,50 @@ export const fetchItemsFromFirestore = async (): Promise<Item[]> => {
     querySnapshot.forEach((doc) => {
       const d = doc.data();
 
-      // Correzione rarità: rimuove numeri se presenti (es. "1 Rovinato" -> "Rovinato")
+      // Rimuove prefisso numerico dalla rarità (es. "1 Rovinato" → "Rovinato")
       let raritaRaw = d.Rarita_item || "Comune";
       const raritaPulita = raritaRaw.replace(/^[0-9]\s+/, "").trim() as RaritaKey;
 
       fetchedItems.push({
-        id: doc.id, // Usa l'Id_item che abbiamo forzato come Document ID
-        nome: d.Nome_item,
-        categoria: d.Categoria_item,
-        rarita: raritaPulita,
-        descrizione: d.Descrizione_item,
-        prezzo_oro: Number(d.Valore_oro || 0),
-        prezzo_diamanti: Number(d.Valore_diamanti || 0),
-        livello_min: Number(d.Livello_minimo || 1),
-        immagine: d["itm.png"] || "", // Mappa il campo itm.png del CSV
-        slot_equip: d.Slot_item,
-        slot_item: d.Slot_item || "SLOT_CONSUMABILE",
-        emoji: d.Emoji_item || "",
-        effetto: d.Effetto_item || "",
+        id:               doc.id,
+        nome:             d.Nome_item ?? "",
+        // Categoria_item dal CSV: "ARMA", "SCUDO", "ELMO", ecc.
+        categoria:        (d.Categoria_item ?? "").toUpperCase().trim(),
+        rarita:           raritaPulita,
+        descrizione:      d.Descrizione_item ?? "",
+        prezzo_argento:   Number(d.Valore_argento || 0),
+        prezzo_oro:       Number(d.Valore_oro || 0),
+        prezzo_diamanti:  Number(d.Valore_diamanti || 0),
+        livello_min:      Number(d.Livello_minimo || 1),
+        immagine:         d["itm.png"] || "",
+        // Slot_item dal CSV: "SLOT_ARMA", "SLOT_SCUDO", "SLOT_ELMO", ecc.
+        slot_equip:       (d.Slot_item ?? "SLOT_ZAINO") as SlotEquip,
+        slot_item:        (d.Slot_item ?? "SLOT_ZAINO") as SlotEquip,
+        emoji:            d.Emoji_item || "",
+        effetto:          d.Effetto_item || "",
 
-        // Mappatura precisa nomi campi CSV (Attenzione alle maiuscole!)
         bonus_for: Number(d.Bonus_FOR || 0),
         bonus_cos: Number(d.Bonus_COS || 0),
         bonus_vel: Number(d.Bonus_VEL || 0),
         bonus_int: Number(d.Bonus_INT || 0),
         bonus_luk: Number(d.Bonus_LUK || 0),
         bonus_res: Number(d.Bonus_RES || 0),
-        bonus_hp: Number(d.Bonus_HP || 0),
+        bonus_hp:  Number(d.Bonus_HP  || 0),
         bonus_man: Number(d.Bonus_MAN || 0),
         bonus_vig: Number(d.Bonus_VIG || 0),
         bonus_exp: Number(d.Bonus_EXP || 0),
 
-        cura_hp: Number(d.Cura_HP || 0),
-        recupero_mana: Number(d.Recupero_Mana || 0),
-        recupero_vigore: Number(d.Recupero_Vigore || 0),
-        tipo_mano: d.Tipo_mano || "1H",
+        cura_hp:          Number(d.Cura_HP         || 0),
+        recupero_mana:    Number(d.Recupero_Mana   || 0),
+        recupero_vigore:  Number(d.Recupero_Vigore || 0),
+        tipo_mano:        d.Tipo_mano || "1H",
 
-        consumabile: d.Consumabile === 1 || d.Consumabile === true,
+        consumabile: d.Consumabile === 1 || d.Consumabile === true || d.Consumabile === "1",
       } as Item);
     });
 
     ITEMS = fetchedItems;
+    _itemsCaricati = true;
     console.log(`📦 Database caricato: ${ITEMS.length} item pronti.`);
     return ITEMS;
   } catch (error) {
@@ -166,8 +174,10 @@ export type EquipSlots = {
   Collana: string | null;
 };
 
+// Mappa Slot_item (dal CSV/Firestore) → chiave di EquipSlots
 export const SLOT_MAP: Record<string, keyof EquipSlots> = {
-  SLOT_ARMA:    "Arma",
+  SLOT_ARMA:    "Arma_Dx",
+  SLOT_SCUDO:   "Arma_Sx",
   SLOT_ELMO:    "Elmo",
   SLOT_CORAZZA: "Corazza",
   SLOT_GUANTI:  "Guanti",
@@ -178,14 +188,14 @@ export const SLOT_MAP: Record<string, keyof EquipSlots> = {
 };
 
 export const EQUIP_VUOTO: EquipSlots = {
-  Arma: null,
+  Arma:    null,
   Arma_Dx: null,
   Arma_Sx: null,
-  Elmo: null,
+  Elmo:    null,
   Corazza: null,
-  Guanti: null,
+  Guanti:  null,
   Gambali: null,
   Stivali: null,
-  Anello: null,
+  Anello:  null,
   Collana: null,
 };

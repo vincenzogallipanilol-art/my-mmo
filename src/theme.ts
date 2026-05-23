@@ -23,7 +23,7 @@ export const C = {
   PLAT:   "#C0C0C0",               // argento, oggetti comuni
 } as const;
 
-// Stile sottotab condiviso — usato da Eroe, Missioni, Store, Borsa
+// Stile sottotab condiviso — usato da Eroe, Missioni, Store, Inventario
 export const tabStyles = StyleSheet.create({
   // Contenitore della riga di pulsanti tab
   row: {
@@ -61,7 +61,7 @@ export const tabStyles = StyleSheet.create({
   },
 });
 
-// Card standard riutilizzabile in Store, Quest, Borsa, Eroe
+// Card standard riutilizzabile in Store, Quest, Inventario, Eroe
 export const cardStyles = StyleSheet.create({
   // Contenitore card principale
   card: {

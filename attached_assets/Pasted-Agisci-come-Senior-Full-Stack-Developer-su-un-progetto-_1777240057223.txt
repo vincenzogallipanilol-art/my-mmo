@@ -40,7 +40,7 @@ Aggiorna lib/firestore.ts:
 In app/menu-principale/_layout.tsx:
 - Importa usePathname da expo-router.
 - Renderizza <HeaderRPG /> solo se pathname === "/menu-principale/Home".
-- Negli altri tab (Store, Missioni, Borsa, Eroe) l'header non viene montato.
+- Negli altri tab (Store, Missioni, Inventario, Eroe) l'header non viene montato.
 
 Aggiorna components/HeaderRPG.tsx — barre di stato grafiche:
 Sostituisci i testi numerici con progress bar.
@@ -117,7 +117,7 @@ Funzione generaEventoPasso():
   else             → tipo: "mercante", items: 3 item casuali da ITEMS
 
 Creatura casuale (tabella hardcoded in Home.tsx):
-  const CREATURE_ZONA: Record<string, Creatura[]> dove Creatura = 
+  const Npc_ZONA: Record<string, Creatura[]> dove Creatura = 
   { nome: string; luk: number; exp: number; loot_id: string }
   
   Esempio per Loc_0002 (Mythalia):
@@ -127,7 +127,7 @@ Creatura casuale (tabella hardcoded in Home.tsx):
     { nome: "Brigante",        luk: 4, exp: 80,  loot_id: "itm_02" },
     { nome: "Goblin Lacché",   luk: 2, exp: 30,  loot_id: "itm_01" },
   ]
-  Per zone non mappate: usa creature di Mythalia come fallback.
+  Per zone non mappate: usa Npc di Mythalia come fallback.
 
 Gestione risultato in Modal (usa Modal di React Native):
 - tipo "niente": testo semplice, pulsante "OK".

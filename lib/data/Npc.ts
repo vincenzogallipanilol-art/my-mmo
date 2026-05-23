@@ -12,7 +12,7 @@ export type CreaturaBattaglia = {
   loot_id: string;
 };
 
-export const CREATURE_DB: CreaturaBattaglia[] = [
+export const Npc_DB: CreaturaBattaglia[] = [
   /* ── Mythalia / Iron-Bastion (Lv 1-10) ── */
   { nome: "Ratto di Fogna",     emoji: "🐀", hp_max: 22,  mana_max: 0,  vigore_max: 30,  forza: 4,  costituzione: 3,  velocita: 8,  luk: 1, exp: 15,  loot_id: "itm_01" },
   { nome: "Lupo Randagio",      emoji: "🐺", hp_max: 48,  mana_max: 0,  vigore_max: 60,  forza: 9,  costituzione: 6,  velocita: 12, luk: 3, exp: 40,  loot_id: "itm_02" },
@@ -33,10 +33,10 @@ export const CREATURE_DB: CreaturaBattaglia[] = [
 ];
 
 export function getCreaturaByNome(nome: string): CreaturaBattaglia {
-  return CREATURE_DB.find((c) => c.nome === nome) ?? CREATURE_DB[CREATURE_DB.length - 1];
+  return Npc_DB.find((c) => c.nome === nome) ?? Npc_DB[Npc_DB.length - 1];
 }
 
-export const CREATURE_ZONA: Record<string, Pick<CreaturaBattaglia, "nome" | "luk" | "exp" | "loot_id">[]> = {
+export const Npc_ZONA: Record<string, Pick<CreaturaBattaglia, "nome" | "luk" | "exp" | "loot_id">[]> = {
   Loc_0002: [
     { nome: "Ratto di Fogna",    luk: 1, exp: 15,  loot_id: "itm_01" },
     { nome: "Lupo Randagio",     luk: 3, exp: 40,  loot_id: "itm_02" },

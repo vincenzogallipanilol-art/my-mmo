@@ -1,3 +1,6 @@
+import { db } from "../firebase";
+import { collection, getDocs, query } from "firebase/firestore";
+
 export type Luogo = {
   id: string;
   nome: string;
@@ -48,24 +51,79 @@ export type NpcRecord = {
   emoji: string;
   luogo_id: string;
   dialogo: string;
+  immagine?: any; // asset locale opzionale — vedi NPC_IMMAGINI_LOCALI
 };
 
-export const NPCS: NpcRecord[] = [
-  /* ── Mythalia (Loc_0002) ── */
-  { id: "npc_aldric",  nome: "Aldric il Vecchio",  ruolo: "Fabbro",     tipo: "Negozio",  orario: "Diurno", emoji: "⚒️",   luogo_id: "Loc_0002", dialogo: '"Posso riparare e potenziare le tue armi, se hai i fondi."' },
-  { id: "npc_elara",   nome: "Elara Vento",         ruolo: "Maga",       tipo: "Servizio", orario: "Sempre", emoji: "🧙‍♀️", luogo_id: "Loc_0002", dialogo: '"Il mondo arcano ti osserva. Studia la magia prima di agire con leggerezza."' },
-  { id: "npc_barnaby", nome: "Barnaby",              ruolo: "Oste",       tipo: "Servizio", orario: "Sempre", emoji: "🍺",   luogo_id: "Loc_0002", dialogo: '"Benvenuto alla Taverna! Posso offrirti un pasto caldo o un letto per la notte."' },
-  { id: "npc_kael",    nome: "Capitano Kael",        ruolo: "Guardia",    tipo: "Dialogo",  orario: "Diurno", emoji: "⚔️",   luogo_id: "Loc_0002", dialogo: '"Mantieni la pace in questa città. La Legione ha occhi ovunque."' },
-  { id: "npc_aria",    nome: "Sorella Aria",         ruolo: "Guaritrice", tipo: "Servizio", orario: "Sempre", emoji: "💊",   luogo_id: "Loc_0002", dialogo: '"La luce guarisce. Posso ripristinare le tue ferite per poche monete."' },
-  { id: "npc_marcus",  nome: "Marcus Oro",           ruolo: "Mercante",   tipo: "Negozio",  orario: "Diurno", emoji: "💰",   luogo_id: "Loc_0002", dialogo: '"Ho le merci migliori di tutta Mythalia. Ma buone merci costano."' },
-  /* ── Iron-Bastion (Loc_0001) ── */
-  { id: "npc_holt",    nome: "Comandante Holt",      ruolo: "Ufficiale",  tipo: "Dialogo",  orario: "Diurno", emoji: "🎖️",  luogo_id: "Loc_0001", dialogo: '"La Legione non dimentica i traditori. Sei qui per combattere o per fuggire?"' },
-  { id: "npc_bryne",   nome: "Bryne la Ferraia",     ruolo: "Fabbra",     tipo: "Negozio",  orario: "Sempre", emoji: "🔧",  luogo_id: "Loc_0001", dialogo: '"Il miglior acciaio del nord esce dalla mia fucina. Vuoi comprare?"' },
-  /* ── Luminalis (Loc_0009) ── */
-  { id: "npc_solen",   nome: "Gran Sacerdote Solen", ruolo: "Sacerdote",  tipo: "Dialogo",  orario: "Sempre", emoji: "🕊️",  luogo_id: "Loc_0009", dialogo: '"La luce di Luminalis protegge chi ha fede. Possa il tuo cammino essere chiaro."' },
-  /* ── Helion-Oasis (Loc_0007) ── */
-  { id: "npc_raya",    nome: "Raya della Tribù",     ruolo: "Sciamana",   tipo: "Servizio", orario: "Sempre", emoji: "🌞",  luogo_id: "Loc_0007", dialogo: '"Il Sole giudica chi è degno. Lascia che le fiamme purificatrici ti avvolgano."' },
-];
+// ─────────────────────────────────────────────────────────────
+// Immagini locali per NPC che le hanno nel progetto.
+// Chiave = id NPC (doc.id in Firestore), valore = require().
+// Aggiungere qui nuove entry senza toccare il resto del codice.
+// ─────────────────────────────────────────────────────────────
+const NPC_IMMAGINI_LOCALI: Record<string, any> = {
+  npc_elara: require("../../attached_assets/Elara.jpeg"),
+};
+
+// ─────────────────────────────────────────────────────────────
+// ARRAY GLOBALE — mutable, popolato da fetchNpcsFromFirestore
+// ─────────────────────────────────────────────────────────────
+
+export let NPCS: NpcRecord[] = [];
+
+let _npcsCaricati = false;
+
+/**
+ * Carica la collection "Npc" da Firestore e popola NPCS.
+ * Il flag _npcsCaricati evita fetch duplicati su remount.
+ * Mapping campi Firestore → TypeScript (convenzione _NPC):
+ *   doc.id       → id
+ *   Nome_NPC     → nome
+ *   Ruolo_NPC    → ruolo
+ *   Tipo_NPC     → tipo
+ *   Orario_NPC   → orario
+ *   Emoji_NPC    → emoji
+ *   ID_Luogo     → luogo_id
+ *   Dialogo_NPC  → dialogo
+ */
+export const fetchNpcsFromFirestore = async (): Promise<NpcRecord[]> => {
+  if (_npcsCaricati) return NPCS;
+  try {
+    const snap = await getDocs(query(collection(db, "Npc")));
+    const fetched: NpcRecord[] = [];
+
+    snap.forEach((doc) => {
+      const d = doc.data();
+      const id = doc.id;
+
+      // Tipo: normalizza a union consentita; fallback "Dialogo"
+      const tipoRaw = (d.Tipo_NPC ?? d.tipo ?? "Dialogo") as string;
+      const tipoValidi = ["Negozio", "Servizio", "Dialogo", "Quest"];
+      const tipo = tipoValidi.includes(tipoRaw)
+        ? (tipoRaw as NpcRecord["tipo"])
+        : "Dialogo";
+
+      fetched.push({
+        id,
+        nome:     d.Nome_NPC    ?? d.nome    ?? id,
+        ruolo:    d.Ruolo_NPC   ?? d.ruolo   ?? "",
+        tipo,
+        orario:   d.Orario_NPC  ?? d.orario  ?? "Sempre",
+        emoji:    d.Emoji_NPC   ?? d.emoji   ?? "🧑",
+        luogo_id: d.ID_Luogo    ?? d.luogo_id ?? "Loc_0002",
+        dialogo:  d.Dialogo_NPC ?? d.dialogo ?? "",
+        // Inietta l'asset locale se disponibile per questo NPC
+        ...(NPC_IMMAGINI_LOCALI[id] ? { immagine: NPC_IMMAGINI_LOCALI[id] } : {}),
+      });
+    });
+
+    NPCS = fetched;
+    _npcsCaricati = true;
+    console.log(`🗣️ NPC caricati: ${NPCS.length}`);
+    return NPCS;
+  } catch (error) {
+    console.error("Errore fetch NPC:", error);
+    return NPCS;
+  }
+};
 
 export function getNpcByLuogo(luogo_id: string): NpcRecord[] {
   return NPCS.filter((n) => n.luogo_id === luogo_id);

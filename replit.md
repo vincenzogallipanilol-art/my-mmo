@@ -21,7 +21,7 @@ RPG mobile game ("Cronache del Destino") built with Expo (React Native) + TypeSc
 1. **Store** 🛒 — item shop with category filter
 2. **Missioni** 📜 — quest cards
 3. **Home** 🏠 — location card, NPC modals, move modal (center tab, larger icon)
-4. **Borsa** 👜 — inventory grid + equip logic
+4. **Inventario** 👜 — inventory grid + equip logic
 5. **Eroe** 👤 — stats (radar chart via react-native-svg), skills, equipment sub-tabs
 
 Hidden tabs (href: null): index, Mappa, Battaglia
@@ -35,10 +35,10 @@ app/
   Login.tsx                  # Google Sign-In screen
   CreazionePersonaggio.tsx   # 2-step character creation (race cards + name)
   menu-principale/
-    _layout.tsx              # 5-tab layout (Store/Missioni/Home/Borsa/Eroe) + HeaderRPG
+    _layout.tsx              # 5-tab layout (Store/Missioni/Home/Inventario/Eroe) + HeaderRPG
     Home.tsx                 # Location card, NPC modals, move modal + useSistemaGioco
     Eroe.tsx                 # Stats radar chart (SVG), skills, equipment viewer
-    Borsa.tsx                # Inventory grid, equip/unequip, use/drop items
+    Inventario.tsx                # Inventory grid, equip/unequip, use/drop items
     Missioni.tsx             # Quest tracker
     Store.tsx                # Item shop with category filter
     Mappa.tsx                # Hidden (href: null)

@@ -1,11 +1,11 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TextInput,
   TouchableOpacity, Platform, ActivityIndicator, Alert,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { RAZZE, Razza } from "@/lib/data/razze";
+import { RAZZE, Razza, fetchRazzeFromFirestore } from "@/lib/data/razze";
 import { nuovoPersonaggioBase } from "@/lib/firestore";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -87,6 +87,13 @@ export default function CreazionePersonaggio() {
   const [razzaScelta, setRazzaScelta] = useState<Razza | null>(null);
   const [nome, setNome] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const [razzeLoaded, setRazzeLoaded] = useState(RAZZE.length > 0);
+
+  // Carica le razze da Firestore (no-op se già caricate)
+  useEffect(() => {
+    if (razzeLoaded) return;
+    fetchRazzeFromFirestore().then(() => setRazzeLoaded(true));
+  }, []);
 
   const topPad = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
   const botPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -120,13 +127,18 @@ export default function CreazionePersonaggio() {
             </Text>
           </View>
           <ScrollView style={s.scroll} contentContainerStyle={{ paddingBottom: botPad + 24 }}>
-            {RAZZE.map((r) => (
+            {!razzeLoaded ? (
+              <View style={{ alignItems: "center", marginTop: 60 }}>
+                <ActivityIndicator size="large" color={GOLD} />
+                <Text style={{ color: DIM, marginTop: 12, fontSize: 13 }}>Caricamento razze…</Text>
+              </View>
+            ) : RAZZE.map((r) => (
               <RazzaCard
                 key={r.id}
                 razza={r}
                 selected={razzaScelta?.id === r.id}
                 onSelect={() => setRazzaScelta(r)}
-                onConfirm={() => setStep("nome")} // Passa allo step successivo
+                onConfirm={() => setStep("nome")}
               />
             ))}
           </ScrollView>
