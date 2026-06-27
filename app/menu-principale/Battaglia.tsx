@@ -8,8 +8,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, router } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Personaggio } from "@/lib/firestore";
-import { getCreaturaByNome } from "@/lib/data/Npc";
+import { getCreaturaByNome, getCreaturaBoss } from "@/lib/data/Creature";
+import { getElementoById, getMagiaById } from "@/lib/data/elementi";
 import { ITEMS } from "@/lib/data/items";
+import { QUESTS } from "@/lib/data/Quest";
+import { aggiornaProgressoUccisione } from "@/lib/logic/questLogic";
+import { InfoPopUp } from "@/components/Condivisi/Pop-Up";
 import {
   rollDice,
   compareDice,
@@ -56,6 +60,25 @@ const TEXTMID   = "#888899";
 
 // ── Faces unicode per dadi ──
 const DICE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+
+// Mostra popup level-up; a lv10 (primo elemento) aggiunge pulsante "Vai"
+function mostraLevelUpBattaglia(newLv: number, haElemento: boolean) {
+  const { Alert } = require("react-native");
+  setTimeout(() => {
+    if (newLv === 10 && !haElemento) {
+      Alert.alert(
+        "🎉 Level Up! Livello 10!",
+        "Complimenti! Ora puoi scegliere il tuo primo Elemento Base! 🔥\n\nVai su Eroe → Elementi per sceglierlo.",
+        [
+          { text: "Vai agli Elementi", onPress: () => router.push("/menu-principale/Eroe") },
+          { text: "Dopo", style: "cancel" },
+        ]
+      );
+    } else {
+      Alert.alert("🎉 Level Up!", `Livello ${newLv}!`);
+    }
+  }, 1500);
+}
 
 // Ritarda l'esecuzione di ms millisecondi
 function delay(ms: number): Promise<void> {
@@ -141,9 +164,12 @@ function DieBox({
 export default function Battaglia() {
   const insets = useSafeAreaInsets();
   const { personaggio, aggiornaStat } = useAuth();
-  const { nome } = useLocalSearchParams<{ nome: string }>();
+  const { nome, torneo: torneoParam, boss: bossParam, boss_lv: bossLvParam } = useLocalSearchParams<{ nome: string; torneo?: string; boss?: string; boss_lv?: string }>();
+  const isTorneo = torneoParam === "true";
+  const isBoss   = bossParam   === "true";
+  const bossLvCombat = parseInt(bossLvParam ?? "1", 10);
 
-  const creatura = getCreaturaByNome(nome ?? "");
+  const creatura = isBoss ? getCreaturaBoss(bossLvCombat) : getCreaturaByNome(nome ?? "");
 
   const [nemicoHp,      setNemicoHp]      = useState(creatura.hp_max);
   const [nemicoVigore,  setNemicoVigore]  = useState(creatura.vigore_max);
@@ -157,9 +183,13 @@ export default function Battaglia() {
   const [spinDice,      setSpinDice]      = useState([1, 1, 1]);
   const [animating,     setAnimating]     = useState(false);
   const [abilitaUsata,  setAbilitaUsata]  = useState(false);
+  const [abilitaPopup,  setAbilitaPopup]  = useState(false);
+  const [magiePopup,    setMagiePopup]    = useState(false);
   const [infoVisible,   setInfoVisible]   = useState(false);
   const [infoData,      setInfoData]      = useState({ titolo: "", descrizione: "" });
   const [turnCount,     setTurnCount]     = useState(0);
+  const [autoMode,      setAutoMode]      = useState(false);
+  const autoModeRef = useRef(false);
 
   const shakeNemico        = useRef(new Animated.Value(0)).current;
   const shakePlayer        = useRef(new Animated.Value(0)).current;
@@ -182,7 +212,7 @@ export default function Battaglia() {
   // ── CALCOLO STATISTICHE TOTALI (BASE + EQUIP) ──
   const statTotali = p ? calcolaStatTotali(p) : null;
 
-  // ── Reset completo quando cambia il nome del nemico ──
+  // ── Reset completo quando cambia il nemico (nome PvE o livello boss) ──
   useEffect(() => {
     nemicoHpRef.current = creatura.hp_max;
     setNemicoHp(creatura.hp_max);
@@ -198,7 +228,7 @@ export default function Battaglia() {
     setAbilitaUsata(false);
     setTurnCount(0);
     dannoTot.current = 0;
-  }, [nome]);
+  }, [nome, bossLvParam]);
 
   // ── Al mount: determina chi attacca per primo in base alla velocità ──
   useEffect(() => {
@@ -210,6 +240,29 @@ export default function Battaglia() {
       addLog(`⚔️ Inizi tu (VEL ${statTotali.vel} ≥ ${creatura.velocita}). Attacca!`);
     }
   }, []);
+
+  // Sync ref per evitare stale closure nel loop auto
+  useEffect(() => { autoModeRef.current = autoMode; }, [autoMode]);
+
+  // Disattiva auto mode quando la battaglia finisce
+  useEffect(() => { if (esito) setAutoMode(false); }, [esito]);
+
+  // Loop auto mode: sceglie l'azione migliore ad ogni cambio di fase
+  useEffect(() => {
+    if (!autoMode || animating || !!esito || !p || !statTotali) return;
+    const t = setTimeout(() => {
+      if (!autoModeRef.current) return;
+      if (fase === "attacco") {
+        const hpPerc = p.hp / (statTotali.hp_max || 1);
+        const hpQty  = contaItem(p.inventario, "itm_02");
+        if (hpPerc < 0.4 && hpQty > 0) usaPozione("hp");
+        else attacca("fisico");
+      } else if (fase === "difesa") {
+        difendi(statTotali.vel >= creatura.velocita ? "schivare" : "parare");
+      }
+    }, 700);
+    return () => clearTimeout(t);
+  }, [autoMode, fase, animating, esito]);
 
   // Aggiunge un messaggio al log di battaglia (max 4 righe)
   function addLog(msg: string) {
@@ -353,14 +406,16 @@ export default function Battaglia() {
     const { winsAtk, winsDef } = compareDice(pl, en);
     const forzaBase  = isAbilita ? statTotali.int : statTotali.for; // Usate stats reali
     const dannoBase  = calcolaDannoBase(forzaBase, winsAtk, creatura.costituzione, winsDef);
-    const critico    = isCritico(winsAtk, p.vigore);
+    // Vigore 0 → niente critico, niente perdita vigore (attacco base semplice)
+    const vigoreZero = p.vigore <= 0;
+    const critico    = !vigoreZero && isCritico(winsAtk, p.vigore);
     const dannoFin   = critico ? calcolaDannoCritico(dannoBase) : dannoBase;
-    const vigoreLoss = critico ? 0 : calcolaVigoreLoss(dannoFin, winsAtk);
+    const vigoreLoss = (critico || vigoreZero) ? 0 : calcolaVigoreLoss(dannoFin, winsAtk);
 
     if (critico) {
       addLog(`⚡ CRITICO! 3/3 dadi. Danni: ${dannoFin}!`);
-    } else if (winsAtk === 3) {
-      addLog(`⚔️ 3/3 dadi ma vigore 0 — niente critico! Danni: ${dannoFin}.`);
+    } else if (vigoreZero) {
+      addLog(`⚔️ Vigore esaurito — attacco base! ${winsAtk}/3 dadi. Danni: ${dannoFin}.`);
     } else {
       addLog(`⚔️ ${winsAtk}/3 dadi. Danni: ${dannoFin}. Vigore -${vigoreLoss}.`);
     }
@@ -380,20 +435,43 @@ export default function Battaglia() {
 
     if (nuovoHpNem <= 0) {
       // Vittoria — genera loot e aggiorna lo stato — usa generaLoot e checkLevelUp da Formulario
-      const lootGen = generaLoot(creatura.luk, statTotali.luk, creatura.loot_id, creatura.exp, p.livello); // loot scalato per livello giocatore
+      const lootGen = generaLoot(creatura.luk, statTotali.luk, p.livello);
       const stato   = checkLevelUp({ ...p, exp: p.exp + lootGen.exp });
       const invFin  = lootGen.item_id ? aggiungiItem(p.inventario, lootGen.item_id) : p.inventario;
+      // ── Quest: aggiorna progresso uccisione ──────────────
+      const questKillUpdate = aggiornaProgressoUccisione(p, creatura.nome, QUESTS);
+      // ── Torneo: incrementa round o segna completato ──────
+      let torneoUpdate: any = {};
+      if (isTorneo && p.torneo_attivo) {
+        const t = p.torneo_attivo;
+        const nuovoRound = t.round_corrente + 1;
+        if (nuovoRound > t.rounds_totali) {
+          torneoUpdate = { torneo_attivo: { ...t, completato: true } };
+        } else {
+          torneoUpdate = { torneo_attivo: { ...t, round_corrente: nuovoRound } };
+        }
+      }
+      const torneoCompletato = isTorneo && torneoUpdate?.torneo_attivo?.completato === true;
+      const bossUpdate = isBoss ? { boss_livello: bossLvCombat + 1 } : {};
+      const leveledUp = (stato.livello ?? p.livello) > p.livello;
       await aggiornaStat({
         ...stato,
-        inventario: invFin,
-        argento:  p.argento  + lootGen.argento,
-        oro:      p.oro      + lootGen.oro,
-        diamanti: p.diamanti + lootGen.diamanti,
-        vigore:   nuovoVigore,
-        mana:     nuovoMana,
+        inventario:  invFin,
+        argento:     p.argento  + lootGen.argento,
+        oro:         p.oro      + lootGen.oro,
+        diamanti:    p.diamanti + lootGen.diamanti,
+        // Se c'è stato level-up, stato già contiene hp/mana/vigore al massimo — non sovrascrivere
+        vigore:      leveledUp ? stato.vigore! : nuovoVigore,
+        mana:        leveledUp ? stato.mana!   : nuovoMana,
+        npc_uccisi:  (p.npc_uccisi ?? 0) + 1,
+        ...(torneoCompletato ? { tornei_vinti: (p.tornei_vinti ?? 0) + 1 } : {}),
+        ...(questKillUpdate ?? {}),
+        ...torneoUpdate,
+        ...bossUpdate,
       });
       setLoot(lootGen);
       setEsito("vinto");
+      if ((stato.livello ?? p.livello) > p.livello) mostraLevelUpBattaglia(stato.livello ?? p.livello + 1, !!p.elemento_a);
     } else {
       await aggiornaStat({ vigore: nuovoVigore, mana: nuovoMana });
       setFase("difesa");
@@ -413,7 +491,7 @@ export default function Battaglia() {
     // Calcola il danno subito in base al tipo di difesa scelto (con stats reali)
     const dannoSubito = tipo === "schivare"
       ? calcolaDannoBase(creatura.velocita, winsEn, statTotali.vel, winsPl)
-      : calcolaDannoBase(creatura.forza,    winsEn, statTotali.res, winsPl);
+      : calcolaDannoBase(creatura.forza,    winsEn, statTotali.cos, winsPl);
 
     const vigoreLoss       = calcolaVigoreLoss(dannoSubito, 3 - winsPl);
     const isCriticoNemico  = winsEn === 3 && nemicoVigore > 0;
@@ -432,9 +510,11 @@ export default function Battaglia() {
 
     if (nuovoHp <= 0) {
       // Sconfitta — calcola EXP parziale — usa calcolaExpParziale da Formulario
-      const expParziale = calcolaExpParziale(dannoTot.current, creatura.hp_max, creatura.exp);
+      const expParziale = calcolaExpParziale(dannoTot.current, creatura.hp_max, p.livello);
       const stato = checkLevelUp({ ...p, exp: p.exp + expParziale });
-      await aggiornaStat({ ...stato, hp: 0, vigore: nuovoVigore });
+      // ── Torneo: sconfitta → elimina torneo_attivo ────────
+      const torneoSconfittaUpdate = isTorneo ? { torneo_attivo: null } : {};
+      await aggiornaStat({ ...stato, hp: 0, vigore: nuovoVigore, morti: (p.morti ?? 0) + 1, ...torneoSconfittaUpdate });
       setLoot({ exp: expParziale, argento: 0, oro: 0, diamanti: 0, item_id: null });
       setEsito("perso");
     } else {
@@ -459,6 +539,55 @@ export default function Battaglia() {
         setLoot({ exp: 0, argento: 0, oro: 0, diamanti: 0, item_id: null });
         setEsito("perso");
       }
+    }
+  }
+
+  // Esegue un attacco magico basato sull'elemento equipaggiato — INT come base
+  async function usaMagia(magiaId: string) {
+    if (animating || !p || !statTotali) return;
+    if (p.mana < COSTO_MANA_ABILITA) { addLog("💧 Mana insufficiente!"); return; }
+
+    const sinergia = p.elemento_a ? 1.1 : 1.0;
+    const dannoMagia = Math.max(1, Math.floor(statTotali.int * sinergia) - creatura.costituzione);
+    const magia = getMagiaById(magiaId);
+
+    triggerShake(shakeNemico);
+    pulseHpBar(nemicoHpAnim);
+    triggerFloatDanno(dannoMagia, false);
+    addLog(`✨ ${magia?.nome ?? "Magia"}! Danno magico: ${dannoMagia}.`);
+
+    const nuovoMana   = Math.max(0, p.mana - COSTO_MANA_ABILITA);
+    const nuovoHpNem  = Math.max(0, nemicoHpRef.current - dannoMagia);
+    nemicoHpRef.current = nuovoHpNem;
+    setNemicoHp(nuovoHpNem);
+    dannoTot.current += dannoMagia;
+    setTurnCount(t => t + 1);
+    setMagiePopup(false);
+
+    if (nuovoHpNem <= 0) {
+      const lootGen = generaLoot(creatura.luk, statTotali.luk, p.livello);
+      const stato   = checkLevelUp({ ...p, exp: p.exp + lootGen.exp });
+      const invFin  = lootGen.item_id ? aggiungiItem(p.inventario, lootGen.item_id) : p.inventario;
+      const questKillUpdate = aggiornaProgressoUccisione(p, creatura.nome, QUESTS);
+      const bossUpdateM = isBoss ? { boss_livello: bossLvCombat + 1 } : {};
+      const leveledUpM = (stato.livello ?? p.livello) > p.livello;
+      await aggiornaStat({
+        ...stato,
+        inventario: invFin,
+        argento:    p.argento  + lootGen.argento,
+        oro:        p.oro      + lootGen.oro,
+        diamanti:   p.diamanti + lootGen.diamanti,
+        mana:       leveledUpM ? stato.mana! : nuovoMana,
+        npc_uccisi: (p.npc_uccisi ?? 0) + 1,
+        ...(questKillUpdate ?? {}),
+        ...bossUpdateM,
+      });
+      setLoot(lootGen);
+      setEsito("vinto");
+      if ((stato.livello ?? p.livello) > p.livello) mostraLevelUpBattaglia(stato.livello ?? p.livello + 1, !!p.elemento_a);
+    } else {
+      await aggiornaStat({ mana: nuovoMana });
+      setFase("difesa");
     }
   }
 
@@ -597,33 +726,47 @@ export default function Battaglia() {
       <View style={[s.controls, { paddingBottom: bot + norm(6) }]}>
         {fase === "attacco" ? (
           <>
-            {/* Riga abilità */}
-            <View style={s.magieRow}>
-              {(p.abilita ?? ["Abilità I", "Abilità II", "Abilità III"]).map((nomeAb, idx) => {
-                const disabled = animating || abilitaUsata || p.mana < COSTO_MANA_ABILITA;
-                return (
-                  <TouchableOpacity
-                    key={idx}
-                    style={[s.btn, s.btnMagia, disabled && s.btnDis]}
-                    onPress={() => { if (!disabled) { attacca(idx as 0 | 1 | 2); setAbilitaUsata(true); } }}
-                    onLongPress={() => mostraInfo(nomeAb || `Abilità ${idx + 1}`, abilitaDescrizioni[idx] ?? "Abilità speciale della tua razza.")}
-                    disabled={disabled}
-                  >
-                    <Text style={[s.btnTxt, { fontSize: norm(9) }]} numberOfLines={1}>{nomeAb || `AB ${idx + 1}`}</Text>
-                    <Text style={s.btnSub}>{abilitaUsata ? "USATA" : p.mana < COSTO_MANA_ABILITA ? "NO MP" : `–${COSTO_MANA_ABILITA} MP`}</Text>
-                  </TouchableOpacity>
-                );
-              })}
+            {/* 3 Tab Combat: Abilità | Attacca | Magie */}
+            <View style={s.combatTabRow}>
+              {/* ABILITÀ */}
+              <TouchableOpacity
+                style={[s.btn, s.btnAbil, (animating || abilitaUsata) && s.btnDis]}
+                onPress={() => setAbilitaPopup(true)}
+                disabled={animating}
+              >
+                <Text style={[s.btnTxt, { fontSize: norm(10) }]}>⚡ ABILITÀ</Text>
+                <Text style={s.btnSub}>{abilitaUsata ? "USATA" : p.mana < COSTO_MANA_ABILITA ? "NO MP" : `–${COSTO_MANA_ABILITA} MP`}</Text>
+              </TouchableOpacity>
+
+              {/* ATTACCA (più largo) */}
+              <TouchableOpacity
+                style={[s.btn, s.btnAtk, s.btnAtkMain, animating && s.btnDis, autoMode && s.btnAuto]}
+                onPress={() => attacca("fisico")}
+                onLongPress={() => setAutoMode(v => !v)}
+                delayLongPress={600}
+                disabled={animating}
+              >
+                <Text style={s.btnTxt}>{autoMode ? "🤖  AUTO" : "⚔  ATTACCA"}</Text>
+                <Text style={s.btnSub}>{autoMode ? "Tieni premuto" : `FOR ${statTotali.for} vs COS ${creatura.costituzione}`}</Text>
+              </TouchableOpacity>
+
+              {/* MAGIE */}
+              <TouchableOpacity
+                style={[s.btn, s.btnMagieTab, (animating || !p.elemento_a) && s.btnDis]}
+                onPress={() => setMagiePopup(true)}
+                disabled={animating || !p.elemento_a}
+              >
+                <Text style={[s.btnTxt, { fontSize: norm(10) }]}>✨ MAGIE</Text>
+                <Text style={s.btnSub}>{p.elemento_a ? `MP ${p.mana}` : "Nessun elem."}</Text>
+              </TouchableOpacity>
             </View>
 
-            {/* Attacco fisico — Mostra FOR Totale */}
-            <TouchableOpacity style={[s.btn, s.btnAtk, animating && s.btnDis]} onPress={() => attacca("fisico")} disabled={animating}>
-              <Text style={s.btnTxt}>⚔  ATTACCA</Text>
-              <Text style={s.btnSub}>FOR ${statTotali.for} vs COS ${creatura.costituzione}</Text>
-            </TouchableOpacity>
-
-            {/* Pozioni */}
+            {/* Simboli Elemento (sinistra) + Pozioni */}
             <View style={s.itemsRow}>
+              <View style={s.elemSymRow}>
+                {p.elemento_a && <Text style={s.elemSymTxt}>{getElementoById(p.elemento_a)?.emoji ?? "🔮"}</Text>}
+                {p.elemento_b && <Text style={s.elemSymTxt}>{getElementoById(p.elemento_b)?.emoji ?? "🔮"}</Text>}
+              </View>
               {(["hp", "vig", "mana"] as const).map((tipo) => {
                 const emojiMap  = { hp: "🧪", vig: "⚡", mana: "🔮" };
                 const labelMap  = { hp: "HP",  vig: "VIG", mana: "MP" };
@@ -653,11 +796,11 @@ export default function Battaglia() {
             <View style={s.defRow}>
               <TouchableOpacity style={[s.btn, s.btnSch, animating && s.btnDis]} onPress={() => difendi("schivare")} disabled={animating}>
                 <Text style={s.btnTxt}>💨 SCHIVA</Text>
-                <Text style={s.btnSub}>VEL ${statTotali.vel} vs VEL ${creatura.velocita}</Text>
+                <Text style={s.btnSub}>VEL {statTotali.vel} vs VEL {creatura.velocita}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[s.btn, s.btnPar, animating && s.btnDis]} onPress={() => difendi("parare")} disabled={animating}>
                 <Text style={s.btnTxt}>🛡 PARA</Text>
-                <Text style={s.btnSub}>RES ${statTotali.res} vs FOR ${creatura.forza}</Text>
+                <Text style={s.btnSub}>COS {statTotali.cos} vs FOR {creatura.forza}</Text>
               </TouchableOpacity>
             </View>
           </>
@@ -696,27 +839,128 @@ export default function Battaglia() {
               </View>
             )}
 
+            {/* Bottone "Continua" per boss e torneo */}
+            {esito === "vinto" && (isBoss || isTorneo) && (
+              <TouchableOpacity
+                style={[s.btnContinua, { borderColor: GOLD }]}
+                onPress={() => {
+                  setEsito(null);
+                  setLoot(null);
+                  if (isBoss) {
+                    const nextLv = bossLvCombat + 1;
+                    router.replace(`/menu-principale/Battaglia?boss=true&boss_lv=${nextLv}`);
+                  } else {
+                    // torneo: torna alle arene per combattere il prossimo turno
+                    router.replace("/menu-principale/World/Arena");
+                  }
+                }}
+              >
+                <Text style={[s.btnContinuaTxt, { color: GOLD }]}>
+                  {isBoss ? `⚔️ AFFRONTA BOSS LV.${bossLvCombat + 1}` : "⚔️ PROSSIMO TURNO"}
+                </Text>
+              </TouchableOpacity>
+            )}
+
             <TouchableOpacity
-              style={[s.btnTorna, { borderColor: esito === "vinto" ? GOLD : RED }]}
-              onPress={() => { setEsito(null); setLoot(null); router.replace("/menu-principale/Home"); }}
+              style={s.btnTornaPiccolo}
+              onPress={() => {
+                setEsito(null);
+                setLoot(null);
+                if (isTorneo) {
+                  router.replace("/menu-principale/World/Arena");
+                } else {
+                  router.replace("/menu-principale/Home");
+                }
+              }}
             >
-              <Text style={[s.btnTornaTxt, { color: esito === "vinto" ? GOLD : RED }]}>TORNA ALLA MAPPA</Text>
+              <Text style={s.btnTornaPiccoloTxt}>
+                {isTorneo ? "torna alle arene" : "torna alla mappa"}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
-      {/* ══ MODAL INFO ABILITÀ ══ */}
-      <Modal visible={infoVisible} transparent animationType="fade">
-        <TouchableOpacity style={s.overlayInfo} activeOpacity={1} onPress={() => setInfoVisible(false)}>
-          <View style={s.modalBoxInfo}>
-            <Text style={s.infoTitle}>{infoData.titolo}</Text>
-            <View style={s.modalDivider} />
-            <Text style={s.infoDesc}>{infoData.descrizione}</Text>
-            <Text style={s.infoChiudi}>Tocca ovunque per chiudere</Text>
-          </View>
+      {/* ══ POPUP ABILITÀ ══ */}
+      <Modal visible={abilitaPopup} transparent animationType="fade">
+        <TouchableOpacity style={s.overlay} activeOpacity={1} onPress={() => setAbilitaPopup(false)}>
+          <TouchableOpacity activeOpacity={1} style={s.abilitaBox}>
+            <Text style={s.abilitaTitle}>— ABILITÀ RAZZIALI —</Text>
+            {(p.abilita ?? (["Abilità I", "Abilità II", "Abilità III"] as [string,string,string])).map((nomeAb, idx) => {
+              const disabled = abilitaUsata || p.mana < COSTO_MANA_ABILITA;
+              return (
+                <TouchableOpacity
+                  key={idx}
+                  style={[s.abilitaCard, disabled && { opacity: 0.35 }]}
+                  onPress={() => {
+                    if (!disabled) {
+                      setAbilitaPopup(false);
+                      attacca(idx as 0 | 1 | 2);
+                      setAbilitaUsata(true);
+                    }
+                  }}
+                  disabled={disabled}
+                >
+                  <View style={s.abilitaCardHeader}>
+                    <Text style={s.abilitaNome}>{nomeAb || `Abilità ${idx + 1}`}</Text>
+                    <Text style={s.abilitaCosto}>–{COSTO_MANA_ABILITA} MP</Text>
+                  </View>
+                  <Text style={s.abilitaDesc}>{abilitaDescrizioni[idx] ?? "Abilità speciale della tua razza."}</Text>
+                </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity style={s.abilitaClose} onPress={() => setAbilitaPopup(false)}>
+              <Text style={s.abilitaCloseTxt}>CHIUDI</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
+
+      {/* ══ POPUP MAGIE ══ */}
+      <Modal visible={magiePopup} transparent animationType="fade">
+        <TouchableOpacity style={s.overlay} activeOpacity={1} onPress={() => setMagiePopup(false)}>
+          <TouchableOpacity activeOpacity={1} style={s.abilitaBox}>
+            <Text style={s.abilitaTitle}>— MAGIE ELEMENTALI —</Text>
+            {(!p.elementi || p.elementi.length === 0) ? (
+              <Text style={s.noMagieText}>Nessun elemento sbloccato.</Text>
+            ) : (
+              p.elementi.map((slot, idx) => {
+                const elem  = getElementoById(slot.elemento_id);
+                const magia = elem ? getMagiaById(elem.id_incantesimo) : null;
+                if (!elem || !magia) return null;
+                const sinergia     = 1.1;
+                const dannoPreview = Math.max(1, Math.floor(statTotali.int * sinergia) - creatura.costituzione);
+                const disabled     = p.mana < COSTO_MANA_ABILITA;
+                return (
+                  <TouchableOpacity
+                    key={idx}
+                    style={[s.abilitaCard, { borderColor: elem.colore + "66" }, disabled && { opacity: 0.35 }]}
+                    onPress={() => { if (!disabled) usaMagia(magia.id); }}
+                    disabled={disabled}
+                  >
+                    <View style={s.abilitaCardHeader}>
+                      <Text style={s.abilitaNome}>{elem.emoji} {magia.nome}</Text>
+                      <Text style={s.abilitaCosto}>–{COSTO_MANA_ABILITA} MP</Text>
+                    </View>
+                    <Text style={s.abilitaDesc}>Danno magico stimato: ~{dannoPreview}</Text>
+                  </TouchableOpacity>
+                );
+              })
+            )}
+            <TouchableOpacity style={s.abilitaClose} onPress={() => setMagiePopup(false)}>
+              <Text style={s.abilitaCloseTxt}>CHIUDI</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* ══ POPUP INFO ABILITÀ — da Pop-Up.tsx ══ */}
+      <InfoPopUp
+        visible={infoVisible}
+        titolo={infoData.titolo}
+        descrizione={infoData.descrizione}
+        onClose={() => setInfoVisible(false)}
+      />
     </View>
   );
 }
@@ -784,10 +1028,11 @@ const s = StyleSheet.create({
   magieRow: { flexDirection: "row", gap: norm(5) },
   defRow:   { flexDirection: "row", gap: norm(8) },
   defTitle: { color: DIM, fontSize: norm(8), fontWeight: "800", letterSpacing: 2, textAlign: "center" },
-  btn: { flex: 1, paddingVertical: norm(11), borderRadius: norm(8), alignItems: "center", justifyContent: "center", borderWidth: 1, gap: norm(2) },
+  btn: { flex: 1, paddingVertical: norm(18), borderRadius: norm(8), alignItems: "center", justifyContent: "center", borderWidth: 1, gap: norm(2) },
   btnDis:   { opacity: 0.22 },
   btnMagia: { backgroundColor: BLUE + "15", borderColor: BLUE + "66" },
   btnAtk:   { backgroundColor: RED  + "18", borderColor: RED  + "88" },
+  btnAuto:  { backgroundColor: GOLD + "22", borderColor: GOLD + "99" },
   btnSch:   { backgroundColor: GREEN  + "15", borderColor: GREEN  + "77" },
   btnPar:   { backgroundColor: ORANGE + "15", borderColor: ORANGE + "77" },
   btnTxt: { color: "#EEE", fontWeight: "900", fontSize: norm(11), letterSpacing: 0.8 },
@@ -797,20 +1042,37 @@ const s = StyleSheet.create({
   itemLabel:  { fontSize: norm(7), fontWeight: "800", letterSpacing: 0.5 },
   itemQty:    { position: "absolute", top: -norm(4), right: -norm(4), borderRadius: norm(8), paddingHorizontal: norm(4), paddingVertical: norm(1), minWidth: norm(16), alignItems: "center" },
   itemQtyTxt: { color: "#000", fontSize: norm(9), fontWeight: "900" },
+  // ── 3-Tab Combat UI ──
+  combatTabRow: { flexDirection: "row", gap: norm(6) },
+  btnAbil:      { flex: 1, backgroundColor: BLUE   + "18", borderColor: BLUE   + "77" },
+  btnAtkMain:   { flex: 1.4 },
+  btnMagieTab:  { flex: 1, backgroundColor: PURPLE + "18", borderColor: PURPLE + "77" },
+  elemSymRow:   { justifyContent: "center", alignItems: "center", gap: norm(2), paddingRight: norm(2) },
+  elemSymTxt:   { fontSize: norm(20) },
+  // ── Ability / Magic popups ──
+  abilitaBox:       { backgroundColor: PANEL, borderRadius: norm(14), borderWidth: 1, borderColor: BORDER, padding: norm(16), width: "92%", gap: norm(8), alignItems: "stretch" },
+  abilitaTitle:     { color: DIM, fontSize: norm(9), fontWeight: "800", letterSpacing: 2, textAlign: "center", marginBottom: norm(2) },
+  abilitaCard:      { backgroundColor: PANEL2, borderRadius: norm(10), borderWidth: 1, borderColor: BORDER2, padding: norm(12), gap: norm(5) },
+  abilitaCardHeader:{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  abilitaNome:      { color: "#EEE", fontSize: norm(11), fontWeight: "900" },
+  abilitaCosto:     { color: BLUE, fontSize: norm(9), fontWeight: "700" },
+  abilitaDesc:      { color: TEXTMID, fontSize: norm(10), lineHeight: norm(14) },
+  noMagieText:      { color: DIM, fontSize: norm(11), textAlign: "center", paddingVertical: norm(10) },
+  abilitaClose:     { paddingVertical: norm(8), alignItems: "center", marginTop: norm(2) },
+  abilitaCloseTxt:  { color: DIM, fontSize: norm(9), fontWeight: "800", letterSpacing: 1.5 },
   btnFuga:    { alignItems: "center", paddingVertical: norm(3) },
   btnFugaTxt: { color: "#333344", fontWeight: "700", fontSize: norm(9), letterSpacing: 1 },
   overlay:     { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center", alignItems: "center", padding: norm(20) },
-  overlayInfo: { flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "center", alignItems: "center", padding: norm(30) },
   modalBox:    { backgroundColor: "#0E0E16", borderRadius: norm(16), borderWidth: 1, borderColor: BORDER, overflow: "hidden", width: "100%", maxWidth: 380 },
   modalBanner: { paddingVertical: norm(18), paddingHorizontal: norm(20), alignItems: "center", borderBottomWidth: 1, gap: norm(4) },
   modalTitle:  { fontSize: norm(26), fontWeight: "900", letterSpacing: 3 },
   modalSub:    { color: TEXTMID, fontSize: norm(11), fontWeight: "600", letterSpacing: 0.5 },
   modalDivider:{ height: 1, backgroundColor: BORDER, marginVertical: norm(6) },
   lootTable:   { gap: norm(10), padding: norm(20) },
-  btnTorna:    { marginHorizontal: norm(20), marginBottom: norm(20), backgroundColor: "transparent", borderRadius: norm(8), borderWidth: 1, paddingVertical: norm(14), alignItems: "center" },
-  btnTornaTxt: { fontWeight: "900", fontSize: norm(13), letterSpacing: 2 },
-  modalBoxInfo: { backgroundColor: "#14141E", padding: norm(22), borderRadius: norm(16), borderWidth: 1, borderColor: GOLD + "55", width: "100%", alignItems: "center", gap: norm(12) },
-  infoTitle:    { color: GOLD, fontSize: norm(16), fontWeight: "900", letterSpacing: 1, textAlign: "center" },
-  infoDesc:     { color: "#BBBBCC", fontSize: norm(12), textAlign: "center", lineHeight: norm(19) },
-  infoChiudi:   { color: DIM, fontSize: norm(10), fontStyle: "italic", marginTop: norm(2) },
+  btnTorna:          { marginHorizontal: norm(20), marginBottom: norm(20), backgroundColor: "transparent", borderRadius: norm(8), borderWidth: 1, paddingVertical: norm(14), alignItems: "center" },
+  btnTornaTxt:       { fontWeight: "900", fontSize: norm(13), letterSpacing: 2 },
+  btnContinua:       { marginHorizontal: norm(20), marginBottom: norm(10), backgroundColor: GOLD + "18", borderRadius: norm(8), borderWidth: 1, paddingVertical: norm(14), alignItems: "center" },
+  btnContinuaTxt:    { fontWeight: "900", fontSize: norm(13), letterSpacing: 1 },
+  btnTornaPiccolo:   { marginHorizontal: norm(40), marginBottom: norm(20), paddingVertical: norm(8), alignItems: "center" },
+  btnTornaPiccoloTxt:{ color: "#555566", fontWeight: "700", fontSize: norm(10), letterSpacing: 1, textDecorationLine: "underline" },
 });

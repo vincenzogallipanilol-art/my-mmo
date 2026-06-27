@@ -1,62 +1,86 @@
-export type CreaturaBattaglia = {
+import { db } from "../firebase";
+import { collection, getDocs, query } from "firebase/firestore";
+
+// ─────────────────────────────────────────────────────────────
+// NPC SOCIALI — letti da Firestore (raccolta "Npc")
+// ─────────────────────────────────────────────────────────────
+
+export type NpcRecord = {
+  id: string;
   nome: string;
+  ruolo: string;
+  tipo: "Negozio" | "Servizio" | "Dialogo" | "Quest";
+  orario: string;
   emoji: string;
-  hp_max: number;
-  mana_max: number;
-  vigore_max: number;
-  forza: number;
-  costituzione: number;
-  velocita: number;
-  luk: number;
-  exp: number;
-  loot_id: string;
+  luogo_id: string;
+  dialogo: string;
+  immagine?: any;
 };
 
-export const Npc_DB: CreaturaBattaglia[] = [
-  /* ── Mythalia / Iron-Bastion (Lv 1-10) ── */
-  { nome: "Ratto di Fogna",     emoji: "🐀", hp_max: 22,  mana_max: 0,  vigore_max: 30,  forza: 4,  costituzione: 3,  velocita: 8,  luk: 1, exp: 15,  loot_id: "itm_01" },
-  { nome: "Lupo Randagio",      emoji: "🐺", hp_max: 48,  mana_max: 0,  vigore_max: 60,  forza: 9,  costituzione: 6,  velocita: 12, luk: 3, exp: 40,  loot_id: "itm_02" },
-  { nome: "Brigante",           emoji: "🗡️", hp_max: 65,  mana_max: 0,  vigore_max: 80,  forza: 12, costituzione: 8,  velocita: 10, luk: 4, exp: 80,  loot_id: "itm_02" },
-  { nome: "Goblin Lacché",      emoji: "👺", hp_max: 35,  mana_max: 0,  vigore_max: 45,  forza: 7,  costituzione: 5,  velocita: 11, luk: 2, exp: 30,  loot_id: "itm_01" },
-  /* ── Guardia Rinnegata / Topo di Ferraglia ── */
-  { nome: "Guardia Rinnegata",  emoji: "⚔️", hp_max: 58,  mana_max: 0,  vigore_max: 70,  forza: 11, costituzione: 9,  velocita: 9,  luk: 3, exp: 45,  loot_id: "itm_02" },
-  { nome: "Topo di Ferraglia",  emoji: "🐀", hp_max: 18,  mana_max: 0,  vigore_max: 25,  forza: 3,  costituzione: 4,  velocita: 6,  luk: 1, exp: 12,  loot_id: "itm_01" },
-  /* ── Abisso Vesper (Lv 5-15) ── */
-  { nome: "Spettro Errante",    emoji: "👻", hp_max: 80,  mana_max: 40, vigore_max: 60,  forza: 15, costituzione: 8,  velocita: 14, luk: 5, exp: 100, loot_id: "itm_02" },
-  { nome: "Pipistrello Abissale",emoji:"🦇", hp_max: 36,  mana_max: 0,  vigore_max: 45,  forza: 7,  costituzione: 5,  velocita: 16, luk: 2, exp: 35,  loot_id: "itm_01" },
-  { nome: "Ombra Strisciante",  emoji: "🕷️", hp_max: 55, mana_max: 20, vigore_max: 55,  forza: 10, costituzione: 7,  velocita: 13, luk: 3, exp: 60,  loot_id: "itm_02" },
-  /* ── Nox-Calyx / Obsidian-Bay (Lv 20-30) ── */
-  { nome: "Cultista Oscuro",    emoji: "🧿", hp_max: 110, mana_max: 60, vigore_max: 90,  forza: 18, costituzione: 12, velocita: 11, luk: 6, exp: 180, loot_id: "itm_02" },
-  { nome: "Demone Minore",      emoji: "😈", hp_max: 130, mana_max: 80, vigore_max: 100, forza: 22, costituzione: 15, velocita: 13, luk: 7, exp: 250, loot_id: "itm_02" },
-  /* ── Default fallback ── */
-  { nome: "Creatura Sconosciuta", emoji: "❓", hp_max: 40, mana_max: 0, vigore_max: 50,  forza: 8,  costituzione: 6,  velocita: 9,  luk: 3, exp: 50,  loot_id: "itm_01" },
-];
+// Immagini locali per NPC che le hanno nel progetto.
+// Chiave = doc.id in Firestore, valore = require().
+const NPC_IMMAGINI_LOCALI: Record<string, any> = {
+  npc_elara: require("../../attached_assets/Elara.jpeg"),
+};
 
-export function getCreaturaByNome(nome: string): CreaturaBattaglia {
-  return Npc_DB.find((c) => c.nome === nome) ?? Npc_DB[Npc_DB.length - 1];
+export let NPCS: NpcRecord[] = [];
+let _npcsCaricati = false;
+
+/**
+ * Carica la raccolta "Npc" da Firestore e popola NPCS.
+ * Mapping campi Firestore → TypeScript:
+ *   doc.id              → id
+ *   nome                → nome
+ *   ruolo               → ruolo
+ *   tipo_interazione    → tipo
+ *   orario_attivita     → orario
+ *   (emoji non presente)→ emoji "🧑"
+ *   id_luogo_attuale    → luogo_id
+ *   descrizione_social  → dialogo
+ */
+export const fetchNpcsFromFirestore = async (): Promise<NpcRecord[]> => {
+  if (_npcsCaricati) return NPCS;
+  try {
+    const snap = await getDocs(query(collection(db, "Npc")));
+    const fetched: NpcRecord[] = [];
+
+    snap.forEach((doc) => {
+      const d = doc.data();
+      const id = doc.id;
+
+      const tipoRaw = (d.tipo_interazione ?? "Dialogo") as string;
+      const tipoValidi = ["Negozio", "Servizio", "Dialogo", "Quest"];
+      const tipo = tipoValidi.includes(tipoRaw)
+        ? (tipoRaw as NpcRecord["tipo"])
+        : "Dialogo";
+
+      fetched.push({
+        id,
+        nome:     d.nome                ?? id,
+        ruolo:    d.ruolo               ?? "",
+        tipo,
+        orario:   d.orario_attivita     ?? "Sempre",
+        emoji:    d.emoji               ?? "🧑",
+        luogo_id: d.id_luogo_attuale    ?? "Loc_0002",
+        dialogo:  d.descrizione_social  ?? "",
+        ...(NPC_IMMAGINI_LOCALI[id] ? { immagine: NPC_IMMAGINI_LOCALI[id] } : {}),
+      });
+    });
+
+    NPCS = fetched;
+    _npcsCaricati = true;
+    console.log(`🗣️ NPC caricati: ${NPCS.length}`);
+    return NPCS;
+  } catch (error) {
+    console.error("Errore fetch NPC:", error);
+    return NPCS;
+  }
+};
+
+export function getNpcByLuogo(luogo_id: string): NpcRecord[] {
+  return NPCS.filter((n) => n.luogo_id === luogo_id);
 }
 
-export const Npc_ZONA: Record<string, Pick<CreaturaBattaglia, "nome" | "luk" | "exp" | "loot_id">[]> = {
-  Loc_0002: [
-    { nome: "Ratto di Fogna",    luk: 1, exp: 15,  loot_id: "itm_01" },
-    { nome: "Lupo Randagio",     luk: 3, exp: 40,  loot_id: "itm_02" },
-    { nome: "Brigante",          luk: 4, exp: 80,  loot_id: "itm_02" },
-  ],
-  Loc_0001: [
-    { nome: "Guardia Rinnegata", luk: 3, exp: 45,  loot_id: "itm_02" },
-    { nome: "Topo di Ferraglia", luk: 1, exp: 12,  loot_id: "itm_01" },
-  ],
-  Loc_0017: [
-    { nome: "Spettro Errante",       luk: 5, exp: 100, loot_id: "itm_02" },
-    { nome: "Pipistrello Abissale",  luk: 2, exp: 35,  loot_id: "itm_01" },
-    { nome: "Ombra Strisciante",     luk: 3, exp: 60,  loot_id: "itm_02" },
-  ],
-  Loc_0004: [
-    { nome: "Cultista Oscuro",  luk: 6, exp: 180, loot_id: "itm_02" },
-    { nome: "Demone Minore",    luk: 7, exp: 250, loot_id: "itm_02" },
-  ],
-  Loc_0010: [
-    { nome: "Cultista Oscuro",  luk: 6, exp: 180, loot_id: "itm_02" },
-    { nome: "Goblin Lacché",    luk: 2, exp: 30,  loot_id: "itm_01" },
-  ],
-};
+// ─────────────────────────────────────────────────────────────
+
+// Creature nemiche → vedi lib/data/Creature.ts

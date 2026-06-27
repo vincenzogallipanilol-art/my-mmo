@@ -27,7 +27,7 @@ export type Personaggio = {
   for: number;
   int: number;
   vel: number;
-  res: number;
+  cos: number;
   luk: number;
   abilita: [string, string, string];
   inventario: ItemInventario[];
@@ -41,6 +41,24 @@ export type Personaggio = {
   elemento_b: string | null;
   assicurazioni: string[];
   quest_attive: string[];
+  quest_completate: string[];
+  quest_progresso: Record<string, number>;
+  npc_parlati: string[];
+  gilda_id: string | null;
+  farming_attivo: { materiale_id: string; started_at: number; durata_minuti: number } | null;
+  lavoro_attivo:  { lavoro_id:    string; started_at: number; durata_minuti: number } | null;
+  torneo_attivo:  {
+    tier_id:          string;
+    round_corrente:   number;
+    rounds_totali:    number;
+    completato:       boolean;
+    prize_riscosso:   boolean;
+  } | null;
+  npc_uccisi:   number;
+  morti:        number;
+  tornei_vinti: number;
+  passi:        number;
+  boss_livello: number;
   creato_il: number;
 
   // Campi estesi per compatibilità componenti
@@ -54,6 +72,12 @@ export type Personaggio = {
   resistenza?: number;
   razza?: string;
 
+  // ── FINANZA ────────────────────────────────────────────────
+  banca_argento?: number;
+  banca_oro?: number;
+  banca_diamanti?: number;
+  investimenti?: Investimento[];
+
   // Alias usati da alcuni componenti legacy
   hpMax?: number;
   mp?: number;
@@ -61,6 +85,19 @@ export type Personaggio = {
   equipaggiamento?: EquipSlots;
 };
 
+export type Investimento = {
+  id: string;
+  tipo: "fisso" | "variabile";
+  valuta: "oro" | "diamanti";
+  importo: number;
+  tasso_perc: number;       // tasso applicato (calcolato al momento dell'apertura)
+  periodo_giorni: number;   // 5 / 15 / 30 / 60
+  started_at: number;       // timestamp ms
+  completato: boolean;
+  ritirato: boolean;
+};
+
+/** Tasso ufficiale di cambio: quanti Argento valgono 1 Oro. Usato da Store (Banca). */
 export const ARGENTO_PER_ORO = 500;
 
 // ── Path helpers ──────────────────────────────────────────────
@@ -128,7 +165,7 @@ export function nuovoPersonaggioBase(
   nome: string,
   razza: {
     id: string; nome: string; hp: number; mana: number; vigore: number;
-    carico: number; for: number; int: number; vel: number; res: number;
+    carico: number; for: number; int: number; vel: number; cos: number;
     luk: number; loc_nascita: string; abilita: [string, string, string];
   }
 ): Personaggio {
@@ -156,7 +193,7 @@ export function nuovoPersonaggioBase(
     for: razza.for,
     int: razza.int,
     vel: razza.vel,
-    res: razza.res,
+    cos: razza.cos,
     luk: razza.luk,
     abilita: razza.abilita,
     inventario: [],
@@ -170,23 +207,19 @@ export function nuovoPersonaggioBase(
     elemento_b: null,
     assicurazioni: [],
     quest_attive: [],
+    quest_completate: [],
+    quest_progresso: {},
+    npc_parlati: [],
+    gilda_id: null,
+    farming_attivo: null,
+    lavoro_attivo: null,
+    torneo_attivo: null,
+    npc_uccisi:   0,
+    morti:        0,
+    tornei_vinti: 0,
+    passi:        0,
     creato_il: now,
   };
 }
 
-// ── EXP e Level-up ───────────────────────────────────────────
-export function expPerLivello(livello: number): number {
-  return livello * 100;
-}
-
-export function checkLevelUp(p: Personaggio): Partial<Personaggio> {
-  let { exp, livello, hp_max, mana_max, vigore_max } = p;
-  while (exp >= expPerLivello(livello)) {
-    exp -= expPerLivello(livello);
-    livello++;
-    hp_max += 5;
-    mana_max += 3;
-    vigore_max += 3;
-  }
-  return { exp, livello, hp_max, mana_max, vigore_max };
-}
+// Nota: expPerLivello e checkLevelUp sono in components/Condivisi/Formulario.ts

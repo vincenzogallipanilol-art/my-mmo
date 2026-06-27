@@ -12,7 +12,7 @@ const server = http.createServer((clientReq, clientRes) => {
     headers: { ...clientReq.headers, host: `localhost:${TARGET_PORT}` },
   };
 
-  const proxyReq = http.request(options, (proxyRes) => {
+  const proxyReq = http.reQuest(options, (proxyRes) => {
     clientRes.writeHead(proxyRes.statusCode || 200, proxyRes.headers);
     proxyRes.pipe(clientRes, { end: true });
   });

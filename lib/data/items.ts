@@ -19,9 +19,9 @@ export const RARITA_COLOR: Record<RaritaKey, string> = {
   Rovinato:    "#708090",
   Comune:      "#BDC3C7",
   Insolito:    "#2ECC71",
-  Raro:        "#3498DB",
-  Eletto:      "#CD7F32",
-  Nobile:      "#C0C0C0",
+  Raro:        "#CD7F32",  // bronzo (era di Eletto)
+  Eletto:      "#CC2222",  // rosso
+  Nobile:      "#1E90FF",  // blu acceso
   Epico:       "#9B59B6",
   Leggendario: "#F1C40F",
   Etereo:      "#B9F2FF",
@@ -39,8 +39,7 @@ export type SlotEquip =
   | "SLOT_ANELLO"
   | "SLOT_COLLANA"
   | "SLOT_CONSUMABILE"
-  | "Slot_Consumabile"
-  | "Slot_Magia"
+  | "SLOT_MAGIA"
   | "SLOT_ZAINO";
 
 export type Item = {
@@ -84,6 +83,28 @@ export type ItemInventario = {
   quantita: number;
   assicurato: boolean;
 };
+
+// ── Icona base per categoria (stile slot equipaggiamento) ──────────────────
+export const CATEGORIA_ICON: Record<string, string> = {
+  ARMA:           "🗡️",
+  SCUDO:          "🛡️",
+  ELMO:           "⛑️",
+  CORAZZA:        "🦺",
+  GUANTI:         "🧤",
+  GAMBALI:        "🦵",
+  STIVALI:        "👢",
+  ANELLO:         "💍",
+  COLLANA:        "📿",
+  CONSUMABILE:    "🧪",
+  COLLEZIONABILE: "💎",
+  "UTILITA'":     "🔧",
+  UTILITA:        "🔧",
+};
+
+/** Restituisce l'icona base della categoria; fallback 📦 */
+export function getCategoriaIcon(categoria: string): string {
+  return CATEGORIA_ICON[categoria.toUpperCase().trim()] ?? "📦";
+}
 
 // --- LOGICA DI CARICAMENTO ---
 

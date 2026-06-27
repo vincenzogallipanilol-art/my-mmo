@@ -226,3 +226,45 @@ export function getFusioniDa(comp1: string, comp2: string): Elemento[] {
     e => e.componente_1 === comp1 && e.componente_2 === comp2
   );
 }
+
+// ── Sblocco Elementale al Lv 10 ────────────────────────────────────────────
+
+import type { Personaggio } from "../firestore";
+
+/** Verifica se il personaggio può scegliere il suo primo elemento */
+export function puoSbloccare(p: Personaggio): boolean {
+  return p.livello >= 10 && !p.elemento_a;
+}
+
+/** Mappa keyword delle quest → ID elemento suggerito */
+const QUEST_ELEM_MAP: Array<{ keywords: string[]; id: string }> = [
+  { keywords: ["battaglia", "combatti", "uccidi", "boss", "assalto", "attacc", "hunt", "kill"],  id: "Elem_01" }, // Fuoco
+  { keywords: ["pesca", "nuota", "acqua", "mare", "fiume", "ocean", "flood", "water"],           id: "Elem_02" }, // Acqua
+  { keywords: ["esplora", "viaggia", "scopri", "vola", "corri", "vento", "wind", "travel"],      id: "Elem_03" }, // Vento
+  { keywords: ["raccogli", "miniera", "craft", "costruis", "pietra", "stone", "rock", "terra"],  id: "Elem_04" }, // Terra
+  { keywords: ["guarisci", "cura", "proteggi", "aiuta", "holy", "sacred", "luce", "sanct"],      id: "Elem_05" }, // Luce
+  { keywords: ["notte", "ombra", "oscur", "morte", "dark", "shadow", "void", "ruba", "steal"],   id: "Elem_06" }, // Oscurità
+];
+
+/** Calcola l'elemento suggerito in base alle quest completate */
+export function calcolaElementoSuggerito(p: Personaggio): string {
+  const votes: Record<string, number> = {};
+  for (const q of (p.quest_completate ?? [])) {
+    const low = q.toLowerCase();
+    for (const { keywords, id } of QUEST_ELEM_MAP) {
+      if (keywords.some((kw) => low.includes(kw))) {
+        votes[id] = (votes[id] ?? 0) + 1;
+      }
+    }
+  }
+  if (Object.keys(votes).length === 0) return "Elem_01";
+  return Object.entries(votes).sort((a, b) => b[1] - a[1])[0][0];
+}
+
+/** Restituisce il Partial<Personaggio> da applicare per sbloccare l'elemento */
+export function sbloccaElementoUpdate(elementoId: string): Partial<Personaggio> {
+  return {
+    elemento_a: elementoId,
+    elementi: [{ elemento_id: elementoId, livello: 1 }],
+  };
+}

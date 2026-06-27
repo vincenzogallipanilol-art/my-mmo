@@ -40,8 +40,7 @@ export function useEquipment(
     if (!personaggio) return;
     if (
       item.slot_equip === "SLOT_CONSUMABILE" ||
-      item.slot_equip === "Slot_Consumabile" ||
-      item.slot_equip === "Slot_Magia" ||
+      item.slot_equip === "SLOT_MAGIA" ||
       item.slot_equip === "SLOT_ZAINO"
     ) return;
 

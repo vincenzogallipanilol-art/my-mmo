@@ -23,7 +23,7 @@ export const C = {
   PLAT:   "#C0C0C0",               // argento, oggetti comuni
 } as const;
 
-// Stile sottotab condiviso — usato da Eroe, Missioni, Store, Inventario
+// Stile sottotab condiviso — usato da Eroe, Quest, Store, Inventario
 export const tabStyles = StyleSheet.create({
   // Contenitore della riga di pulsanti tab
   row: {
@@ -60,6 +60,24 @@ export const tabStyles = StyleSheet.create({
     color: C.GOLD,
   },
 });
+
+// Palette dark fantasy — usata da Home e Store (fonte unica, niente duplicati locali)
+export const P = {
+  BG:       "#050508",
+  GOLD:     "#C9A84C",
+  GOLD_LT:  "#E8C97A",
+  BORDER:   "rgba(201,168,76,0.18)",
+  BORDER2:  "rgba(201,168,76,0.08)",
+  TEXT:     "#EDE8DC",
+  DIM:      "#4A4540",
+  DIM2:     "#6B6560",
+  PANEL:    "#0A0A0E",
+  ROSSO:    "#C0392B",
+  ROSSO_LT: "#E74C3C",
+  VERDE:    "#1E8449",
+  VERDE_LT: "#27AE60",
+  VIOLA_LT: "#8E44AD",
+} as const;
 
 // Card standard riutilizzabile in Store, Quest, Inventario, Eroe
 export const cardStyles = StyleSheet.create({

@@ -46,15 +46,22 @@ export function checkLevelUp(p: Personaggio): Partial<Personaggio> {
   const nuovoLivello = p.livello + 1;
   const expAvanzata  = p.exp - soglia;
 
+  const nuovoHpMax     = (p.hp_max     ?? 0) + 10;
+  const nuovoManaMax   = (p.mana_max   ?? 0) + 5;
+  const nuovoVigoreMax = (p.vigore_max ?? 0) + 5;
+
+  // Bonus equipaggiamento — per ripristinare al massimo reale (base + equip)
+  const bonusEquip = calcolaBonusEquip(p.equip);
+
   return {
     livello:    nuovoLivello,
     exp:        expAvanzata,
-    hp_max:     p.hp_max     + 10,
-    mana_max:   p.mana_max   + 5,
-    vigore_max: p.vigore_max + 5,
-    hp:         p.hp_max     + 10, // Ripristina HP al nuovo massimo
-    mana:       p.mana_max   + 5,
-    vigore:     p.vigore_max + 5,
+    hp_max:     nuovoHpMax,
+    mana_max:   nuovoManaMax,
+    vigore_max: nuovoVigoreMax,
+    hp:         nuovoHpMax     + bonusEquip.hp,
+    mana:       nuovoManaMax   + bonusEquip.mana,
+    vigore:     nuovoVigoreMax + bonusEquip.vigore,
   };
 }
 
@@ -67,21 +74,22 @@ export function checkLevelUp(p: Personaggio): Partial<Personaggio> {
  * Usata in StatsTab.tsx → calcolaBonus.
  */
 export function calcolaBonusEquip(equip: EquipSlots): {
-  for: number; int: number; vel: number; res: number; luk: number;
-  hp: number; mana: number;
+  for: number; int: number; vel: number; cos: number; luk: number;
+  hp: number; mana: number; vigore: number;
 } {
-  const bonus = { for: 0, int: 0, vel: 0, res: 0, luk: 0, hp: 0, mana: 0 };
+  const bonus = { for: 0, int: 0, vel: 0, cos: 0, luk: 0, hp: 0, mana: 0, vigore: 0 };
   Object.values(equip).forEach((itemId) => {
     if (!itemId) return;
     const item = ITEMS.find((i) => i.id === itemId);
     if (!item) return;
-    bonus.for  += item.bonus_for ?? 0;
-    bonus.int  += item.bonus_int ?? 0;
-    bonus.vel  += item.bonus_vel ?? 0;
-    bonus.res  += item.bonus_res ?? 0;
-    bonus.luk  += item.bonus_luk ?? 0;
-    bonus.hp   += item.bonus_hp  ?? 0;
-    bonus.mana += item.bonus_man ?? 0;
+    bonus.for    += item.bonus_for ?? 0;
+    bonus.int    += item.bonus_int ?? 0;
+    bonus.vel    += item.bonus_vel ?? 0;
+    bonus.cos    += item.bonus_cos ?? 0;
+    bonus.luk    += item.bonus_luk ?? 0;
+    bonus.hp     += item.bonus_hp  ?? 0;
+    bonus.mana   += item.bonus_man ?? 0;
+    bonus.vigore += item.bonus_vig ?? 0;
   });
   return bonus;
 }
@@ -93,14 +101,14 @@ export function calcolaBonusEquip(equip: EquipSlots): {
 export function calcolaStatTotali(p: Personaggio) {
   const bonus = calcolaBonusEquip(p.equip);
   return {
-    for: p.for + bonus.for,
-    int: p.int + bonus.int,
-    vel: p.vel + bonus.vel,
-    res: p.res + bonus.res,
-    luk: p.luk + bonus.luk,
-    hp_max:     p.hp_max   + bonus.hp,
-    mana_max:   p.mana_max + bonus.mana,
-    vigore_max: p.vigore_max,
+    for: (p.for ?? 0) + bonus.for,
+    int: (p.int ?? 0) + bonus.int,
+    vel: (p.vel ?? 0) + bonus.vel,
+    cos: (p.cos ?? 0) + bonus.cos,
+    luk: (p.luk ?? 0) + bonus.luk,
+    hp_max:     (p.hp_max     ?? 0) + bonus.hp,
+    mana_max:   (p.mana_max   ?? 0) + bonus.mana,
+    vigore_max: (p.vigore_max ?? 0) + bonus.vigore,
   };
 }
 
@@ -115,7 +123,7 @@ export function isItemMigliore(item: Item, equip: EquipSlots, slotKey: keyof Equ
   if (!equipItem) return true;
   const sommaBonus = (x: Item) =>
     (x.bonus_for ?? 0) + (x.bonus_int ?? 0) + (x.bonus_vel ?? 0) +
-    (x.bonus_res ?? 0) + (x.bonus_luk ?? 0);
+    (x.bonus_cos ?? 0) + (x.bonus_luk ?? 0);
   return sommaBonus(item) > sommaBonus(equipItem);
 }
 
@@ -264,19 +272,18 @@ export type LootVittoria = {
   item_id:  string | null;
 };
 
+// EXP base per vittoria — scala con il livello del giocatore (+8% per livello sopra il 1)
+const EXP_BASE_VITTORIA = 50;
+
 /**
  * Genera il loot di vittoria proporzionale al livello del giocatore.
  * - EXP e valute scalano con il livello (+8% per livello sopra il 1).
- * - Gli item droppabili sono limitati a livello_min <= livelloGiocatore + 10.
- *   Se il loot_id della creatura supera il cap, viene pescato un item casuale
- *   dal pool degli item eligibili.
+ * - Gli item droppabili sono casuali, limitati a livello_min <= livelloGiocatore + 10.
  * Usata in Battaglia.tsx → generaLoot.
  */
 export function generaLoot(
   crLuk: number,
   pLuk: number,
-  loot_id: string,
-  expBase: number,
   livelloGiocatore: number
 ): LootVittoria {
   const forte = crLuk > pLuk;
@@ -284,7 +291,7 @@ export function generaLoot(
 
   // Moltiplicatore livello: +8% EXP e valute per ogni livello sopra il 1
   const molt = 1 + (Math.max(1, livelloGiocatore) - 1) * 0.08;
-  const expFinale = Math.floor(expBase * molt);
+  const expFinale = Math.floor(EXP_BASE_VITTORIA * molt);
 
   const base: LootVittoria = { exp: expFinale, argento: 0, oro: 0, diamanti: 0, item_id: null };
 
@@ -298,19 +305,14 @@ export function generaLoot(
     (i) =>
       i.livello_min <= livelloCap &&
       i.slot_equip !== "SLOT_CONSUMABILE" &&
-      i.slot_equip !== "Slot_Consumabile" &&
+      i.slot_equip !== "SLOT_MAGIA" &&
       i.slot_equip !== "SLOT_ZAINO"
   );
 
-  // Usa loot_id della creatura se rispetta il cap di livello,
-  // altrimenti pesca un item casuale dal pool eligibile
-  const lootTarget = ITEMS.find((i) => i.id === loot_id);
-  const itemId =
-    lootTarget && lootTarget.livello_min <= livelloCap
-      ? loot_id
-      : itemEligibili.length > 0
-      ? itemEligibili[Math.floor(Math.random() * itemEligibili.length)].id
-      : null;
+  // Item casuale dal pool eligibile per il livello
+  const itemId = itemEligibili.length > 0
+    ? itemEligibili[Math.floor(Math.random() * itemEligibili.length)].id
+    : null;
 
   if (forte) {
     // Creatura più fortunata: ricompense sbilanciate verso item rari
@@ -330,15 +332,17 @@ export function generaLoot(
 
 /**
  * Calcola l'EXP parziale ottenuta in caso di sconfitta,
- * proporzionale al danno inflitto rispetto agli HP massimi della creatura.
+ * proporzionale al danno inflitto rispetto agli HP massimi della creatura
+ * e scalata sul livello del giocatore (stessa base di generaLoot).
  * Usata in Battaglia.tsx → difendi() quando hp <= 0.
  */
 export function calcolaExpParziale(
   dannoInflitto: number,
   hpMaxCreatura: number,
-  expCreatura: number
+  livelloGiocatore: number
 ): number {
-  return Math.floor((dannoInflitto / hpMaxCreatura) * expCreatura * 0.3);
+  const molt = 1 + (Math.max(1, livelloGiocatore) - 1) * 0.08;
+  return Math.floor((dannoInflitto / hpMaxCreatura) * EXP_BASE_VITTORIA * molt * 0.3);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -453,11 +457,14 @@ export function formatBonus(item: Item): string {
   if (item.bonus_for) parts.push(`+${item.bonus_for} FOR`);
   if (item.bonus_int) parts.push(`+${item.bonus_int} INT`);
   if (item.bonus_vel) parts.push(`+${item.bonus_vel} VEL`);
-  if (item.bonus_res) parts.push(`+${item.bonus_res} RES`);
+  if (item.bonus_cos) parts.push(`+${item.bonus_cos} COS`);
   if (item.bonus_luk) parts.push(`+${item.bonus_luk} LUK`);
   if (item.bonus_hp)  parts.push(`+${item.bonus_hp} HP`);
   if (item.bonus_man) parts.push(`+${item.bonus_man} MP`);
-  if (item.cura_hp)   parts.push(`+${item.cura_hp} cura`);
+  if (item.bonus_vig) parts.push(`+${item.bonus_vig} VIG`);
+  if (item.cura_hp)         parts.push(`+${item.cura_hp} cura`);
+  if (item.recupero_mana)   parts.push(`+${item.recupero_mana} MP`);
+  if (item.recupero_vigore) parts.push(`+${item.recupero_vigore} VIG`);
   return parts.join("  ") || item.effetto || "—";
 }
 
@@ -499,4 +506,29 @@ export const PERC_CURA_CIBO = 0.10;
  */
 export function calcolaCuraConCibo(hpMax: number): number {
   return Math.floor(hpMax * PERC_CURA_CIBO);
+}
+
+// ─────────────────────────────────────────────────────────────
+// FORMATTAZIONE NUMERI — fonte unica
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Formato abbreviato per schermate: 100,9K · 10,720M · 1,4m
+ * Usare nelle barre, header, card — dove lo spazio è limitato.
+ */
+export function formatNum(n: number | null | undefined): string {
+  if (n == null || isNaN(n)) return "0";
+  if (n >= 1_000_000_000) return (n / 1_000_000_000).toFixed(1).replace(".", ",") + "m";
+  if (n >= 1_000_000)     return (n / 1_000_000).toFixed(3).replace(".", ",") + "M";
+  if (n >= 1_000)         return (n / 1_000).toFixed(1).replace(".", ",") + "K";
+  return String(Math.round(n));
+}
+
+/**
+ * Formato intero con punti per i popup: 1.500.000
+ * Usare solo nei popup / modal dove c'è spazio.
+ */
+export function formatFull(n: number | null | undefined): string {
+  if (n == null || isNaN(n)) return "0";
+  return Math.round(n).toLocaleString("it-IT");
 }

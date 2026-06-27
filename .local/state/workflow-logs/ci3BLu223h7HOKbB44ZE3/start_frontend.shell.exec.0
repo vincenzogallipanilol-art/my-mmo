@@ -1,0 +1,12 @@
+[1G[0K⠙[1G[0K
+> cronache-del-destino@1.0.0 expo:dev
+> EXPO_NO_REACT_NATIVE_DEVTOOLS=1 EXPO_ROUTER_APP_ROOT=./app EXPO_ROUTER_IMPORT_MODE_WEB=sync ./node_modules/.bin/expo start --web --port 5000
+
+[1G[0K⠙[1G[0K[90mStarting project at /home/runner/workspace[39m
+› Port [1m5000[22m is being used by another process
+[?25l[2K[1G[36m?[39m [1mUse port 5001 instead?[22m [90m›[39m [90m(Y/n)[39m[1G[0K⠙[1G[0K[1mnpm[22m [96mnotice[39m
+[1mnpm[22m [96mnotice[39m New [31mmajor[39m version of npm available! [31m10.9.4[39m -> [34m11.15.0[39m
+[1mnpm[22m [96mnotice[39m Changelog: [34mhttps://github.com/npm/cli/releases/tag/v11.15.0[39m
+[1mnpm[22m [96mnotice[39m To update run: [4mnpm install -g npm@11.15.0[24m
+[1mnpm[22m [96mnotice[39m
+[1G[0K⠙[1G[0K

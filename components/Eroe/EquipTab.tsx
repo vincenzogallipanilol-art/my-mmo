@@ -10,9 +10,11 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Personaggio } from "@/lib/firestore";
-import { ITEMS, RARITA_COLOR, SLOT_MAP } from "@/lib/data/items";
+import { ITEMS, RARITA_COLOR, SLOT_MAP, getCategoriaIcon } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import { getRazzaById } from "@/lib/data/razze";
+import { formatBonus } from "@/components/Condivisi/Formulario";
+import { getAbilitaById, getAbilitaNome } from "@/lib/data/abilita";
 
 const { width: W } = Dimensions.get("window");
 const norm = (s: number) =>
@@ -31,34 +33,18 @@ const SLOT_LABELS: Array<{
   categoryFilter?: string;
   locked?: boolean;
 }> = [
-  { key: "Elmo",    label: "Elmo",    icon: "🪖", categoryFilter: "ELMO"    },
+  { key: "Elmo",    label: "Elmo",    icon: "⛑️", categoryFilter: "ELMO"    },
   { key: "Collana", label: "Collana", icon: "📿", categoryFilter: "COLLANA" },
-  { key: "Corazza", label: "Corazza", icon: "🛡️", categoryFilter: "CORAZZA" },
+  { key: "Corazza", label: "Corazza", icon: "🦺", categoryFilter: "CORAZZA" },
   { key: "Guanti",  label: "Guanti",  icon: "🧤", categoryFilter: "GUANTI"  },
   { key: "Anello",  label: "Anello",  icon: "💍", categoryFilter: "ANELLO"  },
   { key: "Arma_Dx", label: "Arma",    icon: "🗡️", categoryFilter: "ARMA"    },
-  { key: "Arma_Sx", label: "Scudo",   icon: "🔱", categoryFilter: "SCUDO"   },
+  { key: "Arma_Sx", label: "Scudo",   icon: "🛡️", categoryFilter: "SCUDO"   },
   { key: "Gambali", label: "Gambali", icon: "🦵", categoryFilter: "GAMBALI" },
   { key: "Stivali", label: "Stivali", icon: "👢", categoryFilter: "STIVALI" },
   { key: "Speciale", label: "Speciale", icon: "⭐", locked: true },
 ];
 
-function formatBonus(item: Item): string {
-  const parts: string[] = [];
-  if (item.bonus_for) parts.push(`+${item.bonus_for} FOR`);
-  if (item.bonus_int) parts.push(`+${item.bonus_int} INT`);
-  if (item.bonus_vel) parts.push(`+${item.bonus_vel} VEL`);
-  if (item.bonus_res) parts.push(`+${item.bonus_res} RES`);
-  if (item.bonus_luk) parts.push(`+${item.bonus_luk} LUK`);
-  if (item.bonus_cos) parts.push(`+${item.bonus_cos} COS`);
-  if (item.bonus_hp)  parts.push(`+${item.bonus_hp} HP`);
-  if (item.bonus_man) parts.push(`+${item.bonus_man} MP`);
-  if (item.bonus_vig) parts.push(`+${item.bonus_vig} VIG`);
-  if (item.cura_hp)         parts.push(`+${item.cura_hp} HP`);
-  if (item.recupero_mana)   parts.push(`+${item.recupero_mana} MP`);
-  if (item.recupero_vigore) parts.push(`+${item.recupero_vigore} VIG`);
-  return parts.join("  ") || item.effetto || "—";
-}
 
 interface EquipTabProps {
   personaggio: Personaggio;
@@ -67,7 +53,7 @@ interface EquipTabProps {
   onOpenEquipItem: (data: { item: Item; slotKey: keyof EquipSlots }) => void;
   onOpenQuickSlot: (index: number) => void;
   onOpenQuickItem: (data: { item: Item; slotIndex: number }) => void;
-  onOpenAbilita: (data: { nome: string; descrizione: string }) => void;
+  onOpenAbilita: (data: { nome: string; descrizione: string; tipo?: string; livello?: number }) => void;
 }
 
 export default function EquipTab({
@@ -123,7 +109,7 @@ export default function EquipTab({
               activeOpacity={0.75}
             >
               <View style={[eq.iconBox, item ? { backgroundColor: rc + "22" } : {}]}>
-                <Text style={eq.slotIcon}>{item ? item.emoji : sl.icon}</Text>
+                <Text style={eq.slotIcon}>{item ? getCategoriaIcon(item.categoria) : sl.icon}</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={eq.slotLabel}>{sl.label}</Text>
@@ -149,7 +135,10 @@ export default function EquipTab({
         })}
       </View>
 
-      <Text style={s.sectionLabel}>MAGIE RAPIDE (3)</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: norm(6) }}>
+        <Text style={s.sectionLabel}>MAGIE RAPIDE (3)</Text>
+        <Text style={{ color: "#444", fontSize: norm(8), fontWeight: "800", letterSpacing: 0.5 }}>⏳ PROSSIMO AGGIORNAMENTO</Text>
+      </View>
       <View style={s.quickRow}>
         {[0, 1, 2].map((i) => (
           <View key={i} style={[s.quickSlot, { opacity: 0.4 }]}>
@@ -159,7 +148,7 @@ export default function EquipTab({
         ))}
       </View>
 
-      <Text style={s.sectionLabel}>OGGETTI RAPIDI (3)</Text>
+      <Text style={[s.sectionLabel, { marginBottom: norm(6) }]}>OGGETTI RAPIDI (3)</Text>
       <View style={s.quickRow}>
         {[0, 1, 2].map((i) => {
           const qItemId = quickSlots[i];
@@ -180,21 +169,30 @@ export default function EquipTab({
         })}
       </View>
 
-      <Text style={s.sectionLabel}>ABILITÀ RAZZIALI (3)</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: norm(6) }}>
+        <Text style={s.sectionLabel}>ABILITÀ RAZZIALI (3)</Text>
+        <Text style={{ color: "#444", fontSize: norm(8), fontWeight: "800", letterSpacing: 0.5 }}>⏳ PROSSIMO AGGIORNAMENTO</Text>
+      </View>
       <View style={s.quickRow}>
-        {(razza?.abilita ?? p.abilita ?? []).slice(0, 3).map((ab, i) => (
-          <TouchableOpacity
-            key={i}
-            style={[s.quickSlot, { borderColor: GOLD + "40" }]}
-            onPress={() => onOpenAbilita({
-              nome: ab,
-              descrizione: `Abilità razziale ${i + 1} di ${p.nome_razza}. Disponibile in battaglia per attacchi speciali.`,
-            })}
-          >
-            <Text style={s.quickEmoji}>⚡</Text>
-            <Text style={s.quickLabel} numberOfLines={2}>{ab}</Text>
-          </TouchableOpacity>
-        ))}
+        {(razza?.abilita ?? p.abilita ?? []).slice(0, 3).map((ab, i) => {
+          const abData = getAbilitaById(ab);
+          const nomeMostrato = getAbilitaNome(ab);
+          return (
+            <TouchableOpacity
+              key={i}
+              style={[s.quickSlot, { borderColor: GOLD + "40" }]}
+              onPress={() => onOpenAbilita({
+                nome: nomeMostrato,
+                descrizione: abData?.descrizione ?? `Abilità razziale di ${p.nome_razza}.`,
+                tipo: abData?.tipo,
+                livello: abData?.livello_necessario,
+              })}
+            >
+              <Text style={s.quickEmoji}>⚡</Text>
+              <Text style={s.quickLabel} numberOfLines={2}>{nomeMostrato}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
@@ -204,8 +202,8 @@ const eq = StyleSheet.create({
   list:     { gap: norm(6) },
   row: {
     flexDirection: "row", alignItems: "center", backgroundColor: PANEL,
-    borderRadius: norm(10), borderWidth: 1, borderColor: "#222",
-    paddingVertical: norm(10), paddingHorizontal: norm(12), gap: norm(10),
+    borderRadius: norm(8), borderWidth: 1, borderColor: "#222",
+    paddingVertical: norm(7), paddingHorizontal: norm(10), gap: norm(8),
   },
   emptyRow:  { borderColor: "#1A1A1A" },
   lockedRow: { opacity: 0.4 },
@@ -222,7 +220,7 @@ const eq = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
-  sectionLabel: { color: "#555", fontSize: norm(9), fontWeight: "800", letterSpacing: 1.5, marginBottom: norm(6) },
+  sectionLabel: { color: "#555", fontSize: norm(9), fontWeight: "800", letterSpacing: 1.5 },
   quickRow:  { flexDirection: "row", gap: norm(8) },
   quickSlot: {
     flex: 1, backgroundColor: PANEL, borderRadius: 8, borderWidth: 1,

@@ -14,7 +14,7 @@ export type Razza = {
   for: number;
   int: number;
   vel: number;
-  res: number;             // COS_Razza  (Costituzione = Resistenza)
+  cos: number;             // COS_Razza  (Costituzione = Resistenza)
   luk: number;
   hp: number;
   vigore: number;
@@ -25,7 +25,9 @@ export type Razza = {
   bonus: string;
   malus: string;
   npc_true: boolean;       // NPC_true
-  apparizione_npc: number; // %Apparizione_NPC
+  apparizione_npc: number; // percentuale_Apparizione_NPC
+  // Campi esclusivi creature NPC (npc_true === true)
+  emoji: string;           // Emoji_Razza
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -40,27 +42,23 @@ let _razzeCaricate = false;
  * Carica la collection "Razze" da Firestore e popola RAZZE.
  * Il flag _razzeCaricate evita fetch duplicati su remount.
  * Mapping campi Firestore → TypeScript:
- *   Id_Razza         → id          (usato come doc.id)
- *   Tipo_Razza       → tipo
- *   Nome_Razza       → nome
- *   Descrizione_Razza→ descrizione
- *   Elemento_Razza   → elemento
- *   ID_Luogo         → loc_nascita
- *   NPC_true         → npc_true
- *   %Apparizione_NPC → apparizione_npc
- *   FOR_Razza        → for
- *   INT_Razza        → int
- *   VEL_Razza        → vel
- *   COS_Razza        → res
- *   LUK_Razza        → luk
- *   HP_Razza         → hp
- *   VIG_Razza        → vigore
- *   MNA_Razza        → mana
- *   Abilità1_Razza   → abilita[0]
- *   Abilità2_Razza   → abilita[1]
- *   Abilità3_Razza   → abilita[2]
- *   Bonus_Razza      → bonus
- *   Malus_Razza      → malus
+ *   doc.id                      → id
+ *   tipo_razza                  → tipo   ("Personaggio" | "Nemico" | "Animale")
+ *   nome_razza                  → nome
+ *   descrizione_razza           → descrizione
+ *   elemento_razza (array)      → elemento (primo elemento)
+ *   id_luogo                    → loc_nascita
+ *   NPC_true                    → npc_true  (true = razza giocabile, false = nemico)
+ *   percentuale_apparizione_npc → apparizione_npc
+ *   statistiche.FOR             → for
+ *   statistiche.INT             → int
+ *   statistiche.VEL             → vel
+ *   statistiche.COS             → cos
+ *   statistiche.LUK             → luk
+ *   statistiche.HP              → hp
+ *   statistiche.VIG             → vigore
+ *   statistiche.MNA             → mana
+ *   abilita (array)             → abilita[0..2]
  */
 export const fetchRazzeFromFirestore = async (): Promise<Razza[]> => {
   if (_razzeCaricate) return RAZZE;
@@ -69,39 +67,45 @@ export const fetchRazzeFromFirestore = async (): Promise<Razza[]> => {
     const fetched: Razza[] = [];
 
     snap.forEach((doc) => {
-      const d = doc.data();
+      const d    = doc.data();
+      const stat = d.statistiche ?? {};
 
-      const ab1 = d["Abilità1_Razza"] ?? d["Abilita1_Razza"] ?? d["Abilità_1_Razza"] ?? "";
-      const ab2 = d["Abilità2_Razza"] ?? d["Abilita2_Razza"] ?? d["Abilità_2_Razza"] ?? "";
-      const ab3 = d["Abilità3_Razza"] ?? d["Abilita3_Razza"] ?? d["Abilità_3_Razza"] ?? "";
+      // elemento_razza è un array in Firestore, prendiamo il primo
+      const elemento = Array.isArray(d.elemento_razza)
+        ? (d.elemento_razza[0] ?? "")
+        : (d.elemento_razza ?? "");
+
+      // abilita è un array in Firestore
+      const abilita = Array.isArray(d.abilita) ? d.abilita : [];
 
       fetched.push({
         id:              doc.id,
-        nome:            d.Nome_Razza            ?? doc.id,
-        tipo:            d.Tipo_Razza            ?? "",
-        descrizione:     d.Descrizione_Razza     ?? "",
-        elemento:        d.Elemento_Razza        ?? "",
-        loc_nascita:     d.ID_Luogo              ?? "Loc_0002",
-        npc_true:        d.NPC_true === true || d.NPC_true === 1 || d.NPC_true === "1",
-        apparizione_npc: Number(d["%Apparizione_NPC"] ?? d.Apparizione_NPC ?? 0),
-        for:             Number(d.FOR_Razza  ?? 1),
-        int:             Number(d.INT_Razza  ?? 1),
-        vel:             Number(d.VEL_Razza  ?? 1),
-        res:             Number(d.COS_Razza  ?? 1),   // COS → res
-        luk:             Number(d.LUK_Razza  ?? 1),
-        hp:              Number(d.HP_Razza   ?? 50),
-        vigore:          Number(d.VIG_Razza  ?? 50),
-        mana:            Number(d.MNA_Razza  ?? 50),
-        carico:          Number(d.Carico_Razza ?? d.Carico ?? 60),
-        abilita:         [String(ab1), String(ab2), String(ab3)] as [string, string, string],
-        bonus:           d.Bonus_Razza  ?? "",
-        malus:           d.Malus_Razza  ?? "",
+        nome:            d.nome_razza             ?? doc.id,
+        tipo:            d.tipo_razza             ?? "",
+        descrizione:     d.descrizione_razza      ?? "",
+        elemento,
+        loc_nascita:     d.id_luogo               ?? "Loc_0002",
+        npc_true:        d.NPC_true === true,
+        apparizione_npc: Number(d.percentuale_apparizione_npc ?? 0),
+        for:             Number(stat.FOR ?? 1),
+        int:             Number(stat.INT ?? 1),
+        vel:             Number(stat.VEL ?? 1),
+        cos:             Number(stat.COS ?? 1),
+        luk:             Number(stat.LUK ?? 1),
+        hp:              Number(stat.HP  ?? 50),
+        vigore:          Number(stat.VIG ?? 50),
+        mana:            Number(stat.MNA ?? 0),
+        carico:          60,
+        abilita:         [String(abilita[0] ?? ""), String(abilita[1] ?? ""), String(abilita[2] ?? "")] as [string, string, string],
+        bonus:           d.bonus_razza  ?? "",
+        malus:           d.malus_razza  ?? "",
+        // emoji non presente in Firestore — fallback generico
+        emoji:           d.emoji_razza ?? "👾",
       });
     });
 
     RAZZE = fetched;
     _razzeCaricate = true;
-    console.log(`🧬 Razze caricate: ${RAZZE.length}`);
     return RAZZE;
   } catch (error) {
     console.error("Errore fetch Razze:", error);

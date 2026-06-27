@@ -13,6 +13,7 @@ import type { Personaggio } from "@/lib/firestore";
 import { getElementoById, getMaestria, MAESTRIA_COLORE, type SlotElemento } from "@/lib/data/elementi";
 import type { EquipSlots } from "@/lib/data/items";
 import { ITEMS } from "@/lib/data/items";
+import { calcolaBonusEquip, calcolaLimiteMassimoStat } from "@/components/Condivisi/Formulario";
 
 const { width: W } = Dimensions.get("window");
 const norm = (s: number) =>
@@ -34,27 +35,11 @@ function perc(v: number, max: number): DimensionValue {
   return `${Math.round(Math.max(0, Math.min(1, v / max)) * 100)}%`;
 }
 
-function calcolaBonus(equip: EquipSlots): {
-  for: number; int: number; vel: number; res: number; luk: number;
-} {
-  const bonus = { for: 0, int: 0, vel: 0, res: 0, luk: 0 };
-  Object.values(equip).forEach((itemId) => {
-    if (!itemId) return;
-    const item = ITEMS.find((i) => i.id === itemId);
-    if (!item) return;
-    bonus.for += item.bonus_for ?? 0;
-    bonus.int += item.bonus_int ?? 0;
-    bonus.vel += item.bonus_vel ?? 0;
-    bonus.res += item.bonus_res ?? 0;
-    bonus.luk += item.bonus_luk ?? 0;
-  });
-  return bonus;
-}
 
 function RadarChart({ values, livello }: { values: Record<string, number>; livello: number }) {
   const labels = Object.keys(values);
   const cx = 95, cy = 95, r = 65, n = labels.length;
-  const limiteMassimo = 10 + livello * 2;
+  const limiteMassimo = calcolaLimiteMassimoStat(livello);
 
   const pts = labels.map((_, i) => {
     const angle = (2 * Math.PI * i) / n - Math.PI / 2;
@@ -126,20 +111,17 @@ interface StatsTabProps {
 }
 
 export default function StatsTab({ personaggio: p }: StatsTabProps) {
-  const bonus = calcolaBonus(p.equip);
+  const bonus = calcolaBonusEquip(p.equip);
 
-  const forTot = p.for + bonus.for;
-  const intTot = p.int + bonus.int;
-  const velTot = p.vel + bonus.vel;
-  const resTot = p.res + bonus.res;
-  const lukTot = p.luk + bonus.luk;
+  const forTot = (p.for ?? 0) + bonus.for;
+  const intTot = (p.int ?? 0) + bonus.int;
+  const velTot = (p.vel ?? 0) + bonus.vel;
+  const cosTot = (p.cos ?? 0) + bonus.cos;
+  const lukTot = (p.luk ?? 0) + bonus.luk;
 
-  const fameOre = Math.max(0, Math.round(p.contatore_fame / 3600));
-  const famePct = Math.min(p.contatore_fame / 259200, 1);
-
-  const npcUccisi: number   = (p as any).npc_uccisi   ?? 0;
-  const mortiTotali: number = (p as any).morti         ?? 0;
-  const torneiVinti: number = (p as any).tornei_vinti  ?? 0;
+  const npcUccisi: number   = p.npc_uccisi   ?? 0;
+  const mortiTotali: number = p.morti         ?? 0;
+  const torneiVinti: number = p.tornei_vinti  ?? 0;
 
   return (
     <View style={{ gap: norm(16) }}>
@@ -151,7 +133,7 @@ export default function StatsTab({ personaggio: p }: StatsTabProps) {
         </View>
         <View style={st.chartCol}>
           <RadarChart
-            values={{ FOR: forTot, INT: intTot, VEL: velTot, RES: resTot, LUK: lukTot }}
+            values={{ FOR: forTot, INT: intTot, VEL: velTot, COS: cosTot, LUK: lukTot }}
             livello={p.livello}
           />
         </View>
@@ -162,8 +144,8 @@ export default function StatsTab({ personaggio: p }: StatsTabProps) {
           { k: "FOR", base: p.for, bonus: bonus.for, c: ROSSO      },
           { k: "INT", base: p.int, bonus: bonus.int, c: BLU        },
           { k: "VEL", base: p.vel, bonus: bonus.vel, c: VERDE      },
-          { k: "RES", base: p.res, bonus: bonus.res, c: "#95A5A6"  },
-          { k: "LUK", base: p.luk, bonus: bonus.luk, c: GIALLO     },
+          { k: "COS", base: p.cos ?? 0, bonus: bonus.cos, c: "#95A5A6"  },
+          { k: "LUK", base: p.luk ?? 0, bonus: bonus.luk, c: GIALLO     },
         ].map((stat) => (
           <View key={stat.k} style={s.statBlock}>
             <Text style={[s.statVal, { color: stat.c }]}>{stat.base + stat.bonus}</Text>
@@ -176,10 +158,9 @@ export default function StatsTab({ personaggio: p }: StatsTabProps) {
       <View style={s.vitalBox}>
         <Text style={s.sectionLabel}>INDICATORI VITALI</Text>
         {[
-          { l: "HP",     v: p.hp,     max: p.hp_max,     c: ROSSO  },
-          { l: "MANA",   v: p.mana,   max: p.mana_max,   c: BLU    },
-          { l: "VIGORE", v: p.vigore, max: p.vigore_max, c: GIALLO },
-          { l: "FAME", v: famePct, max: 1, c: famePct > 0.3 ? VERDE : ROSSO, val: `${fameOre}h` },
+          { l: "HP",     v: p.hp     ?? 0, max: (p.hp_max     ?? 0) + bonus.hp,     c: ROSSO  },
+          { l: "MANA",   v: p.mana   ?? 0, max: (p.mana_max   ?? 0) + bonus.mana,   c: BLU    },
+          { l: "VIGORE", v: p.vigore ?? 0, max: (p.vigore_max ?? 0) + bonus.vigore, c: GIALLO },
         ].map((b) => (
           <View key={b.l} style={s.barContainer}>
             <View style={s.barHeader}>
@@ -251,9 +232,9 @@ const s = StyleSheet.create({
 
   vitalBox: {
     backgroundColor: PANEL, borderRadius: 10, borderWidth: 1,
-    borderColor: BORDER, padding: norm(14), gap: norm(10),
+    borderColor: BORDER, padding: norm(10), gap: norm(7),
   },
-  barContainer: { gap: norm(4) },
+  barContainer: { gap: norm(3) },
   barHeader:    { flexDirection: "row", justifyContent: "space-between" },
   barLabel:     { fontSize: norm(10), fontWeight: "800", letterSpacing: 1 },
   barNum:       { fontSize: norm(10), fontWeight: "700" },
@@ -269,7 +250,7 @@ const s = StyleSheet.create({
   },
   altreStatRow: {
     flexDirection: "row", alignItems: "center", gap: norm(10),
-    paddingVertical: norm(10), borderBottomWidth: 1, borderBottomColor: "#1A1A1A",
+    paddingVertical: norm(6), borderBottomWidth: 1, borderBottomColor: "#1A1A1A",
   },
   altreStatLabel:  { flex: 1, color: TEXT, fontSize: norm(12), fontWeight: "600" },
   altreStatValore: { fontSize: norm(12), fontWeight: "700", marginRight: norm(4) },

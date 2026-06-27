@@ -110,9 +110,9 @@ export default function SelezionePersonaggio() {
                           </View>
                         </View>
                         <View style={s.statRow}>
-                          <Text style={s.statTxt}>❤️ {pg.hp}</Text>
-                          <Text style={s.statTxt}>⚡ {pg.vigore}</Text>
-                          <Text style={s.statTxt}>💧 {pg.mana}</Text>
+                          <Text style={s.statTxt}>❤️ {(!pg.hp || isNaN(pg.hp)) ? (pg.hp_max ?? 0) : pg.hp} / {pg.hp_max ?? 0}</Text>
+                          <Text style={s.statTxt}>⚡ {(!pg.vigore || isNaN(pg.vigore)) ? (pg.vigore_max ?? 0) : pg.vigore}</Text>
+                          <Text style={s.statTxt}>💧 {(!pg.mana || isNaN(pg.mana)) ? (pg.mana_max ?? 0) : pg.mana}</Text>
                         </View>
                         <TouchableOpacity
                           style={[s.btnGioca, (loading || caricando !== null) && { opacity: 0.6 }]}
@@ -133,7 +133,7 @@ export default function SelezionePersonaggio() {
                     <TouchableOpacity
                       key={`vuoto-${slotNum}`}
                       style={s.cardVuota}
-                      onPress={() => router.push({ pathname: "/CreazionePersonaggio", params: { slot: slotNum } })}
+                      onPress={() => router.push({ pathname: "/Auth/CreazionePersonaggio", params: { slot: slotNum } })}
                       disabled={caricando !== null}
                     >
                       <Text style={s.plusIcon}>+</Text>

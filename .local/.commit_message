@@ -1,0 +1,4 @@
+Fix unused Battaglia import in Home.tsx
+
+Remove orphaned `import Battaglia from "app/menu-principale/Battaglia"` 
+that caused a TypeScript "declared but never read" compile error.

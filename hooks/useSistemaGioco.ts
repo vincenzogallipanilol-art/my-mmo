@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { aggiornaPersonaggio, type Personaggio } from "@/lib/firestore";
+import { calcolaStatTotali } from "@/components/Condivisi/Formulario";
 
 // Intervallo tick in millisecondi (5 minuti)
 const TICK_MS    = 5 * 60 * 1000;
@@ -39,13 +40,22 @@ export function useSistemaGioco() {
       const ticksFull   = Math.floor(minsPassati / 5);
 
       if (ticksFull > 0) {
-        // Rigenera mana fino al massimo
-        const nuovoMana   = Math.min(p.mana   + p.mana_max   * REGEN_PERC * ticksFull, p.mana_max);
-        // Rigenera vigore fino al massimo
-        const nuovoVigore = Math.min(p.vigore + p.vigore_max * REGEN_PERC * ticksFull, p.vigore_max);
+        // Usa le stat totali (include bonus equip) per regen e cap
+        const statTot = calcolaStatTotali(p);
+        const hpMax     = Math.max(statTot.hp_max,     p.hp_max     ?? 0);
+        const manaMax   = Math.max(statTot.mana_max,   p.mana_max   ?? 0);
+        const vigoreMax = Math.max(statTot.vigore_max, p.vigore_max ?? 0);
 
-        if (Math.round(nuovoMana)   !== p.mana)   aggiornamenti.mana   = Math.round(nuovoMana);
-        if (Math.round(nuovoVigore) !== p.vigore)  aggiornamenti.vigore = Math.round(nuovoVigore);
+        // La regen NON deve mai abbassare i valori correnti.
+        // Usa Math.max per garantire che il risultato sia >= al valore attuale.
+        const nuovoHp     = Math.max(p.hp     ?? 0, Math.min((p.hp     ?? 0) + hpMax     * REGEN_PERC * ticksFull, hpMax));
+        const nuovoMana   = Math.max(p.mana   ?? 0, Math.min((p.mana   ?? 0) + manaMax   * REGEN_PERC * ticksFull, manaMax));
+        const nuovoVigore = Math.max(p.vigore ?? 0, Math.min((p.vigore ?? 0) + vigoreMax * REGEN_PERC * ticksFull, vigoreMax));
+
+        // Aggiorna solo se il valore sale (mai scendere tramite regen)
+        if (Math.round(nuovoHp)     > (p.hp     ?? 0)) aggiornamenti.hp     = Math.round(nuovoHp);
+        if (Math.round(nuovoMana)   > (p.mana   ?? 0)) aggiornamenti.mana   = Math.round(nuovoMana);
+        if (Math.round(nuovoVigore) > (p.vigore ?? 0)) aggiornamenti.vigore = Math.round(nuovoVigore);
         aggiornamenti.ultima_regen_update = now;
       }
 

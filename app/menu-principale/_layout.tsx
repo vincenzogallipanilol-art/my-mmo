@@ -1,8 +1,9 @@
-import { Tabs, usePathname, Redirect } from "expo-router";
-import { Platform, StyleSheet, View } from "react-native";
+import { Tabs, usePathname, Redirect, router } from "expo-router";
+import { Platform, StyleSheet, View, Modal, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import HeaderRPG from "@/components/Condivisi/HeaderRPG";
+import { useAuth } from "@/contexts/AuthContext";
 
 type TabIconProps = { color: string; size: number; focused: boolean };
 
@@ -11,10 +12,23 @@ const GOLD = "#E6A15C";
 const INACTIVE_COLOR = "#52526B";
 
 // Altezza della bottom bar in base alla piattaforma
-const TAB_BAR_HEIGHT = Platform.OS === "web" ? 84 : 64;
+const TAB_BAR_HEIGHT = Platform.OS === "web" ? 72 : 128;
 
 export default function TabLayout() {
   const pathname = usePathname();
+  const { personaggio } = useAuth();
+  const [showLv10Modal, setShowLv10Modal] = useState(false);
+  const prevLivelloRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (!personaggio) return;
+    const prev = prevLivelloRef.current;
+    prevLivelloRef.current = personaggio.livello;
+    // Mostra il popup solo quando si SALE al lv10 per la prima volta (elemento_a ancora null)
+    if (prev !== undefined && prev < 10 && personaggio.livello >= 10 && !personaggio.elemento_a) {
+      setShowLv10Modal(true);
+    }
+  }, [personaggio?.livello, personaggio?.elemento_a]);
 
   // Reindirizza alla Home se si accede alla root del menu senza tab specificato
   if (pathname === "/menu-principale" || pathname === "/menu-principale/") {
@@ -26,6 +40,29 @@ export default function TabLayout() {
 
   return (
     <View style={{ flex: 1, backgroundColor: "#0D0D11" }}>
+      {/* ── MODAL GLOBALE LIVELLO 10 ── */}
+      <Modal visible={showLv10Modal} transparent animationType="fade">
+        <View style={lv10.overlay}>
+          <View style={lv10.box}>
+            <Text style={lv10.emoji}>🎉</Text>
+            <Text style={lv10.title}>LIVELLO 10!</Text>
+            <Text style={lv10.sub}>Complimenti! Hai sbloccato gli Elementi.{"\n"}Scegli il tuo primo elemento primario.</Text>
+            <TouchableOpacity
+              style={lv10.btnPrimary}
+              onPress={() => {
+                setShowLv10Modal(false);
+                router.push("/menu-principale/Eroe");
+              }}
+            >
+              <Text style={lv10.btnPrimaryTxt}>⚡ VAI AGLI ELEMENTI</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={lv10.btnSecondary} onPress={() => setShowLv10Modal(false)}>
+              <Text style={lv10.btnSecondaryTxt}>Dopo</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {/* Header RPG fisso e visibile in tutto il cluster del menu principale */}
       <HeaderRPG />
 
@@ -39,8 +76,8 @@ export default function TabLayout() {
             borderTopColor: "rgba(230,161,92,0.12)",
             borderTopWidth: 1,
             height: TAB_BAR_HEIGHT,
-            paddingBottom: Platform.OS === "web" ? 34 : 8,
-            paddingTop: 8,
+            paddingBottom: Platform.OS === "web" ? 24 : 14,
+            paddingTop: 6,
             display: isBattaglia ? "none" : "flex",
           },
           tabBarLabelStyle: {
@@ -60,17 +97,19 @@ export default function TabLayout() {
               <Ionicons name={focused ? "cart" : "cart-outline"} size={size} color={color} />
             ),
           }}
+          listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/Store"); } }}
         />
 
-        {/* Tab Missioni */}
+        {/* Tab Quest */}
         <Tabs.Screen
-          name="Missioni"
+          name="Quest"
           options={{
-            title: "Missioni",
+            title: "Quest",
             tabBarIcon: ({ color, size, focused }: TabIconProps) => (
               <Ionicons name={focused ? "journal" : "journal-outline"} size={size} color={color} />
             ),
           }}
+          listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/Quest"); } }}
         />
 
         {/* Tab Home - centrale e dominante */}
@@ -82,6 +121,7 @@ export default function TabLayout() {
               <Ionicons name={focused ? "shield" : "shield-outline"} size={size + 2} color={color} />
             ),
           }}
+          listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/Home"); } }}
         />
 
         {/* Tab World */}
@@ -93,6 +133,7 @@ export default function TabLayout() {
               <Ionicons name={focused ? "globe" : "globe-outline"} size={size} color={color} />
             ),
           }}
+          listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/World"); } }}
         />
 
         {/* Tab Eroe */}
@@ -104,6 +145,7 @@ export default function TabLayout() {
               <Ionicons name={focused ? "person" : "person-outline"} size={size} color={color} />
             ),
           }}
+          listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/Eroe"); } }}
         />
 
         {/* Schermate nascoste dalla bottom bar */}
@@ -113,3 +155,15 @@ export default function TabLayout() {
     </View>
   );
 }
+
+const lv10 = StyleSheet.create({
+  overlay:       { flex: 1, backgroundColor: "rgba(0,0,0,0.88)", justifyContent: "center", alignItems: "center", padding: 24 },
+  box:           { backgroundColor: "#0D0D18", borderRadius: 20, borderWidth: 1, borderColor: "#D4AF3766", padding: 28, width: "100%", alignItems: "center", gap: 14 },
+  emoji:         { fontSize: 52 },
+  title:         { color: "#D4AF37", fontSize: 26, fontWeight: "900", letterSpacing: 2 },
+  sub:           { color: "#AAAACC", fontSize: 14, textAlign: "center", lineHeight: 22 },
+  btnPrimary:    { backgroundColor: "#D4AF37", borderRadius: 12, paddingVertical: 14, paddingHorizontal: 32, width: "100%", alignItems: "center", marginTop: 4 },
+  btnPrimaryTxt: { color: "#000", fontWeight: "900", fontSize: 14, letterSpacing: 1 },
+  btnSecondary:  { paddingVertical: 10 },
+  btnSecondaryTxt:{ color: "#555566", fontSize: 12, textDecorationLine: "underline" },
+});

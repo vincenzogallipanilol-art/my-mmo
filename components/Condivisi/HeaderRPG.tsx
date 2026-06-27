@@ -1,7 +1,9 @@
 import React, { useState } from "react";
+
+export const APP_VERSION = "1.00.00";
 import {
   View, Text, StyleSheet, Dimensions, PixelRatio, Platform,
-  TouchableOpacity, Modal, Alert, ScrollView, ActivityIndicator, FlatList
+  TouchableOpacity, Modal, Alert, ScrollView, ActivityIndicator
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -9,8 +11,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { eliminaPersonaggio } from "@/lib/firestore";
 import { db } from "@/lib/firebase";
 import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
-import { RARITA_COLOR, Item } from "@/lib/data/items";
+import { RARITA_COLOR, ITEMS, Item, getCategoriaIcon } from "@/lib/data/items";
 import { calcolaExpPerc, calcolaExpMax } from "@/components/Condivisi/Formulario";
+import { ConfirmPopUp } from "@/components/Condivisi/Pop-Up";
+import { getRotazioneNpc, trovaNpcPerItem, type RotazioneNpc } from "@/lib/data/npcRotazione";
+import { NPCS } from "@/lib/data/Npc";
 
 const { width: W, height: H } = Dimensions.get("window");
 const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
@@ -35,9 +40,13 @@ export default function HeaderRPG() {
   const [showDB,       setShowDB]       = useState(false);
   const [globalStats,  setGlobalStats]  = useState<any>(null);
   const [loadingStats, setLoadingStats] = useState(false);
-  const [selectedCat,  setSelectedCat]  = useState<string | null>(null);
-  const [dbItems,      setDbItems]      = useState<Item[]>([]);
-  const [loadingDB,    setLoadingDB]    = useState(false);
+  const [selectedCat,    setSelectedCat]    = useState<string | null>(null);
+  const [dbItems,        setDbItems]        = useState<Item[]>([]);
+  const [loadingDB,      setLoadingDB]      = useState(false);
+  const [selectedDbItem, setSelectedDbItem] = useState<any | null>(null);
+  const [rotazione,      setRotazione]      = useState<RotazioneNpc[]>([]);
+  const [indagaResult,   setIndagaResult]   = useState<string | null>(null);
+  const [indagaLoading,  setIndagaLoading]  = useState(false);
 
   if (!p) return null;
 
@@ -64,6 +73,27 @@ export default function HeaderRPG() {
     setShowDB(false);
     setSelectedCat(null);
     setDbItems([]);
+    setSelectedDbItem(null);
+    setIndagaResult(null);
+  };
+
+  // Esegue la ricerca "Indaga": trova quale NPC vende oggi questo item
+  const eseguiIndaga = async (itemId: string) => {
+    setIndagaLoading(true);
+    setIndagaResult(null);
+    try {
+      const rot = rotazione.length > 0 ? rotazione : await getRotazioneNpc(NPCS);
+      if (rotazione.length === 0) setRotazione(rot);
+      const npc = trovaNpcPerItem(itemId, rot, NPCS);
+      if (npc) {
+        setIndagaResult(`Venduto da: ${npc.nome} (${npc.ruolo})\nLuogo: ${npc.luogo_id}`);
+      } else {
+        setIndagaResult("Nessun mercante vende questo item oggi.");
+      }
+    } catch {
+      setIndagaResult("Errore durante la ricerca.");
+    }
+    setIndagaLoading(false);
   };
 
   // Componente blocco statistico con label, valore e sottotitolo opzionale
@@ -227,6 +257,16 @@ export default function HeaderRPG() {
             </View>
             {loadingStats ? (
               <ActivityIndicator color={GOLD} style={{ marginTop: 50 }} />
+            ) : !globalStats ? (
+              <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }}>
+                <Text style={{ fontSize: 32 }}>📡</Text>
+                <Text style={{ color: DIM, fontSize: norm(12), fontWeight: "700", textAlign: "center" }}>
+                  Statistiche non ancora disponibili
+                </Text>
+                <Text style={{ color: DIM, fontSize: norm(10), textAlign: "center", opacity: 0.6 }}>
+                  Il documento global_stats/counters{"\n"}non è ancora stato creato su Firestore.
+                </Text>
+              </View>
             ) : (
               <ScrollView showsVerticalScrollIndicator={false}>
                 <Text style={ss.secTitle}>📊 Popolazione</Text>
@@ -281,28 +321,39 @@ export default function HeaderRPG() {
                 </TouchableOpacity>
                 {loadingDB ? (
                   <ActivityIndicator color={GOLD} style={{ marginTop: 50 }} />
+                ) : dbItems.length === 0 ? (
+                  <View style={{ alignItems: "center", marginTop: 40 }}>
+                    <Text style={{ color: DIM, fontSize: norm(12) }}>Nessun item trovato</Text>
+                  </View>
                 ) : (
-                  <FlatList
-                    data={dbItems}
-                    keyExtractor={item => item.id}
-                    showsVerticalScrollIndicator={false}
-                    renderItem={({ item }) => {
-                      const colorRarity = RARITA_COLOR[item.rarita] || "#FFF";
+                  <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
+                    {dbItems.map(item => {
+                      // Campi raw Firestore
+                      const nomeVal    = item.Nome_item    ?? item.nome    ?? "—";
+                      const raritaRaw  = item.Rarita_item  ?? item.rarita  ?? "";
+                      const raritaVal  = raritaRaw.replace(/^[0-9]\s+/, "").trim();
+                      const livelloVal = item.Livello_minimo ?? item.livello_min ?? 1;
+                      const catVal     = (item.Categoria_item ?? item.categoria ?? "").toUpperCase().trim();
+                      const colorRarity = RARITA_COLOR[raritaVal as keyof typeof RARITA_COLOR] ?? "#BBBBCC";
                       return (
-                        <View style={ss.itemRow}>
+                        <TouchableOpacity
+                          key={item.id}
+                          style={ss.itemRow}
+                          onPress={() => { setSelectedDbItem(item); setIndagaResult(null); }}
+                          activeOpacity={0.75}
+                        >
                           <View style={[ss.rarityIndicator, { backgroundColor: colorRarity }]} />
-                          <Text style={ss.itemEmoji}>📦</Text>
+                          <Text style={ss.itemEmoji}>{getCategoriaIcon(catVal)}</Text>
                           <View style={{ flex: 1 }}>
-                            <Text style={ss.itemName}>{item.nome}</Text>
+                            <Text style={[ss.itemName, { color: colorRarity }]} numberOfLines={1}>{nomeVal}</Text>
                             <Text style={[ss.itemRarita, { color: colorRarity }]}>
-                              {item.rarita.toUpperCase()}
+                              {raritaVal ? raritaVal.toUpperCase() : "N/D"} · Lv.{livelloVal}
                             </Text>
                           </View>
-                          <Text style={ss.itemLv}>REQ. LV.{item.livello_min || 1}</Text>
-                        </View>
+                        </TouchableOpacity>
                       );
-                    }}
-                  />
+                    })}
+                  </ScrollView>
                 )}
               </View>
             )}
@@ -310,61 +361,162 @@ export default function HeaderRPG() {
         </TouchableOpacity>
       </Modal>
 
+      {/* ════ MODAL SCHEDA ITEM (da Enciclopedia) ════ */}
+      <Modal visible={!!selectedDbItem} transparent animationType="fade" onRequestClose={() => { setSelectedDbItem(null); setIndagaResult(null); }}>
+        <TouchableOpacity style={ss.fullOverlay} activeOpacity={1} onPress={() => { setSelectedDbItem(null); setIndagaResult(null); }}>
+          <TouchableOpacity activeOpacity={1} onPress={() => {}}>
+            {selectedDbItem && (() => {
+              const it = selectedDbItem;
+              const nomeVal    = it.Nome_item    ?? it.nome    ?? "—";
+              const raritaRaw  = it.Rarita_item  ?? it.rarita  ?? "";
+              const raritaVal  = raritaRaw.replace(/^[0-9]\s+/, "").trim();
+              const descVal    = it.Descrizione_item ?? it.descrizione ?? "";
+              const livelloVal = it.Livello_minimo ?? it.livello_min ?? 1;
+              const catVal     = (it.Categoria_item ?? it.categoria ?? "").toUpperCase().trim();
+              const colorRarity = RARITA_COLOR[raritaVal as keyof typeof RARITA_COLOR] ?? "#BBBBCC";
+              // Cerca item locale per stats bonus
+              const localItem   = ITEMS.find(i => i.id === it.id);
+              return (
+                <View style={ss.itemDetailCard}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: norm(12), marginBottom: norm(10) }}>
+                    <Text style={{ fontSize: norm(32) }}>{getCategoriaIcon(catVal)}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[ss.itemName, { fontSize: norm(14), color: colorRarity }]}>{nomeVal}</Text>
+                      <Text style={[ss.itemRarita, { color: colorRarity }]}>{raritaVal.toUpperCase()}</Text>
+                    </View>
+                    <Text style={ss.itemLv}>Lv.{livelloVal}</Text>
+                  </View>
+                  {descVal ? <Text style={{ color: "#888", fontSize: norm(10), marginBottom: norm(10), lineHeight: norm(16) }}>{descVal}</Text> : null}
+                  <View style={{ flexDirection: "row", gap: norm(8), marginBottom: norm(12) }}>
+                    {[
+                      { label: "💰", val: it.prezzo_oro ?? 0 },
+                      { label: "🪙", val: it.prezzo_argento ?? 0 },
+                    ].map(({ label, val }) => (
+                      <View key={label} style={{ backgroundColor: "#111", borderRadius: 8, padding: norm(8), alignItems: "center", flex: 1 }}>
+                        <Text style={{ fontSize: norm(16) }}>{label}</Text>
+                        <Text style={{ color: GOLD, fontWeight: "800", fontSize: norm(11) }}>{val}</Text>
+                      </View>
+                    ))}
+                    {localItem && (
+                      <View style={{ backgroundColor: "#111", borderRadius: 8, padding: norm(8), alignItems: "center", flex: 1 }}>
+                        <Text style={{ fontSize: norm(11), color: "#888" }}>Slot</Text>
+                        <Text style={{ color: PLAT, fontWeight: "700", fontSize: norm(9) }}>{localItem.categoria}</Text>
+                      </View>
+                    )}
+                  </View>
+                  {/* Pulsante Indaga */}
+                  <TouchableOpacity
+                    style={[ss.indagaBtn, indagaLoading && { opacity: 0.6 }]}
+                    onPress={() => eseguiIndaga(it.id)}
+                    disabled={indagaLoading}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={ss.indagaBtnTxt}>{indagaLoading ? "🔍 Indagando..." : "🔍 Indaga"}</Text>
+                  </TouchableOpacity>
+                  {indagaResult ? (
+                    <View style={ss.indagaResult}>
+                      <Text style={ss.indagaResultTxt}>{indagaResult}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })()}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
       {/* ════ MODAL INFO PERSONAGGIO ════ */}
-      <Modal visible={showInfoPG} transparent animationType="fade" onRequestClose={() => setShowInfoPG(false)}>
+      <Modal visible={showInfoPG} transparent animationType="slide" onRequestClose={() => setShowInfoPG(false)}>
         <TouchableOpacity style={si.overlay} activeOpacity={1} onPress={() => setShowInfoPG(false)}>
           <TouchableOpacity activeOpacity={1} onPress={() => {}}>
             <View style={si.popup}>
-              <Text style={si.pgNome}>{p.nome}</Text>
-              <Text style={si.pgLiv}>LIV. {livelloAttuale} • {p.razza?.toUpperCase()}</Text>
-              <View style={si.statsGrid}>
-                <View style={si.statRow}>
-                  <Text style={si.label}>❤️ Vitalità (HP)</Text>
-                  <Text style={si.val}>{p.hp} / {p.hp_max}</Text>
+
+              {/* — Decorazione top — */}
+              <View style={si.topDeco} />
+
+              {/* — Avatar + nome + razza — */}
+              <View style={si.heroHeader}>
+                <View style={si.avatarBig}>
+                  <Text style={si.avatarBigEmoji}>{getAvatarEmoji()}</Text>
+                  <View style={si.lvBadge}>
+                    <Text style={si.lvBadgeTxt}>{livelloAttuale}</Text>
+                  </View>
                 </View>
-                <View style={si.statRow}>
-                  <Text style={si.label}>✨ Energia (MANA)</Text>
-                  <Text style={si.val}>{p.mana} / {p.mana_max}</Text>
-                </View>
-                <View style={si.statRow}>
-                  <Text style={si.label}>💰 Monete d'Oro</Text>
-                  <Text style={[si.val, { color: GOLD }]}>{p.oro}</Text>
-                </View>
-                <View style={si.statRow}>
-                  <Text style={si.label}>💎 Diamanti Astrali</Text>
-                  <Text style={[si.val, { color: "#5DADE2" }]}>{p.diamanti || 0}</Text>
+                <View style={si.heroInfo}>
+                  <Text style={si.pgNome}>{p.nome}</Text>
+                  <Text style={si.pgRazza}>{(p.nome_razza ?? p.razza ?? "—").toUpperCase()}</Text>
+                  <View style={si.expMini}>
+                    <View style={[si.expMiniFill, { width: `${Math.round(expPerc)}%` as `${number}%` }]} />
+                  </View>
+                  <Text style={si.expMiniTxt}>{Math.round(expPerc)}% al prossimo livello</Text>
                 </View>
               </View>
+
+              {/* — Sezione Stats Base — */}
+              <Text style={si.sectionLabel}>⚔️ STATISTICHE BASE</Text>
+              <View style={si.statsGrid}>
+                {[
+                  { k: "FOR", v: p.for ?? 0,  color: "#E74C3C" },
+                  { k: "INT", v: p.int ?? 0,  color: "#3498DB" },
+                  { k: "VEL", v: p.vel ?? 0,  color: "#2ECC71" },
+                  { k: "COS", v: p.cos ?? 0,  color: "#E67E22" },
+                  { k: "LUK", v: p.luk ?? 0,  color: "#9B59B6" },
+                ].map(({ k, v, color }) => (
+                  <View key={k} style={si.statPill}>
+                    <Text style={[si.statPillKey, { color }]}>{k}</Text>
+                    <Text style={si.statPillVal}>{v}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* — Sezione Record — */}
+              <Text style={si.sectionLabel}>📊 RECORD</Text>
+              <View style={si.recordGrid}>
+                <View style={si.recordCell}>
+                  <Text style={si.recordIcon}>👣</Text>
+                  <Text style={si.recordVal}>{p.passi ?? 0}</Text>
+                  <Text style={si.recordLbl}>Passi</Text>
+                </View>
+                <View style={si.recordCell}>
+                  <Text style={si.recordIcon}>💀</Text>
+                  <Text style={si.recordVal}>{p.npc_uccisi ?? 0}</Text>
+                  <Text style={si.recordLbl}>Sconfitti</Text>
+                </View>
+                <View style={si.recordCell}>
+                  <Text style={si.recordIcon}>📜</Text>
+                  <Text style={si.recordVal}>{p.quest_completate?.length ?? 0}</Text>
+                  <Text style={si.recordLbl}>Quest</Text>
+                </View>
+                <View style={si.recordCell}>
+                  <Text style={si.recordIcon}>🏆</Text>
+                  <Text style={si.recordVal}>{p.tornei_vinti ?? 0}</Text>
+                  <Text style={si.recordLbl}>Tornei</Text>
+                </View>
+              </View>
+
+              {/* — Bottone scheda eroe — */}
               <TouchableOpacity style={si.btnEroe} onPress={() => { setShowInfoPG(false); router.push("/menu-principale/Eroe"); }}>
+                <Ionicons name="person" size={norm(13)} color={GOLD} />
                 <Text style={si.btnEroeTxt}>SCHEDA COMPLETA EROE</Text>
               </TouchableOpacity>
+
+              <Text style={si.versionTxt}>Client v{APP_VERSION}</Text>
             </View>
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
 
-      {/* ════ MODAL CONFERMA ELIMINAZIONE ════ */}
-      <Modal visible={showElimina} transparent animationType="fade" onRequestClose={() => setShowElimina(false)}>
-        <View style={se.overlay}>
-          <View style={se.box}>
-            <View style={se.warnCircle}><Text style={se.icon}>⚠️</Text></View>
-            <Text style={se.title}>CANCELLAZIONE DEFINITIVA</Text>
-            <Text style={se.body}>Sei sicuro di voler eliminare questo eroe? L'azione rimuoverà per sempre tutti i progressi e gli oggetti.</Text>
-            <View style={se.btns}>
-              <TouchableOpacity style={se.btnAnnulla} onPress={() => setShowElimina(false)}>
-                <Text style={se.btnAnnullaTxt}>SALVA EROE</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[se.btnConferma, eliminando && { opacity: 0.5 }]}
-                onPress={confermaElimina}
-                disabled={eliminando}
-              >
-                <Text style={se.btnConfermaTxt}>{eliminando ? "ELIMINAZIONE..." : "CONFERMA"}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* ════ CONFERMA ELIMINAZIONE — da Pop-Up.tsx ════ */}
+      <ConfirmPopUp
+        visible={showElimina}
+        titolo="CANCELLAZIONE DEFINITIVA"
+        corpo="Sei sicuro di voler eliminare questo eroe? L'azione rimuoverà per sempre tutti i progressi e gli oggetti."
+        labelConferma={eliminando ? "ELIMINAZIONE..." : "CONFERMA"}
+        labelAnnulla="SALVA EROE"
+        loading={eliminando}
+        onConferma={confermaElimina}
+        onAnnulla={() => setShowElimina(false)}
+      />
     </View>
   );
 }
@@ -391,6 +543,20 @@ const ss = StyleSheet.create({
   itemName:         { color: PLAT, fontWeight: "700", fontSize: norm(12) },
   itemRarita:       { fontSize: norm(9), fontWeight: "800", marginTop: 1, letterSpacing: 0.5 },
   itemLv:           { color: DIM, fontSize: norm(9), fontWeight: "800" },
+  itemDetailCard: {
+    backgroundColor: PANEL_BG, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
+    padding: norm(20), margin: norm(20), maxWidth: W - norm(40),
+  },
+  indagaBtn: {
+    backgroundColor: "#1A1A2E", borderRadius: 10, borderWidth: 1, borderColor: GOLD + "55",
+    paddingVertical: norm(12), alignItems: "center", marginTop: norm(4),
+  },
+  indagaBtnTxt: { color: GOLD, fontWeight: "900", fontSize: norm(13), letterSpacing: 0.5 },
+  indagaResult: {
+    marginTop: norm(10), backgroundColor: "#0A0A14", borderRadius: 10,
+    borderWidth: 1, borderColor: "rgba(78,205,196,0.3)", padding: norm(12),
+  },
+  indagaResultTxt: { color: "#4ECDC4", fontSize: norm(11), lineHeight: norm(18) },
 });
 
 const s = StyleSheet.create({
@@ -400,7 +566,7 @@ const s = StyleSheet.create({
     borderBottomColor: "rgba(255,255,255,0.04)",
     zIndex: 999,
     elevation: 999,
-    paddingTop: Platform.OS === "ios" ? norm(35) : norm(10),
+    paddingTop: Platform.OS === "ios" ? norm(35) : norm(22),
     paddingBottom: norm(10),
   },
   topControlsRow: {
@@ -438,16 +604,43 @@ const s = StyleSheet.create({
 });
 
 const si = StyleSheet.create({
-  overlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.8)", justifyContent: "center", alignItems: "center" },
-  popup:     { width: W * 0.8, backgroundColor: PANEL_BG, borderRadius: 16, borderWidth: 1, borderColor: BORDER, padding: 20, alignItems: "center" },
-  pgNome:    { color: PLAT, fontSize: norm(16), fontWeight: "900", letterSpacing: 0.5 },
-  pgLiv:     { color: GOLD, fontSize: norm(10), fontWeight: "700", marginBottom: 20, marginTop: 2, letterSpacing: 1 },
-  statsGrid: { width: "100%", gap: 8, marginBottom: 20 },
-  statRow:   { flexDirection: "row", justifyContent: "space-between", backgroundColor: "#191A24", padding: 12, borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.02)" },
-  label:     { color: DIM, fontSize: norm(11), fontWeight: "600" },
-  val:       { color: PLAT, fontSize: norm(11), fontWeight: "800" },
-  btnEroe:   { backgroundColor: "rgba(230,161,92,0.1)", width: "100%", padding: 14, borderRadius: 10, alignItems: "center", borderWidth: 1, borderColor: "rgba(230,161,92,0.3)" },
-  btnEroeTxt: { color: GOLD, fontWeight: "900", fontSize: norm(11), letterSpacing: 1 },
+  overlay:       { flex: 1, backgroundColor: "rgba(0,0,0,0.82)", justifyContent: "center", alignItems: "center" },
+  popup:         { width: W * 0.88, backgroundColor: "#0F0F18", borderRadius: 20, borderWidth: 1, borderColor: "rgba(230,161,92,0.25)", overflow: "hidden", paddingBottom: 18 },
+  topDeco:       { height: 4, width: "100%", backgroundColor: GOLD, marginBottom: 18 },
+
+  // — Hero header —
+  heroHeader:    { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 18, marginBottom: 18 },
+  avatarBig:     { width: norm(62), height: norm(62), borderRadius: norm(31), backgroundColor: "#191A24", borderWidth: 2, borderColor: GOLD, alignItems: "center", justifyContent: "center", position: "relative" },
+  avatarBigEmoji:{ fontSize: norm(28) },
+  lvBadge:       { position: "absolute", bottom: -norm(4), right: -norm(4), backgroundColor: GOLD, borderRadius: norm(10), paddingHorizontal: norm(6), paddingVertical: norm(2), borderWidth: 1.5, borderColor: "#0F0F18" },
+  lvBadgeTxt:    { color: "#000", fontSize: norm(9), fontWeight: "900" },
+  heroInfo:      { flex: 1, gap: 3 },
+  pgNome:        { color: PLAT, fontSize: norm(15), fontWeight: "900", letterSpacing: 0.4 },
+  pgRazza:       { color: GOLD, fontSize: norm(9), fontWeight: "700", letterSpacing: 1.5, opacity: 0.85 },
+  expMini:       { height: 4, width: "100%", backgroundColor: "#1A1A26", borderRadius: 2, marginTop: 5, overflow: "hidden" },
+  expMiniFill:   { height: "100%", backgroundColor: GOLD, borderRadius: 2 },
+  expMiniTxt:    { color: DIM, fontSize: norm(8), marginTop: 3, fontWeight: "600" },
+
+  // — Section label —
+  sectionLabel:  { color: DIM, fontSize: norm(8), fontWeight: "900", letterSpacing: 2, paddingHorizontal: 18, marginBottom: 8 },
+
+  // — Stats grid (pillole) —
+  statsGrid:     { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 18, marginBottom: 16 },
+  statPill:      { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#191A24", borderRadius: norm(8), paddingHorizontal: norm(10), paddingVertical: norm(7), borderWidth: 1, borderColor: "rgba(255,255,255,0.04)", flex: 1, minWidth: "28%" },
+  statPillKey:   { fontSize: norm(9), fontWeight: "900", letterSpacing: 0.5 },
+  statPillVal:   { color: PLAT, fontSize: norm(13), fontWeight: "900", marginLeft: "auto" },
+
+  // — Record grid —
+  recordGrid:    { flexDirection: "row", paddingHorizontal: 18, gap: 8, marginBottom: 18 },
+  recordCell:    { flex: 1, alignItems: "center", backgroundColor: "#191A24", borderRadius: norm(10), paddingVertical: norm(10), borderWidth: 1, borderColor: "rgba(255,255,255,0.03)", gap: 3 },
+  recordIcon:    { fontSize: norm(16) },
+  recordVal:     { color: GOLD_LIGHT, fontSize: norm(14), fontWeight: "900" },
+  recordLbl:     { color: DIM, fontSize: norm(7), fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5 },
+
+  // — Bottone —
+  btnEroe:       { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: "rgba(230,161,92,0.08)", marginHorizontal: 18, paddingVertical: norm(13), borderRadius: 12, borderWidth: 1, borderColor: "rgba(230,161,92,0.28)" },
+  btnEroeTxt:    { color: GOLD, fontWeight: "900", fontSize: norm(11), letterSpacing: 1 },
+  versionTxt:    { color: "#2A2A38", fontSize: norm(8), fontWeight: "700", textAlign: "center", marginTop: 8, letterSpacing: 0.5 },
 });
 
 const sm = StyleSheet.create({
@@ -462,16 +655,4 @@ const sm = StyleSheet.create({
   closeTxt: { color: DIM, fontSize: norm(10), fontWeight: "800", letterSpacing: 1 },
 });
 
-const se = StyleSheet.create({
-  overlay:       { flex: 1, backgroundColor: "rgba(0,0,0,0.9)", justifyContent: "center", alignItems: "center", padding: 20 },
-  box:           { backgroundColor: PANEL_BG, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,77,77,0.3)", padding: norm(20), width: "100%", alignItems: "center" },
-  warnCircle:    { width: 50, height: 50, borderRadius: 25, backgroundColor: "rgba(255,77,77,0.1)", alignItems: "center", justifyContent: "center", marginBottom: 15 },
-  icon:          { fontSize: 20 },
-  title:         { color: ROSSO, fontSize: norm(14), fontWeight: "900", marginBottom: 8, letterSpacing: 1 },
-  body:          { color: DIM, fontSize: norm(11), textAlign: "center", marginBottom: 20, lineHeight: 16 },
-  btns:          { flexDirection: "row", gap: 10 },
-  btnAnnulla:    { flex: 1, height: 42, backgroundColor: "#191A24", borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  btnAnnullaTxt: { color: PLAT, fontWeight: "700", fontSize: norm(11) },
-  btnConferma:   { flex: 1, height: 42, backgroundColor: ROSSO, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  btnConfermaTxt: { color: "#FFF", fontWeight: "900", fontSize: norm(11) },
-});
+// se rimosso — usa ConfirmPopUp da Pop-Up.tsx

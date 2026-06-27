@@ -18,7 +18,7 @@ const DIM = "#888";
 const CONFIRM_GREEN = "#2ECC71"; // Verde per la conferma
 
 const STAT_COLORS: Record<string, string> = {
-  for: "#E74C3C", int: "#3498DB", vel: "#2ECC71", res: "#95A5A6", luk: "#F1C40F",
+  for: "#E74C3C", int: "#3498DB", vel: "#2ECC71", cos: "#95A5A6", luk: "#F1C40F",
 };
 
 function StatBar({ label, value, color }: { label: string; value: number; color: string }) {
@@ -53,7 +53,7 @@ function RazzaCard({
         <StatBar label="FOR" value={razza.for} color={STAT_COLORS.for} />
         <StatBar label="INT" value={razza.int} color={STAT_COLORS.int} />
         <StatBar label="VEL" value={razza.vel} color={STAT_COLORS.vel} />
-        <StatBar label="RES" value={razza.res} color={STAT_COLORS.res} />
+        <StatBar label="COS" value={razza.cos} color={STAT_COLORS.cos} />
         <StatBar label="LUK" value={razza.luk} color={STAT_COLORS.luk} />
       </View>
       <View style={s.cardMeta}>
@@ -132,7 +132,7 @@ export default function CreazionePersonaggio() {
                 <ActivityIndicator size="large" color={GOLD} />
                 <Text style={{ color: DIM, marginTop: 12, fontSize: 13 }}>Caricamento razze…</Text>
               </View>
-            ) : RAZZE.map((r) => (
+            ) : RAZZE.filter(r => r.tipo === "Personaggio").map((r) => (
               <RazzaCard
                 key={r.id}
                 razza={r}

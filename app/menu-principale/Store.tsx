@@ -1,31 +1,33 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Alert, Dimensions, PixelRatio, Modal, FlatList,
+  Alert, Dimensions, PixelRatio, Modal, TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
-import { ITEMS, RARITA_COLOR } from "@/lib/data/items";
+import { ARGENTO_PER_ORO } from "@/lib/firestore";
+import { ITEMS, RARITA_COLOR, SLOT_MAP, getCategoriaIcon, fetchItemsFromFirestore } from "@/lib/data/items";
 import type { Item } from "@/lib/data/items";
-import { getNpcByLuogo, fetchNpcsFromFirestore } from "@/lib/data/luoghi";
-import type { NpcRecord } from "@/lib/data/luoghi";
+import { getNpcByLuogo, fetchNpcsFromFirestore } from "@/lib/data/Npc";
+import type { NpcRecord } from "@/lib/data/Npc";
+import {
+  aggiungiItem,
+  formatBonus,
+  COSTO_RIPOSO_NPC,
+  calcolaCuraConCibo,
+  calcolaStatTotali,
+  formatNum,
+  formatFull,
+} from "@/components/Condivisi/Formulario";
+import { P } from "@/src/theme";
 
 const { width: W, height: H } = Dimensions.get("window");
 // Normalizza le dimensioni in base alla larghezza dello schermo
 const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
-// Palette dark fantasy — identica a Home
-const BG      = "#050508";
-const GOLD    = "#C9A84C";
-const GOLD_LT = "#E8C97A";
-const BORDER  = "rgba(201,168,76,0.18)";
-const BORDER2 = "rgba(201,168,76,0.08)";
-const TEXT    = "#EDE8DC";
-const DIM     = "#4A4540";
-const DIM2    = "#6B6560";
-const PANEL   = "#0A0A0E";
-const ROSSO   = "#C0392B";
-const VERDE   = "#27AE60";
+// Palette dark fantasy — da theme.ts, fonte unica
+const { BG, GOLD, GOLD_LT, BORDER, BORDER2, TEXT, DIM, DIM2,
+        PANEL, ROSSO, VERDE_LT: VERDE } = P;
 
 type TabPrincipale = "Generale" | "NPC" | "Premium";
 const TABS: TabPrincipale[] = ["Generale", "NPC", "Premium"];
@@ -50,48 +52,92 @@ const RARITA_ORDER: Record<string, number> = {
   Nobile: 5, Epico: 6, Leggendario: 7, Etereo: 8, Ancestrale: 9,
 };
 
-// Mappa categoria → slot equipaggiamento personaggio
-const CATEGORIA_SLOT: Partial<Record<CategoriaItem, string>> = {
-  ARMA: "arma", CORAZZA: "corazza", ANELLO: "anello", COLLANA: "collana",
-  GUANTI: "guanti", STIVALI: "stivali", ELMO: "elmo", GAMBALI: "gambali", SCUDO: "scudo",
-};
 
 // Chiavi stat confrontabili nel modal dettaglio
 const STAT_KEYS: Array<{ key: keyof Item; label: string }> = [
   { key: "bonus_for", label: "FOR" }, { key: "bonus_int", label: "INT" },
-  { key: "bonus_vel", label: "VEL" }, { key: "bonus_res", label: "RES" },
+  { key: "bonus_vel", label: "VEL" }, { key: "bonus_cos", label: "COS" },
   { key: "bonus_luk", label: "LUK" }, { key: "bonus_hp",  label: "HP"  },
   { key: "bonus_man", label: "MP"  }, { key: "cura_hp",   label: "CURA" },
-  { key: "bonus_dif", label: "DIF" }, { key: "bonus_atk", label: "ATK" },
 ];
 
 type SortCol = "nome" | "rarita" | "stats" | "val" | null;
 type SortDir = "asc" | "desc";
+
+// Mappa Ruolo NPC → categorie item vendibili
+const RUOLO_CATEGORIE: Record<string, string[]> = {
+  "Armaiolo":     ["ARMA", "SCUDO"],
+  "Fabbro":       ["ARMA", "SCUDO", "GUANTI"],
+  "Alchimista":   ["CONSUMABILE", "UTILITA"],
+  "Erborista":    ["CONSUMABILE"],
+  "Farmacista":   ["CONSUMABILE"],
+  "Gioielliere":  ["ANELLO", "COLLANA"],
+  "Sarto":        ["CORAZZA", "ELMO", "GAMBALI", "STIVALI", "GUANTI"],
+  "Armatura":     ["CORAZZA", "ELMO", "GAMBALI", "STIVALI"],
+  "Mercante":     ["ARMA", "CORAZZA", "CONSUMABILE", "UTILITA", "ANELLO", "COLLANA"],
+  "Fornitore":    ["CONSUMABILE", "UTILITA"],
+  "Commerciante": ["ARMA", "CORAZZA", "CONSUMABILE", "UTILITA"],
+};
+
+// Shuffle deterministico con seed per bancone giornaliero
+function seedRandom(seed: string): () => number {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x9e3779b9);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h = (h ^ (h >>> 16)) >>> 0;
+  return () => {
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    h = (h ^ (h >>> 16)) >>> 0;
+    return h / 0xffffffff;
+  };
+}
+
+function seedShuffle<T>(arr: T[], seed: string): T[] {
+  const rng = seedRandom(seed);
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 
 export default function Store() {
   const { personaggio, aggiornaStat } = useAuth();
 
   // Stato tab principale
   const [tab, setTab]                     = useState<TabPrincipale>("Generale");
-  // Categoria selezionata nel tab generale
+  // Categoria selezionata nel tab generale (usata solo per dettaglio)
   const [catSel, setCatSel]               = useState<CategoriaItem | null>(null);
   // Filtro rarità attivo
   const [raritaFilter, setRaritaFilter]   = useState<RaritaFilter>("Tutti");
   // Item aperto nel modal dettaglio
   const [itemDettaglio, setItemDettaglio] = useState<Item | null>(null);
+  // Valuta acquisto item dettaglio ("argento"|"oro"|"diamanti")
+  const [valutaAcquisto, setValutaAcquisto] = useState<"argento" | "oro" | "diamanti">("argento");
   // ID item in acquisto
   const [acquistando, setAcquistando]     = useState<string | null>(null);
   // NPC selezionato
   const [npcSel, setNpcSel]               = useState<NpcRecord | null>(null);
   // Visibilità modal negozio NPC
   const [showNegozio, setShowNegozio]     = useState(false);
+  // NPC con acquisto già effettuato questa sessione (max 1 per NPC)
+  const [acquistatiNpc, setAcquistatiNpc] = useState<Record<string, boolean>>({});
   // Colonna sorting attiva
   const [sortCol, setSortCol]             = useState<SortCol>(null);
   // Direzione sorting
   const [sortDir, setSortDir]             = useState<SortDir>("asc");
+  // Modal Banca
+  const [showBanca, setShowBanca]           = useState(false);
+  // Direzione conversione: "ag2oro" | "oro2ag"
+  const [bancaDir, setBancaDir]             = useState<"ag2oro" | "oro2ag">("ag2oro");
+  // Input unico conversione
+  const [bancaInput, setBancaInput]         = useState("");
 
   // Carica NPC da Firestore (no-op se già caricati da Home.tsx)
-  useEffect(() => { fetchNpcsFromFirestore(); }, []);
+  useEffect(() => { fetchNpcsFromFirestore(); fetchItemsFromFirestore(); }, []);
 
   if (!personaggio) return null;
   const p = personaggio;
@@ -100,10 +146,23 @@ export default function Store() {
   const npcPresenti = getNpcByLuogo(p.loc_attuale ?? "Loc_0002");
   const npcNegozi   = npcPresenti.filter((n) => n.tipo === "Negozio");
 
-  // Item esposti dall'NPC selezionato
-  const itemsNegozio = npcSel?.id === "npc_barnaby"
-    ? ITEMS.filter((i) => i && i.consumabile).slice(0, 4)
-    : ITEMS.filter((i) => i && !i.consumabile).slice(0, 6);
+  // Bancone NPC: 5 item giornalieri per ruolo, filtrati per livello
+  const itemsNegozio = useMemo(() => {
+    if (!npcSel || npcSel.id === "npc_barnaby") return [];
+    const today = new Date().toISOString().slice(0, 10);
+    const seed  = `${npcSel.id}_${today}`;
+    // Categorie ammesse per il ruolo NPC (default: tutto se ruolo sconosciuto)
+    const catList = RUOLO_CATEGORIE[npcSel.ruolo];
+    const eligible = ITEMS.filter((i) => {
+      if (!i) return false;
+      if (catList) {
+        const match = catList.some(c => i.categoria.toUpperCase() === c.toUpperCase());
+        if (!match) return false;
+      }
+      return (i.livello_min ?? 0) <= p.livello + 10;
+    });
+    return seedShuffle(eligible, seed).slice(0, 5);
+  }, [npcSel, p.livello]);
 
   // Item filtrati, ordinati per la categoria selezionata
   const itemsCategoria: Item[] = useMemo(() => {
@@ -118,7 +177,7 @@ export default function Store() {
     } else if (sortCol === "rarita") {
       lista = [...lista].sort((a, b) => { const d = (RARITA_ORDER[a.rarita] ?? 0) - (RARITA_ORDER[b.rarita] ?? 0); return sortDir === "asc" ? d : -d; });
     } else if (sortCol === "stats") {
-      const sum = (i: Item) => (i.bonus_for ?? 0) + (i.bonus_int ?? 0) + (i.bonus_vel ?? 0) + (i.bonus_res ?? 0) + (i.bonus_luk ?? 0) + (i.bonus_hp ?? 0) + (i.bonus_man ?? 0) + (i.cura_hp ?? 0);
+      const sum = (i: Item) => (i.bonus_for ?? 0) + (i.bonus_int ?? 0) + (i.bonus_vel ?? 0) + (i.bonus_cos ?? 0) + (i.bonus_luk ?? 0) + (i.bonus_hp ?? 0) + (i.bonus_man ?? 0) + (i.cura_hp ?? 0);
       lista = [...lista].sort((a, b) => sortDir === "asc" ? sum(a) - sum(b) : sum(b) - sum(a));
     } else if (sortCol === "val") {
       lista = [...lista].sort((a, b) => sortDir === "asc" ? (a.prezzo_oro ?? 0) - (b.prezzo_oro ?? 0) : (b.prezzo_oro ?? 0) - (a.prezzo_oro ?? 0));
@@ -128,12 +187,134 @@ export default function Store() {
     return lista;
   }, [catSel, raritaFilter, sortCol, sortDir]);
 
+  // ── BOTTEGA GIORNALIERA: 6 item, rarità Comune→Nobile ──────────────────
+  const TASSO_CAMBIO = ARGENTO_PER_ORO; // da firestore.ts — fonte unica
+
+  // formatNum da Formulario.ts — abbreviato (K/M/m) per header e card
+  // formatFull da Formulario.ts — con punti (1.500.000) per i popup
+  const fmtVal = formatNum;
+
+  const itemsBottega: Item[] = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const seed  = `bottega_${today}`;
+    const SLOT_RARITA: Array<{ min: number; max: number }> = [
+      { min: 1, max: 2 }, { min: 1, max: 2 }, // 2 Comune/Insolito
+      { min: 3, max: 4 }, { min: 3, max: 4 }, // 2 Raro/Eletto
+      { min: 5, max: 5 }, { min: 2, max: 5 }, // 1 Nobile + 1 wildcard
+    ];
+    const eligible = ITEMS.filter(i => i && (RARITA_ORDER[i.rarita] ?? 0) <= 5 && (i.livello_min ?? 0) <= p.livello + 15);
+    const shuffled = seedShuffle(eligible, seed);
+    const result: Item[] = [];
+    for (const slot of SLOT_RARITA) {
+      const match = shuffled.find(i => {
+        const r = RARITA_ORDER[i.rarita] ?? 0;
+        return r >= slot.min && r <= slot.max && !result.find(x => x.id === i.id);
+      });
+      if (match) result.push(match);
+    }
+    // Se mancano slot, riempi con qualsiasi eligible non ancora scelto
+    if (result.length < 6) {
+      shuffled.forEach(i => { if (result.length < 6 && !result.find(x => x.id === i.id)) result.push(i); });
+    }
+    return result;
+  }, [p.livello]);
+
+  // ── MERCATO OSCURO: 3 item, rarità Epico+ ───────────────────────────────
+  const itemsMercato: Item[] = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const seed  = `mercato_${today}`;
+    const eligible = ITEMS.filter(i => i && (RARITA_ORDER[i.rarita] ?? 0) >= 6);
+    return seedShuffle(eligible, seed).slice(0, 3);
+  }, []);
+
+  // Prezzo Bottega in argento (fallback su prezzo_oro * 10 se prezzo_argento === 0)
+  function prezzoBottega(item: Item): number {
+    return item.prezzo_argento > 0 ? item.prezzo_argento : item.prezzo_oro * 10;
+  }
+  // Prezzo Mercato: usa oro per Epico/Leggendario, diamanti per Etereo/Ancestrale
+  function prezzoMercato(item: Item): { val: number; valuta: "oro" | "diamanti" } {
+    const r = RARITA_ORDER[item.rarita] ?? 0;
+    if (r >= 8) return { val: item.prezzo_diamanti > 0 ? item.prezzo_diamanti : 5, valuta: "diamanti" };
+    return { val: item.prezzo_oro > 0 ? item.prezzo_oro : 100, valuta: "oro" };
+  }
+
+  // Numero stelle per rarità (stile Clash Royale)
+  function raritaStelle(rarita: string): string {
+    const r = RARITA_ORDER[rarita] ?? 0;
+    if (r <= 1) return "★";
+    if (r <= 2) return "★★";
+    if (r <= 3) return "★★★";
+    if (r <= 4) return "★★★★";
+    if (r <= 5) return "★★★★★";
+    return "✦✦✦";
+  }
+
+  // Acquisto bottega (argento)
+  async function compraBottega(item: Item) {
+    const prezzo = prezzoBottega(item);
+    if (p.argento < prezzo) { Alert.alert("Argento insufficiente", `Servono ${prezzo} Ag.`); return; }
+    setAcquistando(item.id);
+    try {
+      await aggiornaStat({ argento: p.argento - prezzo, inventario: aggiungiItem(p.inventario, item.id) });
+      Alert.alert("Acquistato!", `${item.nome} aggiunto all'inventario.`);
+    } catch { Alert.alert("Errore", "Transazione fallita."); }
+    finally { setAcquistando(null); }
+  }
+
+  // Acquisto mercato oscuro (oro o diamanti)
+  async function compraMercato(item: Item) {
+    const { val, valuta } = prezzoMercato(item);
+    if (valuta === "oro" && p.oro < val) { Alert.alert("Oro insufficiente", `Servono ${val} Oro.`); return; }
+    if (valuta === "diamanti" && p.diamanti < val) { Alert.alert("Diamanti insufficienti", `Servono ${val} 💎.`); return; }
+    setAcquistando(item.id);
+    try {
+      const update: any = { inventario: aggiungiItem(p.inventario, item.id) };
+      if (valuta === "oro") update.oro = (p.oro ?? 0) - val;
+      else update.diamanti = (p.diamanti ?? 0) - val;
+      await aggiornaStat(update);
+      Alert.alert("Acquistato!", `${item.nome} aggiunto all'inventario.`);
+    } catch { Alert.alert("Errore", "Transazione fallita."); }
+    finally { setAcquistando(null); }
+  }
+
+  // Conversione valute Banca (unica funzione per entrambe le direzioni)
+  async function convertiBanca() {
+    const val = parseInt(bancaInput, 10);
+    if (isNaN(val) || val <= 0) { Alert.alert("Importo non valido"); return; }
+    if (bancaDir === "ag2oro") {
+      if (val > p.argento) { Alert.alert("Argento insufficiente"); return; }
+      if (val < TASSO_CAMBIO) { Alert.alert("Minimo", `Minimo ${TASSO_CAMBIO} Ag per 1 Oro.`); return; }
+      const oroOttenuto = Math.floor(val / TASSO_CAMBIO);
+      await aggiornaStat({ argento: p.argento - oroOttenuto * TASSO_CAMBIO, oro: (p.oro ?? 0) + oroOttenuto });
+      setBancaInput("");
+      Alert.alert("✅ Conversione", `${oroOttenuto * TASSO_CAMBIO} Ag → ${oroOttenuto} Oro`);
+    } else {
+      if (val > (p.oro ?? 0)) { Alert.alert("Oro insufficiente"); return; }
+      const agOttenuto = val * TASSO_CAMBIO;
+      await aggiornaStat({ oro: (p.oro ?? 0) - val, argento: p.argento + agOttenuto });
+      setBancaInput("");
+      Alert.alert("✅ Conversione", `${val} Oro → ${agOttenuto} Ag`);
+    }
+  }
+
+  // Calcola il risultato preview della conversione
+  const bancaPreview = (() => {
+    const val = parseInt(bancaInput, 10);
+    if (isNaN(val) || val <= 0) return "—";
+    if (bancaDir === "ag2oro") {
+      const oro = Math.floor(val / TASSO_CAMBIO);
+      return oro > 0 ? `${oro} Oro` : "< 1 Oro";
+    } else {
+      return `${(val * TASSO_CAMBIO).toLocaleString()} Ag`;
+    }
+  })();
+
   // Item equipaggiato nello stesso slot dell'item in dettaglio
   const itemEquipaggiato: Item | null = useMemo(() => {
     if (!itemDettaglio) return null;
-    const slot = CATEGORIA_SLOT[itemDettaglio.categoria as CategoriaItem];
-    if (!slot) return null;
-    const idEquip = (p as any)[slot];
+    const slotKey = SLOT_MAP[itemDettaglio.slot_equip];
+    if (!slotKey) return null;
+    const idEquip = p.equip[slotKey];
     if (!idEquip) return null;
     return ITEMS.find((i) => i && i.id === idEquip) ?? null;
   }, [itemDettaglio, p]);
@@ -150,61 +331,70 @@ export default function Store() {
     return sortDir === "asc" ? " ↑" : " ↓";
   }
 
-  // Aggiunge o incrementa item nell'inventario
-  function addItemInv(itemId: string) {
-    const inv = [...p.inventario];
-    const idx = inv.findIndex((s) => s.id_item === itemId);
-    if (idx >= 0) inv[idx] = { ...inv[idx], quantita: inv[idx].quantita + 1 };
-    else inv.push({ id_item: itemId, quantita: 1, assicurato: false });
-    return inv;
-  }
-
-  // Acquisto dal negozio generale
+  // Acquisto dal modal dettaglio (valuta dinamica)
   async function compra(item: Item) {
-    if (p.argento < item.prezzo_oro) { Alert.alert("Argento insufficiente", `Servono ${item.prezzo_oro} Ag.`); return; }
+    const valuta = valutaAcquisto;
+    const prezzo = valuta === "argento" ? (item.prezzo_argento > 0 ? item.prezzo_argento : item.prezzo_oro * 10)
+                 : valuta === "oro"     ? item.prezzo_oro
+                 : item.prezzo_diamanti;
+    if (valuta === "argento" && p.argento < prezzo) { Alert.alert("Argento insufficiente", `Servono ${prezzo} Ag.`); return; }
+    if (valuta === "oro"     && (p.oro ?? 0) < prezzo) { Alert.alert("Oro insufficiente", `Servono ${prezzo} Oro.`); return; }
+    if (valuta === "diamanti" && (p.diamanti ?? 0) < prezzo) { Alert.alert("Diamanti insufficienti", `Servono ${prezzo} 💎.`); return; }
     setAcquistando(item.id);
     try {
-      await aggiornaStat({ argento: p.argento - item.prezzo_oro, inventario: addItemInv(item.id) });
+      const update: any = { inventario: aggiungiItem(p.inventario, item.id) };
+      if (valuta === "argento") update.argento = p.argento - prezzo;
+      else if (valuta === "oro") update.oro = (p.oro ?? 0) - prezzo;
+      else update.diamanti = (p.diamanti ?? 0) - prezzo;
+      await aggiornaStat(update);
       Alert.alert("Acquistato!", `${item.nome} aggiunto all'inventario.`);
       setItemDettaglio(null);
     } catch { Alert.alert("Errore", "Transazione fallita."); }
     finally { setAcquistando(null); }
   }
 
-  // Acquisto da negozio NPC
+  // Acquisto da negozio NPC (max 1 per sessione per NPC)
   async function compraItemNpc(id: string, prezzo: number) {
+    if (!npcSel) return;
+    if (acquistatiNpc[npcSel.id]) {
+      Alert.alert("Limite raggiunto", "Puoi acquistare solo un oggetto da questo NPC per sessione.");
+      return;
+    }
     if (p.argento < prezzo) { Alert.alert("Argento insufficiente", `Servono ${prezzo} Ag.`); return; }
-    await aggiornaStat({ argento: p.argento - prezzo, inventario: addItemInv(id) });
-    Alert.alert("Acquistato!", "Item aggiunto all'inventario.");
+    await aggiornaStat({ argento: p.argento - prezzo, inventario: aggiungiItem(p.inventario, id) });
+    setAcquistatiNpc(prev => ({ ...prev, [npcSel.id]: true }));
+    Alert.alert("Acquistato!", "Item aggiunto all'inventario. Torna domani per nuovi articoli.");
+    setShowNegozio(false);
+    setNpcSel(null);
   }
 
   // Riposo dalla locanda
   async function riposa() {
-    if (p.argento < 10) { Alert.alert("Argento insufficiente", "Servono 10 Ag per riposare."); return; }
-    await aggiornaStat({ vigore: p.vigore_max, argento: p.argento - 10 });
-    Alert.alert("Riposato!", "Vigore al 100%. -10 Ag.");
+    if (p.argento < COSTO_RIPOSO_NPC) { Alert.alert("Argento insufficiente", `Servono ${COSTO_RIPOSO_NPC} Ag per riposare.`); return; }
+    await aggiornaStat({ vigore: p.vigore_max, argento: p.argento - COSTO_RIPOSO_NPC });
+    Alert.alert("Riposato!", `Vigore al 100%. -${COSTO_RIPOSO_NPC} Ag.`);
     setShowNegozio(false);
   }
 
-  // Pasto dalla locanda: ripristina HP
+  // Guaritore locanda: ripristina HP completo, costo proporzionale agli HP mancanti
+  function costoGuaritore(): number {
+    const hpMax = calcolaStatTotali(p).hp_max;
+    const hpMancanti = Math.max(0, hpMax - p.hp);
+    return Math.max(10, Math.ceil(hpMancanti / 30));
+  }
+
   async function mangia() {
-    await aggiornaStat({ hp: Math.min(p.hp + Math.floor(p.hp_max * 0.1), p.hp_max) });
-    Alert.alert("Pasto", "HP +10%.");
+    const hpMax = calcolaStatTotali(p).hp_max;
+    const hpMancanti = Math.max(0, hpMax - p.hp);
+    if (hpMancanti === 0) { Alert.alert("HP al massimo!", "Non hai bisogno di cure."); return; }
+    const costo = costoGuaritore();
+    if (p.argento < costo) {
+      Alert.alert("Argento insufficiente", `Servono ${costo} Ag per ripristinare ${hpMancanti} HP.`);
+      return;
+    }
+    await aggiornaStat({ hp: hpMax, argento: p.argento - costo });
+    Alert.alert("✅ Curato!", `HP ripristinati al massimo.\n-${costo} Ag`);
     setShowNegozio(false);
-  }
-
-  // Stringa riassuntiva bonus item
-  function formatBonus(item: Item): string {
-    const parts: string[] = [];
-    if (item.bonus_for) parts.push(`+${item.bonus_for} FOR`);
-    if (item.bonus_int) parts.push(`+${item.bonus_int} INT`);
-    if (item.bonus_vel) parts.push(`+${item.bonus_vel} VEL`);
-    if (item.bonus_res) parts.push(`+${item.bonus_res} RES`);
-    if (item.bonus_luk) parts.push(`+${item.bonus_luk} LUK`);
-    if (item.bonus_hp)  parts.push(`+${item.bonus_hp} HP`);
-    if (item.bonus_man) parts.push(`+${item.bonus_man} MP`);
-    if (item.cura_hp)   parts.push(`+${item.cura_hp} cura`);
-    return parts.join("  ") || item.effetto || "—";
   }
 
   // Modal dettaglio item con tabella stats comparativa
@@ -220,7 +410,7 @@ export default function Store() {
       <>
         {/* Avatar item con bordo colorato per rarità */}
         <View style={[s.modalAvatar, { borderColor: rc }]}>
-          <Text style={{ fontSize: norm(40) }}>{item.emoji}</Text>
+          <Text style={{ fontSize: norm(40) }}>{getCategoriaIcon(item.categoria)}</Text>
         </View>
         <Text style={[s.modalTitle, { color: rc }]}>{item.nome.toUpperCase()}</Text>
         <Text style={s.modalSub}>{item.rarita} · {item.categoria}</Text>
@@ -334,26 +524,32 @@ export default function Store() {
         {/* Bancone item NPC */}
         {npcSel.id !== "npc_barnaby" && (
           <>
-            <SectionLabel label="🛒 BANCONE" />
+            <SectionLabel label="🛒 BANCONE GIORNALIERO" />
+            {acquistatiNpc[npcSel.id] && (
+              <Text style={s.npcAcquistatoMsg}>✓ Acquisto già effettuato oggi. Torna domani!</Text>
+            )}
             <ScrollView style={{ maxHeight: norm(260), width: "100%" }} showsVerticalScrollIndicator={false}>
-              {itemsNegozio.map((item) => {
+              {itemsNegozio.length === 0 ? (
+                <Text style={[s.modalSub, { marginTop: norm(8) }]}>Nessun articolo disponibile per il tuo livello.</Text>
+              ) : itemsNegozio.map((item) => {
                 const rc         = RARITA_COLOR[item.rarita] ?? DIM2;
                 const affordable = p.argento >= item.prezzo_oro;
+                const bloccato   = !!acquistatiNpc[npcSel.id];
                 return (
-                  <View key={item.id} style={[s.shopRow, { borderLeftColor: rc }]}>
-                    <Text style={s.shopEmoji}>{item.emoji}</Text>
+                  <View key={item.id} style={[s.shopRow, { borderLeftColor: rc }, bloccato && { opacity: 0.4 }]}>
+                    <Text style={s.shopEmoji}>{getCategoriaIcon(item.categoria)}</Text>
                     <View style={{ flex: 1 }}>
                       <Text style={[s.shopNome, { color: rc }]}>{item.nome}</Text>
                       <Text style={s.shopEff}>{item.effetto || formatBonus(item)}</Text>
                     </View>
                     <View style={s.shopDx}>
-                      <Text style={[s.shopPrezzo, { color: affordable ? GOLD_LT : ROSSO }]}>🪙 {item.prezzo_oro} Ag</Text>
+                      <Text style={[s.shopPrezzo, { color: affordable ? GOLD_LT : ROSSO }]}>🥈 {item.prezzo_oro} Ag</Text>
                       <TouchableOpacity
-                        style={[s.btnShopCompra, !affordable && s.btnDisabled]}
+                        style={[s.btnShopCompra, (!affordable || bloccato) && s.btnDisabled]}
                         onPress={() => compraItemNpc(item.id, item.prezzo_oro)}
-                        disabled={!affordable}
+                        disabled={!affordable || bloccato}
                       >
-                        <Text style={[s.btnShopCompraTxt, !affordable && { color: DIM2 }]}>COMPRA</Text>
+                        <Text style={[s.btnShopCompraTxt, (!affordable || bloccato) && { color: DIM2 }]}>COMPRA</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -364,17 +560,24 @@ export default function Store() {
         )}
 
         {/* Servizi locanda */}
-        {npcSel.id === "npc_barnaby" && (
-          <>
-            <SectionLabel label="🛏 SERVIZI" />
-            <TouchableOpacity style={s.npcAction} onPress={riposa}>
-              <Text style={s.npcActionTxt}>🛌 Riposa — Vigore 100% — 10 Ag</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={s.npcAction} onPress={mangia}>
-              <Text style={s.npcActionTxt}>🍖 Mangia — HP +10%</Text>
-            </TouchableOpacity>
-          </>
-        )}
+        {npcSel.id === "npc_barnaby" && (() => {
+          const hpMax     = calcolaStatTotali(p).hp_max;
+          const hpMancanti = Math.max(0, hpMax - p.hp);
+          const costo      = costoGuaritore();
+          return (
+            <>
+              <SectionLabel label="🛏 SERVIZI" />
+              <TouchableOpacity style={s.npcAction} onPress={riposa}>
+                <Text style={s.npcActionTxt}>🛌 Riposa — Vigore 100% — {COSTO_RIPOSO_NPC} Ag</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.npcAction} onPress={mangia}>
+                <Text style={s.npcActionTxt}>
+                  🩺 Guarisci — HP +{formatNum(hpMancanti)}{hpMancanti > 0 ? ` — ${costo} Ag` : " (al max)"}
+                </Text>
+              </TouchableOpacity>
+            </>
+          );
+        })()}
 
         <TouchableOpacity style={s.closeBtn} onPress={() => { setShowNegozio(false); setNpcSel(null); }}>
           <Text style={s.closeBtnTxt}>Chiudi</Text>
@@ -392,10 +595,20 @@ export default function Store() {
           <Text style={s.headerTitle}>🏪 Negozio</Text>
           <Text style={s.headerSub}>Equipaggiamento e Risorse</Text>
         </View>
-        {/* Valute compatte senza box opaco */}
-        <View style={s.valutaCol}>
-          <Text style={s.valutaTxt}>🪙 {p.argento} Ag</Text>
-          <Text style={[s.valutaTxt, { color: "#4FC3F7" }]}>💎 {p.diamanti}</Text>
+        {/* Tutte le valute su una riga con formato K/M */}
+        <View style={s.valutaRow}>
+          <View style={s.valutaChip}>
+            <Text style={s.valutaIcon}>🥈</Text>
+            <Text style={s.valutaNum}>{fmtVal(p.argento ?? 0)}</Text>
+          </View>
+          <View style={s.valutaChip}>
+            <Text style={s.valutaIcon}>🪙</Text>
+            <Text style={[s.valutaNum, { color: GOLD_LT }]}>{fmtVal(p.oro ?? 0)}</Text>
+          </View>
+          <View style={s.valutaChip}>
+            <Text style={s.valutaIcon}>💎</Text>
+            <Text style={[s.valutaNum, { color: "#4FC3F7" }]}>{fmtVal(p.diamanti ?? 0)}</Text>
+          </View>
         </View>
       </View>
 
@@ -405,82 +618,151 @@ export default function Store() {
           <TouchableOpacity
             key={t}
             style={[s.tabBtn, tab === t && s.tabBtnActive]}
-            onPress={() => { setTab(t); setCatSel(null); setRaritaFilter("Tutti"); setSortCol(null); setSortDir("asc"); }}
+            onPress={() => { setTab(t); setCatSel(null); setSortCol(null); setSortDir("asc"); }}
           >
             <Text style={[s.tabTxt, tab === t && s.tabTxtActive]}>{t.toUpperCase()}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {/* ══ TAB GENERALE ══ */}
+      {/* ══ TAB GENERALE — STILE CLASH ROYALE ══ */}
       {tab === "Generale" && (
-        catSel === null ? (
-          // Griglia categorie
-          <ScrollView contentContainerStyle={s.catGrid} showsVerticalScrollIndicator={false}>
-            {CATEGORIE_ITEM.map((cat) => {
-              const count = ITEMS.filter((i) => i && i.categoria === cat).length;
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.shopScroll}>
+
+          {/* ── SEZIONE 1: BOTTEGA GIORNALIERA ── */}
+          <View style={s.shopSectionHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.shopSectionTitle}>⚔️ BOTTEGA GIORNALIERA</Text>
+              <Text style={s.shopSectionSub}>6 oggetti · Si rinnova a mezzanotte · Acquista con Argento</Text>
+            </View>
+            <View style={s.timerChip}>
+              <Ionicons name="time-outline" size={norm(10)} color={GOLD} />
+              <Text style={s.timerTxt}>DAILY</Text>
+            </View>
+          </View>
+
+          <View style={s.crGrid}>
+            {itemsBottega.length === 0 ? (
+              <Text style={[s.emptyTxt, { paddingVertical: norm(20) }]}>Caricamento items...</Text>
+            ) : itemsBottega.map((item) => {
+              const rc        = RARITA_COLOR[item.rarita] ?? DIM2;
+              const prezzo    = prezzoBottega(item);
+              const canBuy    = p.argento >= prezzo;
               return (
-                <TouchableOpacity key={cat} style={s.catCard} onPress={() => setCatSel(cat)}>
-                  <Text style={s.catCardNome}>{cat}</Text>
-                  <Text style={s.catCardCount}>{count} items</Text>
-                  <Ionicons name="chevron-forward" size={norm(14)} color={GOLD} style={{ marginTop: 4 }} />
+                <TouchableOpacity
+                  key={item.id}
+                  style={[s.crCard, { borderColor: rc + "55" }]}
+                  onPress={() => { setItemDettaglio(item); setValutaAcquisto("argento"); }}
+                  activeOpacity={0.8}
+                >
+                  {/* Glow bordo superiore rarità */}
+                  <View style={[s.crCardTopBar, { backgroundColor: rc }]} />
+
+                  {/* Icona */}
+                  <View style={[s.crIconBox, { backgroundColor: rc + "18" }]}>
+                    <Text style={s.crIcon}>{getCategoriaIcon(item.categoria)}</Text>
+                  </View>
+
+                  {/* Nome + stelle */}
+                  <Text style={[s.crStelle, { color: rc }]}>{raritaStelle(item.rarita)}</Text>
+                  <Text style={[s.crNome, { color: rc }]} numberOfLines={2}>{item.nome}</Text>
+                  <Text style={s.crLv}>Lv. {item.livello_min}</Text>
+
+                  {/* Bonus */}
+                  {formatBonus(item) !== "—" && (
+                    <Text style={s.crBonus} numberOfLines={1}>{formatBonus(item)}</Text>
+                  )}
+
+                  {/* Prezzo */}
+                  <TouchableOpacity
+                    style={[s.crBuyBtn, !canBuy && s.crBuyBtnDisabled]}
+                    onPress={() => compraBottega(item)}
+                    disabled={!canBuy || acquistando === item.id}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={s.crBuyBtnIcon}>🥈</Text>
+                    <Text style={[s.crBuyBtnTxt, !canBuy && { color: DIM2 }]}>
+                      {acquistando === item.id ? "..." : formatNum(prezzo) + " Ag"}
+                    </Text>
+                  </TouchableOpacity>
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
-        ) : (
-          <View style={{ flex: 1 }}>
-            {/* Riga back + nome categoria */}
-            <TouchableOpacity style={s.backRow} onPress={() => { setCatSel(null); setRaritaFilter("Tutti"); setSortCol(null); setSortDir("asc"); }}>
-              <Ionicons name="arrow-back" size={norm(18)} color={GOLD} />
-              <Text style={s.backTxt}>{catSel}</Text>
-              <Text style={s.backCount}>{itemsCategoria.length} items</Text>
-            </TouchableOpacity>
-
-            {/* Intestazioni colonne sortabili */}
-            <View style={s.tableHead}>
-              <Text style={[s.thTxt, { width: norm(24) }]}> </Text>
-              <TouchableOpacity style={{ flex: 1 }} onPress={() => handleSort("nome")}>
-                <Text style={[s.thTxt, sortCol === "nome" && s.thActive]}>NOME{sortArrow("nome")}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={{ width: norm(55) }} onPress={() => handleSort("rarita")}>
-                <Text style={[s.thTxt, sortCol === "rarita" && s.thActive]}>RARITÀ{sortArrow("rarita")}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={{ width: norm(55) }} onPress={() => handleSort("stats")}>
-                <Text style={[s.thTxt, sortCol === "stats" && s.thActive]}>STATS{sortArrow("stats")}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={{ width: norm(42) }} onPress={() => handleSort("val")}>
-                <Text style={[s.thTxt, sortCol === "val" && s.thActive]}>VAL{sortArrow("val")}</Text>
-              </TouchableOpacity>
-            </View>
-
-            {itemsCategoria.length === 0 ? (
-              <View style={s.emptyBox}>
-                <Text style={s.emptyTxt}>Nessun item in questa categoria</Text>
-              </View>
-            ) : (
-              <FlatList
-                data={itemsCategoria}
-                keyExtractor={(item) => item.id}
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: norm(40) }}
-                renderItem={({ item }) => {
-                  const rc         = RARITA_COLOR[item.rarita] ?? DIM2;
-                  const affordable = p.argento >= item.prezzo_oro;
-                  return (
-                    <TouchableOpacity style={[s.tableRow, { borderLeftColor: rc }]} onPress={() => setItemDettaglio(item)}>
-                      <Text style={[s.rowEmoji, { width: norm(24) }]}>{item.emoji}</Text>
-                      <Text style={[s.rowNome, { flex: 1, color: rc }]} numberOfLines={1}>{item.nome}</Text>
-                      <Text style={[s.rowDim, { width: norm(55), color: rc }]} numberOfLines={1}>{item.rarita}</Text>
-                      <Text style={[s.rowDim, { width: norm(55), color: VERDE }]} numberOfLines={1}>{formatBonus(item)}</Text>
-                      <Text style={[s.rowDim, { width: norm(42), color: affordable ? GOLD_LT : ROSSO }]}>{item.prezzo_oro}Ag</Text>
-                    </TouchableOpacity>
-                  );
-                }}
-              />
-            )}
           </View>
-        )
+
+          {/* ── SEZIONE 2: MERCATO OSCURO ── */}
+          <View style={[s.shopSectionHeader, { marginTop: norm(20) }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.shopSectionTitle, { color: "#9B59B6" }]}>🌑 MERCATO OSCURO</Text>
+              <Text style={s.shopSectionSub}>Oggetti rari · Solo Oro e Diamanti</Text>
+            </View>
+            <View style={[s.timerChip, { borderColor: "#9B59B6" + "55" }]}>
+              <Ionicons name="diamond-outline" size={norm(10)} color="#9B59B6" />
+              <Text style={[s.timerTxt, { color: "#9B59B6" }]}>PREMIUM</Text>
+            </View>
+          </View>
+
+          <View style={s.crGridMercato}>
+            {itemsMercato.length === 0 ? (
+              <Text style={[s.emptyTxt, { paddingVertical: norm(20) }]}>Nessun item disponibile</Text>
+            ) : itemsMercato.map((item) => {
+              const rc             = RARITA_COLOR[item.rarita] ?? "#9B59B6";
+              const { val, valuta } = prezzoMercato(item);
+              const canBuy         = valuta === "oro" ? (p.oro ?? 0) >= val : (p.diamanti ?? 0) >= val;
+              const valIcon        = valuta === "oro" ? "🪙" : "💎";
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[s.crCardMercato, { borderColor: rc + "77" }]}
+                  onPress={() => { setItemDettaglio(item); setValutaAcquisto(valuta); }}
+                  activeOpacity={0.8}
+                >
+                  <View style={[s.crCardTopBar, { backgroundColor: rc, height: norm(4) }]} />
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: norm(12), flex: 1 }}>
+                    <View style={[s.crIconBoxLg, { backgroundColor: rc + "1A" }]}>
+                      <Text style={s.crIconLg}>{getCategoriaIcon(item.categoria)}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.crStelle, { color: rc, textAlign: "left" }]}>{raritaStelle(item.rarita)}</Text>
+                      <Text style={[s.crNome, { color: rc, textAlign: "left", fontSize: norm(12) }]} numberOfLines={1}>{item.nome}</Text>
+                      <Text style={s.crLv}>{item.rarita} · Lv. {item.livello_min}</Text>
+                      {formatBonus(item) !== "—" && (
+                        <Text style={[s.crBonus, { textAlign: "left" }]} numberOfLines={1}>{formatBonus(item)}</Text>
+                      )}
+                    </View>
+                    <TouchableOpacity
+                      style={[s.crBuyBtn, { paddingHorizontal: norm(10) }, !canBuy && s.crBuyBtnDisabled]}
+                      onPress={() => compraMercato(item)}
+                      disabled={!canBuy || acquistando === item.id}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={s.crBuyBtnIcon}>{valIcon}</Text>
+                      <Text style={[s.crBuyBtnTxt, !canBuy && { color: DIM2 }]}>
+                        {acquistando === item.id ? "..." : formatNum(val)}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* ── SEZIONE 3: BANCA ── */}
+          <TouchableOpacity
+            style={s.bancaBtn}
+            onPress={() => setShowBanca(true)}
+            activeOpacity={0.85}
+          >
+            <Text style={s.bancaBtnEmoji}>🏦</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.bancaBtnTitle}>BANCA</Text>
+              <Text style={s.bancaBtnSub}>Converti Argento ↔ Oro · Tasso: {TASSO_CAMBIO} Ag = 1 Oro</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={norm(16)} color={GOLD} />
+          </TouchableOpacity>
+
+          <View style={{ height: norm(30) }} />
+        </ScrollView>
       )}
 
       {/* ══ TAB NPC ══ */}
@@ -539,6 +821,89 @@ export default function Store() {
         </View>
       </Modal>
 
+      {/* ════ MODAL BANCA ════ */}
+      <Modal visible={showBanca} transparent animationType="slide" onRequestClose={() => { setShowBanca(false); setBancaInput(""); }}>
+        <View style={s.overlay}>
+          <View style={s.bancaModal}>
+
+            {/* Header */}
+            <View style={s.bancaHeader}>
+              <Text style={s.bancaTitle}>🏦 BANCA</Text>
+              <TouchableOpacity onPress={() => { setShowBanca(false); setBancaInput(""); }}>
+                <Ionicons name="close" size={norm(20)} color={DIM2} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Saldi */}
+            <View style={s.bancaSaldi}>
+              <View style={[s.bancaSaldoChip, bancaDir === "ag2oro" && s.bancaSaldoActive]}>
+                <Text style={s.bancaSaldoIcon}>🥈</Text>
+                <Text style={s.bancaSaldoVal}>{fmtVal(p.argento ?? 0)}</Text>
+                <Text style={s.bancaSaldoLabel}>Argento</Text>
+              </View>
+              <Ionicons name="swap-horizontal" size={norm(18)} color={DIM} />
+              <View style={[s.bancaSaldoChip, bancaDir === "oro2ag" && s.bancaSaldoActive]}>
+                <Text style={s.bancaSaldoIcon}>🪙</Text>
+                <Text style={s.bancaSaldoVal}>{fmtVal(p.oro ?? 0)}</Text>
+                <Text style={s.bancaSaldoLabel}>Oro</Text>
+              </View>
+            </View>
+
+            <Text style={s.bancaTasso}>Tasso: {TASSO_CAMBIO} Ag = 1 Oro · 💎 non convertibili</Text>
+
+            {/* Toggle direzione */}
+            <View style={s.bancaToggleRow}>
+              <TouchableOpacity
+                style={[s.bancaToggleBtn, bancaDir === "ag2oro" && s.bancaToggleActive]}
+                onPress={() => { setBancaDir("ag2oro"); setBancaInput(""); }}
+              >
+                <Text style={[s.bancaToggleTxt, bancaDir === "ag2oro" && { color: GOLD_LT }]}>🥈 Ag → Oro 🪙</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.bancaToggleBtn, bancaDir === "oro2ag" && s.bancaToggleActive]}
+                onPress={() => { setBancaDir("oro2ag"); setBancaInput(""); }}
+              >
+                <Text style={[s.bancaToggleTxt, bancaDir === "oro2ag" && { color: GOLD_LT }]}>🪙 Oro → Ag 🥈</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Input + preview */}
+            <View style={s.bancaBox}>
+              <Text style={s.bancaBoxTitle}>
+                {bancaDir === "ag2oro" ? "Quanti Argento vuoi convertire?" : "Quanti Oro vuoi convertire?"}
+              </Text>
+              <View style={s.bancaInputRow}>
+                <TextInput
+                  style={s.bancaInput}
+                  placeholder={bancaDir === "ag2oro" ? `min. ${TASSO_CAMBIO} Ag` : "Quantità Oro"}
+                  placeholderTextColor={DIM}
+                  keyboardType="numeric"
+                  value={bancaInput}
+                  onChangeText={setBancaInput}
+                />
+                <View style={s.bancaArrow}>
+                  <Text style={s.bancaArrowTxt}>→</Text>
+                </View>
+                <View style={s.bancaResult}>
+                  <Text style={s.bancaResultTxt}>{bancaPreview}</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={[s.bancaConvBtn, (!bancaInput || parseInt(bancaInput) <= 0) && { opacity: 0.4 }]}
+                onPress={convertiBanca}
+                disabled={!bancaInput || parseInt(bancaInput) <= 0}
+              >
+                <Text style={s.bancaConvBtnTxt}>⚡ CONVERTI</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity style={s.closeBtn} onPress={() => { setShowBanca(false); setBancaInput(""); }}>
+              <Text style={s.closeBtnTxt}>Chiudi</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
     </View>
   );
 }
@@ -565,6 +930,11 @@ const s = StyleSheet.create({
   valutaCol:   { alignItems: "flex-end", gap: norm(3) },
   valutaTxt:   { color: GOLD_LT, fontSize: norm(11), fontWeight: "800" },
 
+  valutaRow:   { flexDirection: "row", alignItems: "center", gap: norm(6) },
+  valutaChip:  { flexDirection: "row", alignItems: "center", gap: norm(3), backgroundColor: "rgba(255,255,255,0.05)", borderRadius: norm(8), paddingHorizontal: norm(7), paddingVertical: norm(4), borderWidth: 1, borderColor: "rgba(255,255,255,0.07)" },
+  valutaIcon:  { fontSize: norm(11) },
+  valutaNum:   { color: "#BDC3C7", fontSize: norm(10), fontWeight: "800" },
+
   // Tab principali — bordo inferiore attivo
   tabRow:       { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: BORDER2 },
   tabBtn:       { flex: 1, paddingVertical: norm(12), alignItems: "center", borderBottomWidth: 2, borderBottomColor: "transparent" },
@@ -572,27 +942,96 @@ const s = StyleSheet.create({
   tabTxt:       { color: DIM2, fontSize: norm(11), fontWeight: "800", letterSpacing: 1 },
   tabTxtActive: { color: GOLD_LT },
 
-  // Griglia categorie
-  catGrid:      { padding: norm(14), gap: norm(10), flexDirection: "row", flexWrap: "wrap" },
-  catCard:      { width: "47%", backgroundColor: PANEL, borderRadius: norm(10), borderWidth: 1, borderColor: BORDER, padding: norm(14), gap: norm(4) },
-  catCardNome:  { color: TEXT, fontSize: norm(13), fontWeight: "800" },
-  catCardCount: { color: DIM2, fontSize: norm(10) },
+  // ── Shop Generale ──
+  shopScroll:       { padding: norm(14), paddingBottom: norm(40) },
+  shopSectionHeader:{ flexDirection: "row", alignItems: "center", marginBottom: norm(14), gap: norm(10), paddingBottom: norm(10), borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.06)" },
+  shopSectionTitle: { color: GOLD_LT, fontSize: norm(13), fontWeight: "900", letterSpacing: 1 },
+  shopSectionSub:   { color: DIM2, fontSize: norm(9), marginTop: 2 },
+  timerChip:        { flexDirection: "row", alignItems: "center", gap: norm(4), backgroundColor: GOLD + "15", borderRadius: norm(10), paddingHorizontal: norm(10), paddingVertical: norm(5), borderWidth: 1, borderColor: GOLD + "40" },
+  timerTxt:         { color: GOLD, fontSize: norm(8), fontWeight: "900", letterSpacing: 1 },
 
-  // Back alla lista categorie
-  backRow:   { flexDirection: "row", alignItems: "center", gap: norm(10), paddingHorizontal: norm(14), paddingVertical: norm(12), borderBottomWidth: 1, borderBottomColor: BORDER2 },
-  backTxt:   { color: GOLD_LT, fontSize: norm(13), fontWeight: "800", flex: 1 },
-  backCount: { color: DIM2, fontSize: norm(11) },
+  // ── Griglia Clash Royale (2 colonne) ──
+  crGrid:           { flexDirection: "row", flexWrap: "wrap", gap: norm(8) },
+  crCard:           {
+    width: (W - norm(14) * 2 - norm(8) * 2) / 3,
+    backgroundColor: "#0D0D14",
+    borderRadius: norm(14),
+    borderWidth: 1,
+    overflow: "hidden",
+    alignItems: "center",
+    paddingBottom: norm(12),
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  crCardTopBar:     { width: "100%", height: norm(4), marginBottom: norm(12) },
+  crIconBox:        { width: norm(46), height: norm(46), borderRadius: norm(10), alignItems: "center", justifyContent: "center", marginBottom: norm(6), shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 6, elevation: 4 },
+  crIcon:           { fontSize: norm(24) },
+  crStelle:         { fontSize: norm(8), fontWeight: "900", letterSpacing: 1, marginBottom: norm(2) },
+  crNome:           { fontSize: norm(9), fontWeight: "900", textAlign: "center", paddingHorizontal: norm(4), marginBottom: norm(2), letterSpacing: 0.2 },
+  crLv:             { color: DIM2, fontSize: norm(8), marginBottom: norm(4) },
+  crBonus:          { color: VERDE, fontSize: norm(7), fontWeight: "700", marginBottom: norm(6), paddingHorizontal: norm(4), textAlign: "center" },
+  crBuyBtn:         { flexDirection: "row", alignItems: "center", gap: norm(3), backgroundColor: GOLD + "22", borderRadius: norm(8), paddingVertical: norm(6), paddingHorizontal: norm(8), borderWidth: 1, borderColor: GOLD + "66", marginTop: norm(2), shadowColor: GOLD, shadowOpacity: 0.2, shadowRadius: 4, elevation: 2 },
+  crBuyBtnDisabled: { backgroundColor: "rgba(255,255,255,0.04)", borderColor: "rgba(255,255,255,0.06)", shadowOpacity: 0 },
+  crBuyBtnIcon:     { fontSize: norm(10) },
+  crBuyBtnTxt:      { color: GOLD_LT, fontSize: norm(8), fontWeight: "900", letterSpacing: 0.3 },
+  crBoughtBadge:    { backgroundColor: VERDE + "22", borderRadius: norm(8), paddingVertical: norm(6), paddingHorizontal: norm(8), borderWidth: 1, borderColor: VERDE + "55", marginTop: norm(2) },
+  crBoughtTxt:      { color: VERDE, fontSize: norm(8), fontWeight: "900", letterSpacing: 0.3 },
 
-  // Intestazione tabella item
-  tableHead:          { flexDirection: "row", alignItems: "center", paddingHorizontal: norm(12), paddingVertical: norm(8), borderBottomWidth: 1, borderBottomColor: BORDER2 },
-  thTxt:              { color: DIM2, fontSize: norm(8), fontWeight: "800", letterSpacing: 0.5 },
-  thActive:           { color: GOLD_LT },
+  // ── Mercato Oscuro (riga intera) ──
+  crGridMercato:    { gap: norm(8) },
+  crCardMercato:    {
+    backgroundColor: "#0A0614",
+    borderRadius: norm(14),
+    borderWidth: 1,
+    overflow: "hidden",
+    flexDirection: "column",
+    paddingBottom: norm(14),
+    paddingHorizontal: norm(14),
+    paddingTop: 0,
+    shadowColor: "#9B59B6",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  crIconBoxLg:      { width: norm(54), height: norm(54), borderRadius: norm(12), alignItems: "center", justifyContent: "center" },
+  crIconLg:         { fontSize: norm(28) },
 
-  // Righe tabella item
-  tableRow:  { flexDirection: "row", alignItems: "center", paddingHorizontal: norm(12), paddingVertical: norm(10), borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.03)", borderLeftWidth: 2, gap: norm(4) },
-  rowEmoji:  { fontSize: norm(16), textAlign: "center" },
-  rowNome:   { fontSize: norm(11), fontWeight: "700" },
-  rowDim:    { fontSize: norm(9) },
+  // ── Banca ──
+  bancaBtn:         { flexDirection: "row", alignItems: "center", gap: norm(14), backgroundColor: PANEL, borderRadius: norm(14), borderWidth: 1, borderColor: GOLD + "40", padding: norm(16), marginTop: norm(20) },
+  bancaBtnEmoji:    { fontSize: norm(28) },
+  bancaBtnTitle:    { color: GOLD_LT, fontSize: norm(13), fontWeight: "900", letterSpacing: 1 },
+  bancaBtnSub:      { color: DIM2, fontSize: norm(10), marginTop: 2 },
+
+  bancaModal:       { backgroundColor: PANEL, borderRadius: norm(16), borderWidth: 1, borderColor: BORDER, margin: norm(20), padding: norm(20), gap: norm(12) },
+  bancaHeader:      { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: norm(4) },
+  bancaTitle:       { color: GOLD_LT, fontSize: norm(16), fontWeight: "900", letterSpacing: 1 },
+  bancaSaldi:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: norm(16) },
+  bancaSaldoChip:    { alignItems: "center", backgroundColor: "rgba(0,0,0,0.5)", borderRadius: norm(10), padding: norm(10), minWidth: norm(80), borderWidth: 1, borderColor: "transparent" },
+  bancaSaldoActive:  { borderColor: GOLD + "60", backgroundColor: GOLD + "12" },
+  bancaSaldoIcon:    { fontSize: norm(20), marginBottom: norm(2) },
+  bancaSaldoVal:     { color: GOLD_LT, fontSize: norm(14), fontWeight: "900" },
+  bancaSaldoLabel:   { color: DIM2, fontSize: norm(9), fontWeight: "700", marginTop: 1 },
+  bancaTasso:        { color: DIM2, fontSize: norm(9), textAlign: "center", fontStyle: "italic" },
+  bancaToggleRow:    { flexDirection: "row", gap: norm(8) },
+  bancaToggleBtn:    { flex: 1, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: norm(10), borderWidth: 1, borderColor: "rgba(255,255,255,0.07)", paddingVertical: norm(10), alignItems: "center" },
+  bancaToggleActive: { backgroundColor: GOLD + "18", borderColor: GOLD + "55" },
+  bancaToggleTxt:    { color: DIM2, fontSize: norm(10), fontWeight: "800" },
+  bancaBox:         { backgroundColor: "rgba(0,0,0,0.4)", borderRadius: norm(10), borderWidth: 1, borderColor: BORDER, padding: norm(12), gap: norm(8) },
+  bancaBoxTitle:    { color: GOLD, fontSize: norm(11), fontWeight: "800", letterSpacing: 0.5 },
+  bancaInputRow:    { flexDirection: "row", alignItems: "center", gap: norm(8) },
+  bancaInput:       { flex: 1, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: norm(8), borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: norm(12), paddingVertical: norm(8), paddingHorizontal: norm(10) },
+  bancaArrow:       { width: norm(24), alignItems: "center" },
+  bancaArrowTxt:    { color: GOLD, fontSize: norm(14), fontWeight: "900" },
+  bancaResult:      { flex: 1, backgroundColor: GOLD + "15", borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "40", paddingVertical: norm(8), paddingHorizontal: norm(10), alignItems: "center" },
+  bancaResultTxt:   { color: GOLD_LT, fontSize: norm(11), fontWeight: "800" },
+  bancaConvBtn:     { backgroundColor: GOLD + "20", borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "55", paddingVertical: norm(10), alignItems: "center" },
+  bancaConvBtnTxt:  { color: GOLD_LT, fontSize: norm(11), fontWeight: "900", letterSpacing: 0.8 },
+
+  // Legacy (usati dal tab NPC e dai modali)
   emptyBox:  { alignItems: "center", paddingVertical: norm(60), gap: norm(10) },
   emptyTxt:  { color: DIM2, fontSize: norm(13), fontWeight: "700" },
 
@@ -652,8 +1091,9 @@ const s = StyleSheet.create({
   btnShopCompraTxt: { color: GOLD_LT, fontSize: norm(10), fontWeight: "800" },
 
   // Azioni NPC locanda
-  npcAction:    { backgroundColor: GOLD + "0A", borderRadius: norm(8), borderWidth: 1, borderColor: BORDER, padding: norm(12), width: "100%" },
-  npcActionTxt: { color: GOLD_LT, fontSize: norm(12), fontWeight: "700" },
+  npcAction:       { backgroundColor: GOLD + "0A", borderRadius: norm(8), borderWidth: 1, borderColor: BORDER, padding: norm(12), width: "100%" },
+  npcActionTxt:    { color: GOLD_LT, fontSize: norm(12), fontWeight: "700" },
+  npcAcquistatoMsg: { color: VERDE, fontSize: norm(10), fontWeight: "700", textAlign: "center", paddingVertical: norm(6), fontStyle: "italic" },
 
   // Chiusura modal
   closeBtn:    { marginTop: norm(4), backgroundColor: "rgba(255,255,255,0.03)", paddingVertical: norm(12), borderRadius: norm(8), alignItems: "center", width: "100%", borderWidth: 1, borderColor: "rgba(255,255,255,0.05)" },

@@ -40,7 +40,7 @@ Aggiorna lib/firestore.ts:
 In app/menu-principale/_layout.tsx:
 - Importa usePathname da expo-router.
 - Renderizza <HeaderRPG /> solo se pathname === "/menu-principale/Home".
-- Negli altri tab (Store, Missioni, Inventario, Eroe) l'header non viene montato.
+- Negli altri tab (Store, Quest, Inventario, Eroe) l'header non viene montato.
 
 Aggiorna components/HeaderRPG.tsx — barre di stato grafiche:
 Sostituisci i testi numerici con progress bar.
@@ -134,7 +134,7 @@ Gestione risultato in Modal (usa Modal di React Native):
 - tipo "monete": testo "Hai trovato X argento!", aggiorna argento su Firestore.
 - tipo "loot": "Hai trovato [nome item]!", aggiunge a inventario su Firestore.
 - tipo "npc": mostra nome NPC + "Ti offre una missione" + pulsante "Accetta"
-  (aggiunge quest a quest_attive) + "Ignora".
+  (aggiunge Quest a Quest_attive) + "Ignora".
 - tipo "creatura": mostra nome creatura, pulsante "⚔️ Combatti" e "🏃 Ignora".
     - Combatti: aggiunge loot a inventario + exp al personaggio. Aggiorna Firestore.
     - Ignora: successo se p.luk > creatura.luk → "Sei riuscito a evitarlo."
@@ -144,7 +144,7 @@ Gestione risultato in Modal (usa Modal di React Native):
 
 Dopo chiusura modal: setTickAttivo(false), setProgresso(0), setRisultato(null).
 
-Salva su Firestore ogni modifica (argento, inventario, exp, hp, quest_attive)
+Salva su Firestore ogni modifica (argento, inventario, exp, hp, Quest_attive)
 usando la funzione aggiornaPersonaggio() esistente.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -156,7 +156,7 @@ Aggiungi a firestore.ts:
     return livello * 100; // 100 exp per lv1→2, 200 per lv2→3, ecc.
   }
 
-Dopo ogni aggiunta di exp (combattimento o quest): chiama checkLevelUp().
+Dopo ogni aggiunta di exp (combattimento o Quest): chiama checkLevelUp().
   function checkLevelUp(p: Personaggio): Partial<Personaggio> {
     let { exp, livello, hp_max, mana_max, vigore_max } = p;
     while (exp >= expPerLivello(livello)) {

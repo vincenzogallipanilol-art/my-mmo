@@ -19,7 +19,7 @@ RPG mobile game ("Cronache del Destino") built with Expo (React Native) + TypeSc
 ## Tab Structure (5 tabs, order matters)
 
 1. **Store** 🛒 — item shop with category filter
-2. **Missioni** 📜 — quest cards
+2. **Quest** 📜 — Quest cards
 3. **Home** 🏠 — location card, NPC modals, move modal (center tab, larger icon)
 4. **Inventario** 👜 — inventory grid + equip logic
 5. **Eroe** 👤 — stats (radar chart via react-native-svg), skills, equipment sub-tabs
@@ -35,11 +35,11 @@ app/
   Login.tsx                  # Google Sign-In screen
   CreazionePersonaggio.tsx   # 2-step character creation (race cards + name)
   menu-principale/
-    _layout.tsx              # 5-tab layout (Store/Missioni/Home/Inventario/Eroe) + HeaderRPG
+    _layout.tsx              # 5-tab layout (Store/Quest/Home/Inventario/Eroe) + HeaderRPG
     Home.tsx                 # Location card, NPC modals, move modal + useSistemaGioco
     Eroe.tsx                 # Stats radar chart (SVG), skills, equipment viewer
     Inventario.tsx                # Inventory grid, equip/unequip, use/drop items
-    Missioni.tsx             # Quest tracker
+    Quest.tsx             # Quest tracker
     Store.tsx                # Item shop with category filter
     Mappa.tsx                # Hidden (href: null)
     Battaglia.tsx            # Hidden (href: null)
@@ -49,9 +49,9 @@ lib/
   firestore.ts               # Personaggio type, CRUD, nuovoPersonaggioBase()
   data/
     razze.ts                 # 10 playable races
-    luoghi.ts                # 15 locations + NPC_MYTHALIA
+    Mappa.ts                # 15 locations + NPC_MYTHALIA
     items.ts                 # Item catalog, RARITA_COLOR, EquipSlots, SLOT_MAP
-    quest.ts                 # 3 quests
+    Quest.ts                 # 3 Quests
 
 contexts/
   AuthContext.tsx            # Auth + personaggio state, real-time Firestore listener
@@ -76,7 +76,7 @@ hooks/
   posizione_corrente,                // location id
   inventario: ItemInventario[],
   equip: EquipSlots,
-  missioni_attive, missioni_completate
+  Quest_attive, Quest_completate
 }
 ```
 

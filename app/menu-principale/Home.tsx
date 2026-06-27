@@ -8,39 +8,40 @@ import { router } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSistemaGioco } from "@/hooks/useSistemaGioco";
 import {
-  LUOGHI, getLuogoById, getNpcByLuogo, minLivello,
-  ELEMENTI_EMOJI, fetchNpcsFromFirestore, type NpcRecord,
-} from "@/lib/data/luoghi";
+  LUOGHI, getLuogoById, minLivello, ELEMENTI_EMOJI,
+} from "@/lib/data/Mappa";
+import {
+  getNpcByLuogo, fetchNpcsFromFirestore, type NpcRecord,
+} from "@/lib/data/Npc";
+import { sortegiaCreatura, type CreaturaBattaglia } from "@/lib/data/Creature";
+import { fetchRazzeFromFirestore } from "@/lib/data/razze";
+import { fetchQuestsFromFirestore, QUESTS } from "@/lib/data/Quest";
+import { fetchAbilitaFromFirestore } from "@/lib/data/abilita";
+import { accettaQuestUpdate, puoAccettareQuest, registraInterazioneNpc } from "@/lib/logic/questLogic";
 import { ITEMS, fetchItemsFromFirestore, getItemById } from "@/lib/data/items";
 import type { Item } from "@/lib/data/items";
 import {
   checkLevelUp,
   calcolaExpPerc,
   calcolaPercVitale,
+  calcolaStatTotali,
   aggiungiItem,
   fugaRiuscita,
   DANNO_FUGA_FALLITA,
   calcolaPrezzoScontato,
+  COSTO_CURA_NPC,
+  formatNum,
 } from "@/components/Condivisi/Formulario";
+import { fetchMappaFromFirestore } from "@/lib/data/Mappa";
+import { P } from "@/src/theme";
 
 const { width: W, height: H } = Dimensions.get("window");
 // Normalizza le dimensioni in base alla larghezza dello schermo
 const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
-// Palette cromatica dark fantasy
-const BG      = "#050508";
-const GOLD    = "#C9A84C";
-const GOLD_LT = "#E8C97A";
-const BORDER  = "rgba(201,168,76,0.18)";
-const BORDER2 = "rgba(201,168,76,0.08)";
-const TEXT    = "#EDE8DC";
-const DIM     = "#4A4540";
-const DIM2    = "#6B6560";
-const ROSSO   = "#C0392B";
-const ROSSO_LT= "#E74C3C";
-const VERDE   = "#1E8449";
-const VERDE_LT= "#27AE60";
-const VIOLA_LT= "#8E44AD";
+// Palette dark fantasy — da theme.ts, fonte unica
+const { BG, GOLD, GOLD_LT, BORDER, BORDER2, TEXT, DIM, DIM2,
+        ROSSO, ROSSO_LT, VERDE, VERDE_LT, VIOLA_LT } = P;
 
 // Mappa id luogo → immagine di sfondo
 const SFONDI_LUOGHI: Record<string, any> = {
@@ -53,38 +54,21 @@ function getSfondoLuogo(idLuogo: string): any {
   return SFONDI_LUOGHI[idLuogo] ?? null;
 }
 
-// Formatta un numero con suffissi k / M / m (miliardi)
-function formatNum(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}m`;
-  if (n >= 1_000_000)     return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)         return `${(n / 1_000).toFixed(1)}k`;
-  return String(n);
-}
+// formatNum importato da Formulario.ts — usare quello centralizzato
+// (la funzione locale era duplicata, ora rimossa)
 
 // Tipi evento passo
 type EventoPasso =
-  | { tipo: "niente";   testo: string }
-  | { tipo: "monete";   quantita: number }
-  | { tipo: "loot";     item_id: string }
-  | { tipo: "npc";      npc_id: string }
-  | { tipo: "creatura"; nome: string; luk_creatura: number; loot_id: string; exp: number }
-  | { tipo: "mercante"; items: string[] };
-
-// Tipo creatura nemica
-type Creatura = { nome: string; luk: number; exp: number; loot_id: string };
-
-// Npc per zona geografica
-const Npc_ZONA: Record<string, Creatura[]> = {
-  Loc_0002: [{ nome: "Ratto di Fogna", luk: 1, exp: 15, loot_id: "itm_01" }, { nome: "Lupo Randagio", luk: 3, exp: 40, loot_id: "itm_02" }, { nome: "Brigante", luk: 4, exp: 80, loot_id: "itm_02" }],
-  Loc_0001: [{ nome: "Guardia Rinnegata", luk: 3, exp: 45, loot_id: "itm_02" }, { nome: "Topo di Ferraglia", luk: 1, exp: 12, loot_id: "itm_01" }],
-  Loc_0017: [{ nome: "Spettro Errante", luk: 5, exp: 100, loot_id: "itm_02" }, { nome: "Pipistrello Abissale", luk: 2, exp: 35, loot_id: "itm_01" }],
-};
+  | { tipo: "niente";    testo: string }
+  | { tipo: "ricompensa"; argento: number; oro: number; exp: number; item?: Item }
+  | { tipo: "npc";       npc_id: string }
+  | { tipo: "creatura";  nome: string; luk_creatura: number }
+  | { tipo: "mercante";  items: string[] };
 
 // Estrae elemento casuale da array
 function pick<T>(arr: T[]): T { return arr[Math.floor(Math.random() * arr.length)]; }
 
-// Npc della zona con fallback
-function getNpc(loc: string): Creatura[] { return Npc_ZONA[loc] ?? Npc_ZONA["Loc_0002"]; }
+// Creature nemiche → da Firestore via Creature.ts (sortegiaCreatura usa apparizione_npc)
 
 // Item per ID con fallback
 function getItem(id: string) { return getItemById(id) ?? ITEMS[0]; }
@@ -94,6 +78,13 @@ function pickItem(): Item | null {
   if (!ITEMS || ITEMS.length === 0) return null;
   return ITEMS[Math.floor(Math.random() * ITEMS.length)];
 }
+
+// ── GUARITORE — costanti fuori dal componente per evitare ricreazione ad ogni render ──
+const RUOLI_GUARITORE = ["guaritore", "guaritrice", "medico", "medica", "curatrice", "curatore", "sacerdote", "sacerdotessa"];
+/** Ag per ogni 1000 unità mancanti */
+const TARIFFA_HP  = 0.5;
+const TARIFFA_VIG = 5;
+const TARIFFA_MAN = 2;
 
 // Coppie colori anelli stories NPC
 const STORY_COLORS = [
@@ -120,6 +111,9 @@ export default function Home() {
   const [tickAttivo,  setTickAttivo]  = useState(false);
   const [fuoriMura,   setFuoriMura]   = useState(false);
 
+  // Ref per evitare doppio respawn
+  const respawnatoRef = useRef(false);
+
   // Animazioni principali
   const progresso  = useRef(new Animated.Value(0)).current;
   const pulseAnim  = useRef(new Animated.Value(1)).current;
@@ -132,11 +126,27 @@ export default function Home() {
       await Promise.all([
         fetchItemsFromFirestore(),
         fetchNpcsFromFirestore(),
+        fetchMappaFromFirestore(),
+        fetchRazzeFromFirestore(),
+        fetchQuestsFromFirestore(),
+        fetchAbilitaFromFirestore(),
       ]);
       if (mounted) setItemsLoaded(true);
     })();
     return () => { mounted = false; };
   }, []);
+
+  // Respawn automatico se il pg muore fuori dalle mura
+  useEffect(() => {
+    const mortoOra = (personaggio?.hp ?? 1) <= 0;
+    if (mortoOra && fuoriMura && !respawnatoRef.current) {
+      respawnatoRef.current = true;
+      setFuoriMura(false);
+      setViaggioMsg("💀 Sei caduto! Sei stato riportato dentro le mura della città.");
+      setTimeout(() => setViaggioMsg(null), 5000);
+    }
+    if (!mortoOra) respawnatoRef.current = false;
+  }, [personaggio?.hp, fuoriMura]);
 
   // Pulse continuo sul pulsante passo
   useEffect(() => {
@@ -154,7 +164,12 @@ export default function Home() {
   const livello        = p?.livello ?? 1;
   const idLuogo        = p?.loc_attuale ?? "Loc_0002";
   const luogo          = getLuogoById(idLuogo);
-  const npcPresenti    = getNpcByLuogo(idLuogo);
+  // Tutti gli NPC del luogo — usati per le stories e i popup
+  const npcTutti    = getNpcByLuogo(idLuogo);
+  // Solo NPC con almeno una quest collegata appaiono negli incontri casuali camminando
+  const npcPresenti = npcTutti.filter(npc =>
+    QUESTS.some(q => q.npc_assegnatore === npc.id || q.npc_consegna === npc.id)
+  );
   const morto          = (p?.hp ?? 1) <= 0;
   const isSafeZone     = (luogo?.safe_zone ?? false) && !fuoriMura;
   const luoghiAccess   = LUOGHI.filter((l) => minLivello(l) <= livello);
@@ -162,9 +177,10 @@ export default function Home() {
   const questLuogo     = Array.from(new Set((p?.quest_attive ?? []).filter((q) => npcIds.has(q))));
 
   // Valori derivati dalle formule di gioco
-  const hpPerc   = p ? calcolaPercVitale(p.hp, p.hp_max) : 0;
-  const vigPerc  = p ? calcolaPercVitale(p.vigore, p.vigore_max) : 0;
-  const manaPerc = p ? calcolaPercVitale(p.mana, p.mana_max) : 0;
+  const statTotali = p ? calcolaStatTotali(p) : null;
+  const hpPerc   = p && statTotali ? calcolaPercVitale(p.hp,     statTotali.hp_max)     : 0;
+  const vigPerc  = p && statTotali ? calcolaPercVitale(p.vigore, statTotali.vigore_max) : 0;
+  const manaPerc = p && statTotali ? calcolaPercVitale(p.mana,   statTotali.mana_max)   : 0;
   const expPerc  = p ? calcolaExpPerc(p.exp, p.livello, p.expMax) : 0;
 
   // Naviga verso un luogo
@@ -186,11 +202,71 @@ export default function Home() {
     setTimeout(() => setViaggioMsg(null), 3500);
   }
 
-  // Cura tramite NPC medico con costo argento
+  // ── GUARITORE: prezzi dinamici per HP / VIG / MANA ──────────────────────
+  const isGuaritore = (npc: typeof npcSel) =>
+    npc ? RUOLI_GUARITORE.some(r => npc.ruolo?.toLowerCase().includes(r)) : false;
+
+  function prezzoCura(corrente: number, massimo: number, tariffaPer1000: number): number {
+    if (!massimo || massimo <= 0) return 0;
+    const mancante = Math.max(0, massimo - (corrente ?? 0));
+    return Math.max(1, Math.ceil((mancante / 1000) * tariffaPer1000));
+  }
+
+  const hpMax  = statTotali?.hp_max     ?? (p?.hp_max     ?? 1);
+  const vigMax = statTotali?.vigore_max ?? (p?.vigore_max ?? 1);
+  const manMax = statTotali?.mana_max   ?? (p?.mana_max   ?? 1);
+
+  const costoHP  = prezzoCura(p?.hp     ?? 0, hpMax,  TARIFFA_HP);
+  const costoVIG = prezzoCura(p?.vigore ?? 0, vigMax, TARIFFA_VIG);
+  const costoMAN = prezzoCura(p?.mana   ?? 0, manMax, TARIFFA_MAN);
+
+  const hpPieno  = (p?.hp     ?? 0) >= hpMax;
+  const vigPieno = (p?.vigore ?? 0) >= vigMax;
+  const manPieno = (p?.mana   ?? 0) >= manMax;
+
+  async function curaHP() {
+    if (!p || hpPieno) { Alert.alert("Già al massimo", "I tuoi HP sono già al 100%."); return; }
+    if (p.argento < costoHP) { Alert.alert("Argento insufficiente", `Servono ${costoHP} Ag.`); return; }
+    await aggiornaStat({ hp: hpMax, argento: p.argento - costoHP });
+    setNpcSel(null);
+    Alert.alert("Guarito!", `HP ripristinati al massimo. -${costoHP} Ag.`);
+  }
+
+  async function curaVIG() {
+    if (!p || vigPieno) { Alert.alert("Già al massimo", "Il tuo Vigore è già al 100%."); return; }
+    if (p.argento < costoVIG) { Alert.alert("Argento insufficiente", `Servono ${costoVIG} Ag.`); return; }
+    await aggiornaStat({ vigore: vigMax, argento: p.argento - costoVIG });
+    setNpcSel(null);
+    Alert.alert("Riposato!", `Vigore ripristinato al massimo. -${costoVIG} Ag.`);
+  }
+
+  async function curaMAN() {
+    if (!p || manPieno) { Alert.alert("Già al massimo", "Il tuo Mana è già al 100%."); return; }
+    if (p.argento < costoMAN) { Alert.alert("Argento insufficiente", `Servono ${costoMAN} Ag.`); return; }
+    await aggiornaStat({ mana: manMax, argento: p.argento - costoMAN });
+    setNpcSel(null);
+    Alert.alert("Rigenerato!", `Mana ripristinato al massimo. -${costoMAN} Ag.`);
+  }
+
+  // Legacy — mantieni compatibilità con npc_aria
   async function guarisci() {
-    if (!p || p.argento < 50) { Alert.alert("Argento insufficiente", "Servono 50 Ag."); return; }
-    await aggiornaStat({ hp: p.hp_max, argento: p.argento - 50 });
-    Alert.alert("Guarita!", "HP al 100%. -50 Ag.");
+    await curaHP();
+  }
+
+  // Mostra il popup level-up; a lv10 (primo elemento) aggiunge pulsante "Vai"
+  function mostraLevelUp(newLv: number, haElemento: boolean) {
+    if (newLv === 10 && !haElemento) {
+      Alert.alert(
+        "🎉 Level Up! Livello 10!",
+        "Complimenti! Ora puoi scegliere il tuo primo Elemento Base! 🔥\n\nVai su Eroe → Elementi per sceglierlo.",
+        [
+          { text: "Vai agli Elementi", onPress: () => router.push("/menu-principale/Eroe") },
+          { text: "Dopo", style: "cancel" },
+        ]
+      );
+    } else {
+      Alert.alert("🎉 Level Up!", `Livello ${newLv}!`);
+    }
   }
 
   // Aggiunge exp e controlla level up
@@ -199,42 +275,78 @@ export default function Home() {
     const stato = checkLevelUp({ ...p, exp: p.exp + exp });
     const oldLv = p.livello;
     await aggiornaStat(stato);
-    if ((stato.livello ?? p.livello) > oldLv) Alert.alert("🎉 Level Up!", `Livello ${stato.livello}!`);
+    if ((stato.livello ?? p.livello) > oldLv) mostraLevelUp(stato.livello ?? oldLv + 1, !!p.elemento_a);
   }
 
-  // Genera evento casuale basato su probabilità e zona
+  // Genera evento casuale — logica separata per zona sicura / pericolosa
   function genera(): EventoPasso {
     if (!p) return { tipo: "niente", testo: "Cammini tranquillamente." };
     const r = Math.random();
-    if (r < 0.20) return { tipo: "niente", testo: pick(["Cammini tranquillamente.", "Niente di insolito.", "Una brezza fresca ti accompagna."]) };
-    if (r < 0.35) return { tipo: "monete", quantita: Math.floor(Math.random() * 20) + 5 };
-    if (r < 0.53) {
-      const item = pickItem();
-      if (!item) return { tipo: "niente", testo: "Non trovi nulla." };
-      return { tipo: "loot", item_id: item.id };
+
+    // ── ZONA SICURA: NPC, mercante, piccole ricompense, niente nemici ──
+    if (isSafeZone) {
+      if (r < 0.25) return { tipo: "niente", testo: pick(["Cammini tranquillamente.", "Niente di insolito.", "Una brezza fresca ti accompagna."]) };
+      if (r < 0.70) {
+        if (npcPresenti.length > 0) return { tipo: "npc", npc_id: pick(npcPresenti).id };
+        return { tipo: "niente", testo: "Nessun incontro lungo la via." };
+      }
+      if (r < 0.85) {
+        const mercanteItems = Array.from({ length: 3 }).map(() => pickItem()).filter((i): i is Item => i !== null);
+        if (mercanteItems.length > 0) return { tipo: "mercante", items: mercanteItems.map((i) => i.id) };
+      }
+      // Piccola ricompensa in zona sicura (monete + exp, nessun item)
+      return {
+        tipo: "ricompensa",
+        argento: Math.floor(Math.random() * 20) + 5,
+        oro: 0,
+        exp: Math.floor(Math.random() * 20) + 10,
+      };
     }
-    if (r < 0.68) {
-      if (!isSafeZone) { const c = pick(getNpc(idLuogo)); return { tipo: "creatura", nome: c.nome, luk_creatura: c.luk, loot_id: c.loot_id, exp: c.exp }; }
-      if (npcPresenti.length > 0) return { tipo: "npc", npc_id: pick(npcPresenti).id };
-      return { tipo: "monete", quantita: Math.floor(Math.random() * 15) + 5 };
+
+    // ── ZONA PERICOLOSA: nemici, ricompense da esplorazione, niente NPC ──
+    if (r < 0.12) return { tipo: "niente", testo: pick(["Silenzio inquietante.", "Il vento porta echi lontani.", "Nulla si muove… per ora."]) };
+
+    if (r < 0.55) {
+      const c = sortegiaCreatura(idLuogo);
+      if (c) return { tipo: "creatura", nome: c.nome, luk_creatura: c.luk };
+      // Nessuna creatura configurata → cade in ricompensa
     }
-    if (r < 0.80) {
-      if (npcPresenti.length === 0) return { tipo: "monete", quantita: Math.floor(Math.random() * 15) + 5 };
-      return { tipo: "npc", npc_id: pick(npcPresenti).id };
+
+    // Ricompensa da esplorazione zona pericolosa (più generosa, item possibile)
+    const includiItem = Math.random() < 0.35;
+    const itemTrovato = includiItem ? pickItem() : null;
+    return {
+      tipo: "ricompensa",
+      argento: Math.floor(Math.random() * 50) + 10,
+      oro: Math.random() < 0.25 ? Math.floor(Math.random() * 3) + 1 : 0,
+      exp: Math.floor(Math.random() * 75) + 25,
+      ...(itemTrovato ? { item: itemTrovato } : {}),
+    };
+  }
+
+  // Applica ricompensa automaticamente (fire-and-forget dal callback animazione)
+  async function applicaRicompensa(ev: Extract<EventoPasso, { tipo: "ricompensa" }>) {
+    if (!p) return;
+    let base = { ...p, argento: p.argento + ev.argento, oro: p.oro + ev.oro };
+    if (ev.item) base = { ...base, inventario: aggiungiItem(base.inventario, ev.item.id) };
+    if (ev.exp > 0) {
+      const stato = checkLevelUp({ ...base, exp: base.exp + ev.exp });
+      const oldLv = p.livello;
+      await aggiornaStat({ ...stato, argento: base.argento, oro: base.oro, inventario: base.inventario });
+      if ((stato.livello ?? p.livello) > oldLv) mostraLevelUp(stato.livello ?? oldLv + 1, !!p.elemento_a);
+    } else {
+      await aggiornaStat({ argento: base.argento, oro: base.oro, inventario: base.inventario });
     }
-    if (r < 0.92) {
-      if (!isSafeZone) { const c = pick(getNpc(idLuogo)); return { tipo: "creatura", nome: c.nome, luk_creatura: c.luk, loot_id: c.loot_id, exp: c.exp }; }
-      const item = pickItem();
-      if (!item) return { tipo: "niente", testo: "Non trovi nulla." };
-      return { tipo: "loot", item_id: item.id };
-    }
-    const mercanteItems = Array.from({ length: 3 }).map(() => pickItem()).filter((i): i is Item => i !== null);
-    return { tipo: "mercante", items: mercanteItems.map((i) => i.id) };
   }
 
   // Avvia animazione passo e genera evento al termine
   function faiUnPasso() {
     if (tickAttivo || !p) return;
+    if (morto) {
+      Alert.alert("💀 Sei morto!", "Non puoi muoverti. Cura il personaggio o aspetta la rigenerazione automatica (5 min).");
+      return;
+    }
+    aggiornaStat({ passi: (p.passi ?? 0) + 1 });
     setRisultato(null);
     setTickAttivo(true);
     eventoAnim.setValue(0);
@@ -243,25 +355,38 @@ export default function Home() {
       const ev = genera();
       setRisultato(ev);
       Animated.spring(eventoAnim, { toValue: 1, useNativeDriver: true, tension: 60, friction: 8 }).start();
+      // Ricompense applicate automaticamente senza bottone
+      if (ev.tipo === "ricompensa") applicaRicompensa(ev);
     });
   }
 
   // Resetta pannello evento e sblocca pulsante
   function chiudi() { setTickAttivo(false); progresso.setValue(0); setRisultato(null); eventoAnim.setValue(0); }
 
-  // Raccoglie monete
-  async function onMonete(q: number) { if (p) await aggiornaStat({ argento: p.argento + q }); chiudi(); }
-
-  // Aggiunge item loot all'inventario
-  async function onLoot(id: string) { if (p) await aggiornaStat({ inventario: aggiungiItem(p.inventario, id) }); chiudi(); }
-
-  // Registra quest attiva dall'NPC
+  // Registra interazione NPC e accetta la prima quest disponibile
   async function onQuest(npcId: string) {
     if (!p) return;
-    const npc     = npcPresenti.find((n) => n.id === npcId);
-    const questId = `quest_npc_${npcId}_${Date.now()}`;
-    await aggiornaStat({ quest_attive: [...(p.quest_attive ?? []), questId] });
-    Alert.alert("Quest accettata!", `Hai accettato la missione di ${npc?.nome ?? "NPC"}.`);
+    const npc = npcPresenti.find((n) => n.id === npcId);
+    // Segna NPC come parlato → sblocca quest in tab Quest
+    const npcUpdate = registraInterazioneNpc(p, npcId, QUESTS);
+    // Cerca la prima quest reale assegnata da questo NPC accettabile
+    const questNpc = QUESTS.find(q =>
+      q.npc_assegnante === npcId &&
+      !p.quest_attive?.includes(q.id) &&
+      !p.quest_completate?.includes(q.id) &&
+      p.livello >= (q.livello_min ?? 1)
+    );
+    if (questNpc && puoAccettareQuest(p, questNpc).ok) {
+      const pgConNpc = npcUpdate ? { ...p, ...npcUpdate } : p;
+      await aggiornaStat({ ...(npcUpdate ?? {}), ...accettaQuestUpdate(pgConNpc, questNpc.id) });
+      Alert.alert("Quest accettata!", `"${questNpc.titolo}" aggiunta alle missioni attive. Controlla il tab Quest.`);
+    } else {
+      if (npcUpdate) await aggiornaStat(npcUpdate);
+      Alert.alert(
+        npc?.nome ?? "NPC",
+        questNpc ? "Hai già questa missione attiva." : "Questo NPC non ha missioni disponibili per te ora. Controlla il tab Quest.",
+      );
+    }
     chiudi();
   }
 
@@ -337,30 +462,22 @@ export default function Home() {
       );
     }
 
-    // Evento monete
-    if (ev.tipo === "monete") return (
-      <Animated.View style={[s.eventoCard, anim]}>
-        <Text style={s.eventoEmoji}>🪙</Text>
-        <Text style={s.eventoTitolo}>Monete trovate!</Text>
-        <Text style={s.eventoDescr}><Text style={s.highlight}>{ev.quantita} argento</Text> brillano sul selciato.</Text>
-        <TouchableOpacity style={s.btnPrimario} onPress={() => onMonete(ev.quantita)}>
-          <Text style={s.btnPrimarioTxt}>Raccogli</Text>
-        </TouchableOpacity>
-      </Animated.View>
-    );
-
-    // Evento loot
-    if (ev.tipo === "loot") {
-      const item = getItem(ev.item_id);
+    // Evento ricompensa — già applicata, popup auto-dismiss dopo 2.5s
+    if (ev.tipo === "ricompensa") {
+      setTimeout(() => { if (risultato?.tipo === "ricompensa") chiudi(); }, 2500);
       return (
-        <Animated.View style={[s.eventoCard, { borderColor: "rgba(201,168,76,0.35)" }, anim]}>
-          <Text style={s.eventoEmoji}>{item.emoji}</Text>
-          <Text style={[s.eventoTitolo, { color: GOLD_LT }]}>Oggetto trovato</Text>
-          <Text style={s.itemNome}>{item.nome}</Text>
-          <Text style={s.eventoSub}>{item.effetto}</Text>
-          <TouchableOpacity style={s.btnPrimario} onPress={() => onLoot(ev.item_id)}>
-            <Text style={s.btnPrimarioTxt}>Prendi</Text>
-          </TouchableOpacity>
+        <Animated.View style={[s.eventoCard, { borderColor: "rgba(201,168,76,0.25)" }, anim]}>
+          <Text style={s.eventoEmoji}>{ev.item ? ev.item.emoji : "✨"}</Text>
+          <Text style={[s.eventoTitolo, { color: GOLD_LT }]}>
+            {ev.item ? "Ricompensa trovata!" : "Ricompensa!"}
+          </Text>
+          <View style={s.ricompensaRow}>
+            {ev.argento > 0 && <Text style={s.ricompChip}>🪙 +{ev.argento}</Text>}
+            {ev.oro > 0     && <Text style={s.ricompChip}>💰 +{ev.oro}</Text>}
+            {ev.exp > 0     && <Text style={s.ricompChip}>⚡ +{ev.exp} EXP</Text>}
+          </View>
+          {ev.item && <Text style={s.itemNome}>{ev.item.nome}</Text>}
+          <Text style={s.eventoSub}>Raccolto automaticamente</Text>
         </Animated.View>
       );
     }
@@ -394,7 +511,6 @@ export default function Home() {
         <Text style={s.eventoDescr}>Una creatura ti blocca il cammino!</Text>
         <View style={s.metaRow}>
           <View style={s.metaChip}><Text style={s.metaChipTxt}>LUK {ev.luk_creatura}</Text></View>
-          <View style={s.metaChip}><Text style={[s.metaChipTxt, { color: GOLD }]}>+{ev.exp} EXP</Text></View>
         </View>
         <View style={s.eventoActions}>
           <TouchableOpacity style={s.btnDanger} onPress={() => onCombatti(ev)}>
@@ -470,20 +586,20 @@ export default function Home() {
 
           {/* Pulsante mappa — box quadrato con bordi stondati in alto a destra */}
           <TouchableOpacity style={s.mappaBtn} onPress={() => setShowMappa(true)}>
-            <Text style={s.mappaBtnIcon}>🗺</Text>
+            <Text style={s.mappaBtnIcon}>🌍</Text>
           </TouchableOpacity>
 
           {/* Barre vitali verticali a sinistra */}
           <View style={s.statsWrap} pointerEvents="none">
-            <BarraStatV label="HP"  val={p.hp ?? 0}     max={p.hp_max ?? 1}     perc={hpPerc}   color={hpPerc < 25 ? ROSSO_LT : ROSSO} />
-            <BarraStatV label="VIG" val={p.vigore ?? 0}  max={p.vigore_max ?? 1}  perc={vigPerc}  color={VERDE_LT} />
-            <BarraStatV label="MAN" val={p.mana ?? 0}    max={p.mana_max ?? 1}    perc={manaPerc} color="#4A90D9" />
+            <BarraStatV label="HP"  val={p.hp ?? 0}     max={statTotali?.hp_max ?? p.hp_max ?? 1}     perc={hpPerc}   color={hpPerc < 25 ? ROSSO_LT : ROSSO} />
+            <BarraStatV label="VIG" val={p.vigore ?? 0}  max={statTotali?.vigore_max ?? p.vigore_max ?? 1}  perc={vigPerc}  color={VERDE_LT} />
+            <BarraStatV label="MAN" val={p.mana ?? 0}    max={statTotali?.mana_max ?? p.mana_max ?? 1}    perc={manaPerc} color="#4A90D9" />
           </View>
 
           {/* Valute a destra */}
           <View style={s.valute} pointerEvents="none">
-            <ValutaBox emoji="🪙" val={p.argento ?? 0}  color="#C8C8C8" />
-            <ValutaBox emoji="💰" val={p.oro ?? 0}      color={GOLD}    />
+            <ValutaBox emoji="🥈" val={p.argento ?? 0}  color="#C8C8C8" />
+            <ValutaBox emoji="🪙" val={p.oro ?? 0}      color={GOLD}    />
             <ValutaBox emoji="💎" val={p.diamanti ?? 0} color="#4FC3F7" />
           </View>
 
@@ -518,9 +634,9 @@ export default function Home() {
             style={s.storiesScroll}
             contentContainerStyle={s.storiesContent}
           >
-            {npcPresenti.length === 0
+            {npcTutti.length === 0
               ? <View style={s.storiesEmptyWrap}><Text style={s.storiesEmpty}>Nessun NPC in zona</Text></View>
-              : npcPresenti.map((npc, i) => {
+              : npcTutti.map((npc, i) => {
                 const [c1, c2] = STORY_COLORS[i % STORY_COLORS.length];
                 return (
                   <TouchableOpacity key={npc.id} style={s.storyItem} onPress={() => setNpcSel(npc)} activeOpacity={0.75}>
@@ -545,13 +661,13 @@ export default function Home() {
                 <Animated.View style={[s.progressoFill, { width: barWidth }]} />
               </View>
               <TouchableOpacity
-                style={[s.btnPasso, tickAttivo && s.btnPassoAttivo]}
+                style={[s.btnPasso, tickAttivo && s.btnPassoAttivo, morto && s.btnPassoMorto]}
                 onPress={faiUnPasso}
                 disabled={tickAttivo}
                 activeOpacity={0.25}
               >
-                <Text style={s.btnPassoRune}>✦</Text>
-                <Text style={s.btnPassoTxt}>{tickAttivo ? "In cammino…" : "Fai un Passo"}</Text>
+                <Text style={s.btnPassoRune}>{morto ? "💀" : "✦"}</Text>
+                <Text style={s.btnPassoTxt}>{morto ? "Morto — Curati!" : tickAttivo ? "In cammino…" : "Fai un Passo"}</Text>
               </TouchableOpacity>
             </Animated.View>
           </View>
@@ -588,7 +704,7 @@ export default function Home() {
             {questLuogo.length === 0
               ? <Text style={s.modalSub}>Nessuna quest attiva qui.</Text>
               : questLuogo.map((qId) => {
-                const npc = npcPresenti.find((n) => n.id === qId);
+                const npc = npcTutti.find((n) => n.id === qId);
                 return (
                   <View key={qId} style={s.questRow}>
                     <Text style={s.questEmoji}>{npc?.emoji ?? "📜"}</Text>
@@ -601,6 +717,24 @@ export default function Home() {
               <Text style={s.infoText}>⚑  Fazione: {luogo?.fazione !== "N/A" ? luogo?.fazione : "Nessuna"}</Text>
               <Text style={s.infoText}>{isSafeZone ? "✓  Zona Sicura" : "⚠  Zona Pericolosa"}</Text>
             </View>
+            {luogo?.safe_zone && !fuoriMura && (
+              <TouchableOpacity
+                style={s.uscitaMuraBtn}
+                onPress={() => { setShowInfo(false); usciFuoriMura(); }}
+                activeOpacity={0.75}
+              >
+                <Text style={s.uscitaMuraTxt}>⚠️  Esci dalle mura — attiva zona pericolosa</Text>
+              </TouchableOpacity>
+            )}
+            {fuoriMura && (
+              <TouchableOpacity
+                style={s.rientraBtn}
+                onPress={() => { setFuoriMura(false); setShowInfo(false); }}
+                activeOpacity={0.75}
+              >
+                <Text style={s.rientraTxt}>🏠  Rientra in città</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity style={s.closeBtn} onPress={() => setShowInfo(false)}>
               <Text style={s.closeBtnTxt}>Chiudi</Text>
             </TouchableOpacity>
@@ -621,14 +755,13 @@ export default function Home() {
                   <TouchableOpacity
                     key={l.id}
                     style={[s.rowItem, isCurrent && s.rowItemCurrent]}
-                    onPress={() => { if (isCurrent) { if (l.safe_zone) usciFuoriMura(); } else { viaggiaVers(l.id); } }}
+                    onPress={() => { if (!isCurrent) viaggiaVers(l.id); }}
                     activeOpacity={0.75}
                   >
                     <Text style={s.rowEmoji}>{l.emoji}</Text>
                     <View style={{ flex: 1 }}>
                       <Text style={s.rowNome}>{l.nome}</Text>
                       <Text style={s.rowSub}>{l.tipo} · Lv. {l.livello} · {l.meteo}</Text>
-                      {isCurrent && l.safe_zone && <Text style={s.rowSubHint}>↗ Tocca per uscire fuori le mura</Text>}
                     </View>
                     {isCurrent
                       ? <View style={s.currentDot} />
@@ -652,7 +785,7 @@ export default function Home() {
             <View style={s.modalDeco} />
             <Text style={s.modalTitle}>💬 NPC a {luogo?.nome}</Text>
             <ScrollView>
-              {npcPresenti.map((npc) => (
+              {npcTutti.map((npc) => (
                 <TouchableOpacity key={npc.id} style={s.rowItem} onPress={() => { setShowNpc(false); setNpcSel(npc); }} activeOpacity={0.75}>
                   <Text style={s.rowEmoji}>{npc.emoji}</Text>
                   <View style={{ flex: 1 }}>
@@ -662,7 +795,7 @@ export default function Home() {
                   <Ionicons name="chevron-forward" size={norm(13)} color={DIM2} />
                 </TouchableOpacity>
               ))}
-              {npcPresenti.length === 0 && <Text style={s.modalSub}>Non sembra esserci nessuno qui.</Text>}
+              {npcTutti.length === 0 && <Text style={s.modalSub}>Non sembra esserci nessuno qui.</Text>}
             </ScrollView>
             <TouchableOpacity style={s.closeBtn} onPress={() => setShowNpc(false)}>
               <Text style={s.closeBtnTxt}>Indietro</Text>
@@ -673,20 +806,115 @@ export default function Home() {
 
       <Modal visible={!!npcSel} transparent animationType="fade" onRequestClose={() => setNpcSel(null)}>
         <View style={s.overlay}>
-          <View style={s.modal}>
-            <View style={s.modalDeco} />
-            {npcSel && (
-              <>
-                <Text style={s.modalTitle}>{npcSel.emoji} {npcSel.nome}</Text>
-                <Text style={s.modalBody}>{npcSel.dialogo}</Text>
-                {npcSel.id === "npc_aria" && (
-                  <TouchableOpacity style={s.npcAction} onPress={() => { setNpcSel(null); guarisci(); }}>
-                    <Text style={s.npcActionTxt}>💊 Cura HP al 100% — 50 Ag</Text>
-                  </TouchableOpacity>
+          <View style={s.npcPopup}>
+            {/* Contenuto scrollabile */}
+            <ScrollView style={{ width: "100%" }} contentContainerStyle={{ alignItems: "center" }} showsVerticalScrollIndicator={false}>
+              {/* Avatar mezzobusto */}
+              <View style={s.npcAvatarWrap}>
+                {npcSel?.immagine ? (
+                  <Image source={npcSel.immagine} style={s.npcAvatarImg} resizeMode="cover" />
+                ) : (
+                  <Text style={s.npcAvatarEmoji}>{npcSel?.emoji ?? "🧑"}</Text>
                 )}
-              </>
-            )}
-            <TouchableOpacity style={s.closeBtn} onPress={() => setNpcSel(null)}>
+              </View>
+
+              {npcSel && (
+                <>
+                  <Text style={s.npcPopupNome}>{npcSel.nome}</Text>
+                  <Text style={s.npcPopupRuolo}>{npcSel.ruolo}  ·  {npcSel.orario}</Text>
+
+                  <View style={s.npcDialogoBox}>
+                    <Text style={s.npcDialogoTxt}>"{npcSel.dialogo}"</Text>
+                  </View>
+
+                  <View style={s.npcAzioni}>
+                    {/* Quest disponibile */}
+                    {QUESTS.some(q =>
+                      q.npc_assegnante === npcSel.id &&
+                      !p?.quest_attive?.includes(q.id) &&
+                      !p?.quest_completate?.includes(q.id) &&
+                      (p?.livello ?? 1) >= (q.livello_min ?? 1)
+                    ) && (
+                      <TouchableOpacity style={[s.npcAzioneBtn, { borderColor: GOLD + "66" }]} onPress={() => { setNpcSel(null); onQuest(npcSel.id); }}>
+                        <Text style={[s.npcAzioneTxt, { color: GOLD }]}>📜  ACCETTA QUEST</Text>
+                      </TouchableOpacity>
+                    )}
+
+                    {/* Cura — qualsiasi NPC con ruolo guaritore */}
+                    {isGuaritore(npcSel) && (
+                      <>
+                        {/* HP */}
+                        <TouchableOpacity
+                          style={[s.npcAzioneBtn, { borderColor: ROSSO + "66" }, hpPieno && s.npcAzioneBtnDisabled]}
+                          onPress={curaHP}
+                          disabled={hpPieno}
+                        >
+                          <View style={s.npcCuraRow}>
+                            <Text style={[s.npcAzioneTxt, { color: hpPieno ? DIM : ROSSO_LT }]}>
+                              ❤️  Cura HP{hpPieno ? " — Già pieno" : ` — ${costoHP} Ag`}
+                            </Text>
+                            {!hpPieno && (
+                              <Text style={s.npcCuraPerc}>
+                                {formatNum(p.hp ?? 0)} / {formatNum(hpMax)}
+                              </Text>
+                            )}
+                          </View>
+                        </TouchableOpacity>
+
+                        {/* Vigore */}
+                        <TouchableOpacity
+                          style={[s.npcAzioneBtn, { borderColor: VERDE + "66" }, vigPieno && s.npcAzioneBtnDisabled]}
+                          onPress={curaVIG}
+                          disabled={vigPieno}
+                        >
+                          <View style={s.npcCuraRow}>
+                            <Text style={[s.npcAzioneTxt, { color: vigPieno ? DIM : VERDE_LT }]}>
+                              ⚡  Ripristina Vigore{vigPieno ? " — Già pieno" : ` — ${costoVIG} Ag`}
+                            </Text>
+                            {!vigPieno && (
+                              <Text style={s.npcCuraPerc}>
+                                {formatNum(p.vigore ?? 0)} / {formatNum(vigMax)}
+                              </Text>
+                            )}
+                          </View>
+                        </TouchableOpacity>
+
+                        {/* Mana */}
+                        <TouchableOpacity
+                          style={[s.npcAzioneBtn, { borderColor: "#4A90D9" + "66" }, manPieno && s.npcAzioneBtnDisabled]}
+                          onPress={curaMAN}
+                          disabled={manPieno}
+                        >
+                          <View style={s.npcCuraRow}>
+                            <Text style={[s.npcAzioneTxt, { color: manPieno ? DIM : "#6EC6FF" }]}>
+                              💧  Ripristina Mana{manPieno ? " — Già pieno" : ` — ${costoMAN} Ag`}
+                            </Text>
+                            {!manPieno && (
+                              <Text style={s.npcCuraPerc}>
+                                {formatNum(p.mana ?? 0)} / {formatNum(manMax)}
+                              </Text>
+                            )}
+                          </View>
+                        </TouchableOpacity>
+                      </>
+                    )}
+
+                    {/* Negozio */}
+                    {npcSel.tipo === "Negozio" && (
+                      <TouchableOpacity style={[s.npcAzioneBtn, { borderColor: BORDER }]} onPress={() => {
+                        setNpcSel(null);
+                        router.push({ pathname: "/menu-principale/Store", params: { npcId: npcSel.id } } as any);
+                      }}>
+                        <Text style={[s.npcAzioneTxt, { color: TEXT }]}>🛒  VISITA IL NEGOZIO</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </>
+              )}
+            </ScrollView>
+
+            {/* Chiudi sempre visibile in fondo */}
+            <TouchableOpacity style={[s.closeBtn, { width: "92%", marginBottom: norm(14) }]} onPress={() => setNpcSel(null)}>
               <Text style={s.closeBtnTxt}>Chiudi</Text>
             </TouchableOpacity>
           </View>
@@ -798,8 +1026,14 @@ const s = StyleSheet.create({
   cityType:      { color: GOLD + "80", fontSize: norm(9), letterSpacing: 1, marginTop: norm(1) },
 
   // Pulsante mappa
-  mappaBtn:     { position: "absolute", top: norm(14), right: norm(14), zIndex: 6, width: norm(38), height: norm(38), borderRadius: norm(10), backgroundColor: "rgba(0,0,0,0.60)", borderWidth: 1, borderColor: BORDER, alignItems: "center", justifyContent: "center" },
-  mappaBtnIcon: { fontSize: norm(20) },
+  mappaBtn:     { position: "absolute", top: norm(14), right: norm(14), zIndex: 6, width: norm(40), height: norm(40), borderRadius: norm(10), backgroundColor: "rgba(30,80,140,0.75)", borderWidth: 1.5, borderColor: "#4FC3F7", alignItems: "center", justifyContent: "center" },
+  mappaBtnIcon: { fontSize: norm(22) },
+
+  // Pulsante esci dalle mura
+  uscitaMuraBtn: { width: "100%", alignItems: "center", backgroundColor: "rgba(192,57,43,0.15)", borderWidth: 1, borderColor: ROSSO + "88", borderRadius: norm(8), paddingVertical: norm(11), marginTop: norm(6) },
+  uscitaMuraTxt: { color: ROSSO_LT, fontSize: norm(11), fontWeight: "800", letterSpacing: 0.3 },
+  rientraBtn:    { width: "100%", alignItems: "center", backgroundColor: "rgba(39,174,96,0.15)", borderWidth: 1, borderColor: VERDE + "88", borderRadius: norm(8), paddingVertical: norm(11), marginTop: norm(6) },
+  rientraTxt:    { color: VERDE_LT, fontSize: norm(11), fontWeight: "800", letterSpacing: 0.3 },
 
   // Barre stat
   statsWrap: { position: "absolute", left: norm(10), top: 0, bottom: 0, zIndex: 3, justifyContent: "center", gap: norm(10), flexDirection: "column" },
@@ -835,6 +1069,8 @@ const s = StyleSheet.create({
   highlight:     { color: GOLD_LT, fontWeight: "800" },
   itemNome:      { color: TEXT, fontSize: norm(12), fontWeight: "700", textAlign: "center" },
   eventoActions: { flexDirection: "row", gap: norm(8), marginTop: norm(4), width: "100%" },
+  ricompensaRow: { flexDirection: "row", gap: norm(8), flexWrap: "wrap", justifyContent: "center", marginVertical: norm(4) },
+  ricompChip:   { color: GOLD_LT, fontSize: norm(11), fontWeight: "800", backgroundColor: "rgba(201,168,76,0.10)", paddingHorizontal: norm(9), paddingVertical: norm(4), borderRadius: norm(6), overflow: "hidden" },
   metaRow:       { flexDirection: "row", gap: norm(6), marginTop: norm(2) },
   metaChip:      { backgroundColor: "rgba(255,255,255,0.04)", borderRadius: norm(6), paddingHorizontal: norm(8), paddingVertical: norm(3), borderWidth: 1, borderColor: "rgba(255,255,255,0.06)" },
   metaChipTxt:   { color: DIM2, fontSize: norm(9), fontWeight: "700" },
@@ -941,4 +1177,23 @@ const s = StyleSheet.create({
   // Chiusura modale
   closeBtn:    { marginTop: norm(14), backgroundColor: "#0E0E14", paddingVertical: norm(12), borderRadius: norm(8), alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.05)" },
   closeBtnTxt: { color: DIM2, fontSize: norm(11), fontWeight: "700", letterSpacing: 0.5 },
+
+  // Pulsante passo — stato morto
+  btnPassoMorto: { borderColor: ROSSO + "88", backgroundColor: "#0D0808", shadowColor: ROSSO },
+
+  // NPC Popup Mezzobusto
+  npcPopup:       { backgroundColor: "#0A0A0E", width: "92%", maxHeight: "82%", borderRadius: norm(18), borderWidth: 1, borderColor: BORDER, overflow: "hidden", alignItems: "center" },
+  npcAvatarWrap:  { width: "100%", height: norm(140), backgroundColor: "#0D0D14", alignItems: "center", justifyContent: "center", borderBottomWidth: 1, borderBottomColor: BORDER2 },
+  npcAvatarEmoji: { fontSize: norm(72) },
+  npcAvatarImg:   { width: "100%", height: "100%" },
+  npcPopupNome:   { color: TEXT, fontSize: norm(16), fontWeight: "900", letterSpacing: 1, marginTop: norm(14), textAlign: "center" },
+  npcPopupRuolo:  { color: DIM2, fontSize: norm(9), fontWeight: "700", letterSpacing: 1, marginTop: norm(3), textAlign: "center" },
+  npcDialogoBox:  { backgroundColor: "#0D0D14", margin: norm(14), marginBottom: norm(4), padding: norm(12), borderRadius: norm(10), borderWidth: 1, borderColor: BORDER2, width: "88%" },
+  npcDialogoTxt:  { color: TEXT + "CC", fontSize: norm(11), fontStyle: "italic", lineHeight: norm(18), textAlign: "center" },
+  npcAzioni:      { gap: norm(8), width: "88%", marginVertical: norm(10) },
+  npcAzioneBtn:         { paddingVertical: norm(11), paddingHorizontal: norm(12), borderRadius: norm(8), borderWidth: 1, alignItems: "center" },
+  npcAzioneBtnDisabled: { opacity: 0.4 },
+  npcAzioneTxt:         { fontSize: norm(11), fontWeight: "800", letterSpacing: 0.5 },
+  npcCuraRow:           { flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", gap: norm(8) },
+  npcCuraPerc:          { color: DIM2, fontSize: norm(9), fontWeight: "700" },
 });

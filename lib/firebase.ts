@@ -1,7 +1,7 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from "firebase/app";
 import {
-  getAuth, initializeAuth,
-  type Auth, type Persistence, type User, type NextOrObserver,
+  getAuth, initializeAuth, getReactNativePersistence,
+  type Auth, type User, type NextOrObserver,
 } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 import { Platform } from "react-native";
@@ -17,61 +17,41 @@ const firebaseConfig = {
   measurementId: "G-HZ1M1TN55Z"
 };
 
-const missingVars = Object.entries(firebaseConfig)
-  .filter(([, v]) => !v)
-  .map(([k]) => k);
+export const firebaseConfigured = true;
 
-export const firebaseConfigured = missingVars.length === 0;
-
-if (!firebaseConfigured) {
-  console.warn(
-    "[Firebase] Configurazione mancante:", missingVars.join(", "),
-    "\nImpostare i segreti EXPO_PUBLIC_FIREBASE_* in Replit per abilitare il login."
-  );
-}
-
-function buildReactNativePersistence(storage: typeof AsyncStorage): Persistence {
-  const { getReactNativePersistence } = require("firebase/auth") as {
-    getReactNativePersistence: (s: typeof AsyncStorage) => Persistence;
-  };
-  return getReactNativePersistence(storage);
-}
-
-/* ── Stub auth usato quando Firebase non è configurato ── */
+/* ── Stub auth usato come fallback ── */
 const stubAuth = {
   onAuthStateChanged: (callback: NextOrObserver<User>) => {
-    if (typeof callback === "function") {
-      setTimeout(() => callback(null), 0);
-    }
+    if (typeof callback === "function") setTimeout(() => callback(null), 0);
     return () => {};
   },
   currentUser: null,
 } as unknown as Auth;
 
-let app: FirebaseApp | null = null;
+let _app: FirebaseApp;
 let _auth: Auth = stubAuth;
-let _db: Firestore | null = null;
+let _db: Firestore;
 
-if (firebaseConfigured) {
-  try {
-    const isNew = getApps().length === 0;
-    app = isNew ? initializeApp(firebaseConfig) : getApp();
-    if (Platform.OS === "web") {
-      _auth = getAuth(app);
-    } else if (isNew) {
-      _auth = initializeAuth(app, {
-        persistence: buildReactNativePersistence(AsyncStorage),
-      });
-    } else {
-      _auth = getAuth(app);
-    }
-    _db = getFirestore(app);
-  } catch (e) {
-    console.error("[Firebase] Errore inizializzazione:", e);
-    _auth = stubAuth;
+try {
+  const isNew = getApps().length === 0;
+  _app = isNew ? initializeApp(firebaseConfig) : getApp();
+
+  if (Platform.OS === "web") {
+    _auth = getAuth(_app);
+  } else if (isNew) {
+    _auth = initializeAuth(_app, {
+      persistence: getReactNativePersistence(AsyncStorage),
+    });
+  } else {
+    _auth = getAuth(_app);
   }
+
+  _db = getFirestore(_app);
+} catch (e) {
+  console.error("[Firebase] Errore inizializzazione:", e);
+  // _auth resta stubAuth, _db resta undefined — verrà gestito dai chiamanti
 }
 
 export const auth = _auth;
-export const db   = _db as Firestore;
-export default app as FirebaseApp;
+export const db   = _db!;
+export default _app!;

@@ -6,17 +6,17 @@ const config = getDefaultConfig(__dirname);
 config.resolver.assetExts.push('csv');
 
 // Supporto alias @/
-const originalResolveRequest = config.resolver.resolveRequest;
-config.resolver.resolveRequest = (context, moduleName, platform) => {
+const originalResolveReQuest = config.resolver.resolveReQuest;
+config.resolver.resolveReQuest = (context, moduleName, platform) => {
   if (moduleName.startsWith('@/')) {
     const relativePath = moduleName.replace('@/', '');
     const absolutePath = path.resolve(__dirname, relativePath);
-    return context.resolveRequest(context, absolutePath, platform);
+    return context.resolveReQuest(context, absolutePath, platform);
   }
-  if (originalResolveRequest) {
-    return originalResolveRequest(context, moduleName, platform);
+  if (originalResolveReQuest) {
+    return originalResolveReQuest(context, moduleName, platform);
   }
-  return context.resolveRequest(context, moduleName, platform);
+  return context.resolveReQuest(context, moduleName, platform);
 };
 
 const defaultBlockList = Array.isArray(config.resolver.blockList)
