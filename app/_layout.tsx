@@ -1,0 +1,110 @@
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  useFonts,
+} from "@expo-google-fonts/inter";
+import { router, Stack, usePathname } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { Asset } from "expo-asset";
+import React, { useEffect, useState } from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+
+SplashScreen.preventAutoHideAsync();
+
+function GatewayNavigation() {
+  const { utente, caricando, personaggioAttivo } = useAuth();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (caricando) return;
+
+    const inMenu = pathname.startsWith("/menu-principale");
+    const inSelezione = pathname.startsWith("/Auth/SelezionePersonaggio");
+    const inCreazione = pathname.startsWith("/Auth/CreazionePersonaggio");
+    const inLogin = pathname.startsWith("/Auth/Login");
+    const inIndex = pathname === "/" || pathname === "/index";
+
+    if (!utente) {
+      if (!inLogin) router.replace("/Auth/Login");
+    } else if (!personaggioAttivo) {
+      if (!inSelezione && !inCreazione) router.replace("/Auth/SelezionePersonaggio");
+    } else {
+      if (inLogin || inSelezione || inCreazione || inIndex) {
+        router.replace("/menu-principale/Home");
+      }
+    }
+  }, [utente, caricando, personaggioAttivo, pathname]);
+
+  return null;
+}
+
+function RootLayoutNav() {
+  return (
+    <>
+      <GatewayNavigation />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="Auth/Login" />
+        <Stack.Screen name="Auth/SelezionePersonaggio" />
+        <Stack.Screen name="Auth/CreazionePersonaggio" />
+        <Stack.Screen name="menu-principale" />
+        <Stack.Screen name="+not-found" />
+      </Stack>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+  });
+
+  const [imageLoaded, setImageLoaded] = useState(false);
+
+  useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout>;
+    async function loadAssets() {
+      try {
+        const imageAsset = Asset.fromModule(require("../attached_assets/Login.png"));
+        await imageAsset.downloadAsync();
+      } catch (e) {
+        console.warn(e);
+      } finally {
+        setImageLoaded(true);
+        clearTimeout(timeoutId);
+      }
+    }
+    loadAssets();
+    // Fallback di sicurezza: non bloccare mai l'app se l'asset fallisce
+    timeoutId = setTimeout(() => setImageLoaded(true), 3000);
+    return () => clearTimeout(timeoutId);
+  }, []);
+
+  useEffect(() => {
+    // Nascondi lo splash screen solo quando sia i font che l'immagine sono pronti
+    if ((fontsLoaded || fontError) && imageLoaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded, fontError, imageLoaded]);
+
+  if ((!fontsLoaded && !fontError) || !imageLoaded) {
+    return null;
+  }
+
+  return (
+    <ErrorBoundary>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <AuthProvider>
+          <RootLayoutNav />
+        </AuthProvider>
+      </GestureHandlerRootView>
+    </ErrorBoundary>
+  );
+}

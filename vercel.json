@@ -1,0 +1,13 @@
+{
+  "buildCommand": "npx expo export --platform web",
+  "outputDirectory": "dist",
+  "framework": null,
+  "env": {
+    "EXPO_ROUTER_APP_ROOT": "./app",
+    "EXPO_ROUTER_IMPORT_MODE_WEB": "sync",
+    "NODE_OPTIONS": "--max_old_space_size=4096"
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

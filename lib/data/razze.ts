@@ -1,0 +1,122 @@
+import { db } from "../firebase";
+import { collection, getDocs, query } from "firebase/firestore";
+
+// ─────────────────────────────────────────────────────────────
+// TIPO
+// ─────────────────────────────────────────────────────────────
+
+export type Razza = {
+  id: string;
+  nome: string;
+  tipo: string;            // Tipo_Razza  (es. "Umanoide", "Bestiale")
+  descrizione: string;     // Descrizione_Razza
+  elemento: string;        // Elemento_Razza
+  for: number;
+  int: number;
+  vel: number;
+  cos: number;             // COS_Razza  (Costituzione = Resistenza)
+  luk: number;
+  hp: number;
+  vigore: number;
+  mana: number;
+  carico: number;          // non presente in Firestore → default 60
+  loc_nascita: string;     // ID_Luogo
+  abilita: [string, string, string];
+  bonus: string;
+  malus: string;
+  npc_true: boolean;       // NPC_true
+  apparizione_npc: number; // percentuale_Apparizione_NPC
+  // Campi esclusivi creature NPC (npc_true === true)
+  emoji: string;           // Emoji_Razza
+};
+
+// ─────────────────────────────────────────────────────────────
+// ARRAY GLOBALE — mutable, popolato da fetchRazzeFromFirestore
+// ─────────────────────────────────────────────────────────────
+
+export let RAZZE: Razza[] = [];
+
+let _razzeCaricate = false;
+
+/**
+ * Carica la collection "Razze" da Firestore e popola RAZZE.
+ * Il flag _razzeCaricate evita fetch duplicati su remount.
+ * Mapping campi Firestore → TypeScript:
+ *   doc.id                      → id
+ *   tipo_razza                  → tipo   ("Personaggio" | "Nemico" | "Animale")
+ *   nome_razza                  → nome
+ *   descrizione_razza           → descrizione
+ *   elemento_razza (array)      → elemento (primo elemento)
+ *   id_luogo                    → loc_nascita
+ *   NPC_true                    → npc_true  (true = razza giocabile, false = nemico)
+ *   percentuale_apparizione_npc → apparizione_npc
+ *   statistiche.FOR             → for
+ *   statistiche.INT             → int
+ *   statistiche.VEL             → vel
+ *   statistiche.COS             → cos
+ *   statistiche.LUK             → luk
+ *   statistiche.HP              → hp
+ *   statistiche.VIG             → vigore
+ *   statistiche.MNA             → mana
+ *   abilita (array)             → abilita[0..2]
+ */
+export const fetchRazzeFromFirestore = async (): Promise<Razza[]> => {
+  if (_razzeCaricate) return RAZZE;
+  try {
+    const snap = await getDocs(query(collection(db, "Razze")));
+    const fetched: Razza[] = [];
+
+    snap.forEach((doc) => {
+      const d    = doc.data();
+      const stat = d.statistiche ?? {};
+
+      // elemento_razza è un array in Firestore, prendiamo il primo
+      const elemento = Array.isArray(d.elemento_razza)
+        ? (d.elemento_razza[0] ?? "")
+        : (d.elemento_razza ?? "");
+
+      // abilita è un array in Firestore
+      const abilita = Array.isArray(d.abilita) ? d.abilita : [];
+
+      fetched.push({
+        id:              doc.id,
+        nome:            d.nome_razza             ?? doc.id,
+        tipo:            d.tipo_razza             ?? "",
+        descrizione:     d.descrizione_razza      ?? "",
+        elemento,
+        loc_nascita:     d.id_luogo               ?? "Loc_0002",
+        npc_true:        d.NPC_true === true,
+        apparizione_npc: Number(d.percentuale_apparizione_npc ?? 0),
+        for:             Number(stat.FOR ?? 1),
+        int:             Number(stat.INT ?? 1),
+        vel:             Number(stat.VEL ?? 1),
+        cos:             Number(stat.COS ?? 1),
+        luk:             Number(stat.LUK ?? 1),
+        hp:              Number(stat.HP  ?? 50),
+        vigore:          Number(stat.VIG ?? 50),
+        mana:            Number(stat.MNA ?? 0),
+        carico:          60,
+        abilita:         [String(abilita[0] ?? ""), String(abilita[1] ?? ""), String(abilita[2] ?? "")] as [string, string, string],
+        bonus:           d.bonus_razza  ?? "",
+        malus:           d.malus_razza  ?? "",
+        // emoji non presente in Firestore — fallback generico
+        emoji:           d.emoji_razza ?? "👾",
+      });
+    });
+
+    RAZZE = fetched;
+    _razzeCaricate = true;
+    return RAZZE;
+  } catch (error) {
+    console.error("Errore fetch Razze:", error);
+    return RAZZE; // restituisce l'array corrente (anche se vuoto)
+  }
+};
+
+// ─────────────────────────────────────────────────────────────
+// UTILITY
+// ─────────────────────────────────────────────────────────────
+
+export function getRazzaById(id: string): Razza | undefined {
+  return RAZZE.find((r) => r.id === id);
+}
