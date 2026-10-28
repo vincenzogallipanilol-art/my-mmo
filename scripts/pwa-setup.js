@@ -1,0 +1,104 @@
+const fs = require('fs');
+const path = require('path');
+
+const distDir = path.join(__dirname, '..', 'dist');
+const assetsDir = path.join(__dirname, '..', 'attached_assets');
+
+// 1. Inject manifest link + SW registration into index.html
+const indexPath = path.join(distDir, 'index.html');
+let html = fs.readFileSync(indexPath, 'utf-8');
+
+const headInject = `
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#D4AF37">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mythalia">
+  <link rel="apple-touch-icon" href="/icons/icon-512.png">
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js').catch(function(e) {
+          console.warn('SW registration failed:', e);
+        });
+      });
+    }
+  </script>`;
+
+html = html.replace('</head>', headInject + '\n</head>');
+fs.writeFileSync(indexPath, html);
+console.log('✓ Injected manifest + SW registration into index.html');
+
+// 2. Copy icons
+const iconsDir = path.join(distDir, 'icons');
+fs.mkdirSync(iconsDir, { recursive: true });
+
+fs.copyFileSync(
+  path.join(assetsDir, 'Login.png'),
+  path.join(iconsDir, 'icon-192.png')
+);
+fs.copyFileSync(
+  path.join(assetsDir, 'Mythalia.png'),
+  path.join(iconsDir, 'icon-512.png')
+);
+console.log('✓ Icons copied to dist/icons/');
+
+// 3. Write manifest.json
+const manifest = {
+  name: 'Mythalia - Cronache del Destino',
+  short_name: 'Mythalia',
+  description: 'RPG browser game - esplora, combatti, commercia',
+  start_url: '/',
+  scope: '/',
+  display: 'standalone',
+  background_color: '#0A0A0A',
+  theme_color: '#D4AF37',
+  orientation: 'portrait',
+  icons: [
+    {
+      src: '/icons/icon-192.png',
+      sizes: '192x192',
+      type: 'image/png',
+      purpose: 'any'
+    },
+    {
+      src: '/icons/icon-512.png',
+      sizes: '512x512',
+      type: 'image/png',
+      purpose: 'any'
+    }
+  ]
+};
+fs.writeFileSync(
+  path.join(distDir, 'manifest.json'),
+  JSON.stringify(manifest, null, 2)
+);
+console.log('✓ manifest.json created');
+
+// 4. Write service worker
+const sw = `const CACHE = 'mythalia-v1';
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/'])));
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys().then(keys =>
+      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', e => {
+  if (e.request.mode === 'navigate') {
+    e.respondWith(fetch(e.request).catch(() => caches.match('/')));
+  }
+});
+`;
+fs.writeFileSync(path.join(distDir, 'sw.js'), sw);
+console.log('✓ sw.js created');
+
+console.log('\nPWA setup complete!');
