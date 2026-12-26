@@ -3,8 +3,8 @@ import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // Configurazione pubblica del progetto Supabase (la chiave publishable può stare nel client: i dati sono protetti dalle regole RLS)
-const SUPABASE_URL = "https://da-configurare.supabase.co";
-const SUPABASE_KEY = "da-configurare";
+const SUPABASE_URL = "https://zsffnlhtvhgxdmvgvvxa.supabase.co";
+const SUPABASE_KEY = "sb_publishable_kZHa57zrrXknK87dkNI3mA_9FR392yU";
 
 // Il login Google funziona solo dopo aver attivato il provider nel pannello Supabase
 export const GOOGLE_ATTIVO = false;
