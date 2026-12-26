@@ -1,5 +1,4 @@
-import { db } from "../firebase";
-import { collection, getDocs, query } from "firebase/firestore";
+import { leggiRaccolta } from "../supabase";
 
 // --- TIPI E COSTANTI ---
 
@@ -110,19 +109,19 @@ export function getCategoriaIcon(categoria: string): string {
 
 export let ITEMS: Item[] = [];
 
-// Flag: impedisce duplicazioni se fetchItemsFromFirestore viene richiamata
+// Flag: impedisce duplicazioni se fetchItemsFromSupabase viene richiamata
 // più volte (cambio schermata, remount, ecc.)
 let _itemsCaricati = false;
 
-export const fetchItemsFromFirestore = async (): Promise<Item[]> => {
+// Carica i dati da Supabase una sola volta e li tiene in memoria
+export const fetchItemsFromSupabase = async (): Promise<Item[]> => {
   if (_itemsCaricati) return ITEMS;
   try {
-    const q = query(collection(db, "Items"));
-    const querySnapshot = await getDocs(q);
+    const righe = await leggiRaccolta("Items");
 
     const fetchedItems: Item[] = [];
-    querySnapshot.forEach((doc) => {
-      const d = doc.data();
+    righe.forEach((doc) => {
+      const d = doc.dati;
 
       // Rimuove prefisso numerico dalla rarità (es. "1 Rovinato" → "Rovinato")
       let raritaRaw = d.Rarita_item || "Comune";
@@ -195,7 +194,7 @@ export type EquipSlots = {
   Collana: string | null;
 };
 
-// Mappa Slot_item (dal CSV/Firestore) → chiave di EquipSlots
+// Mappa Slot_item (dal CSV/Supabase) → chiave di EquipSlots
 export const SLOT_MAP: Record<string, keyof EquipSlots> = {
   SLOT_ARMA:    "Arma_Dx",
   SLOT_SCUDO:   "Arma_Sx",

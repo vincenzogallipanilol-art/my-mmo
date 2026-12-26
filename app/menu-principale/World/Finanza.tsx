@@ -5,14 +5,14 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
-import type { Investimento } from "@/lib/firestore";
+import type { Investimento } from "@/lib/personaggi";
 import {
   TASSI_FISSI, TASSI_VAR_RANGE, PERIODI, type Periodo,
   sorteggiaTassoVariabile, calcolaRendimento,
   scadenzaInvestimento, isScaduto, tempoRimasto,
 } from "@/lib/data/finanza";
 import { formatNum, formatFull } from "@/components/Condivisi/Formulario";
-import { ARGENTO_PER_ORO } from "@/lib/firestore";
+import { ARGENTO_PER_ORO } from "@/lib/personaggi";
 
 const { width: W } = Dimensions.get("window");
 const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));

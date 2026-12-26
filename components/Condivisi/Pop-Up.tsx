@@ -23,7 +23,7 @@ import {
 } from "react-native";
 import { ITEMS, RARITA_COLOR, getCategoriaIcon } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 import { formatBonus } from "@/components/Condivisi/Formulario";
 
 const { width: W } = Dimensions.get("window");

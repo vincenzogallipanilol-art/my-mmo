@@ -7,7 +7,7 @@ import {
   PixelRatio,
   TouchableOpacity,
 } from "react-native";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 import {
   ELEMENTI_BASE,
   ELEMENTI_FUSI,

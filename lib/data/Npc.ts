@@ -1,8 +1,7 @@
-import { db } from "../firebase";
-import { collection, getDocs, query } from "firebase/firestore";
+import { leggiRaccolta } from "../supabase";
 
 // ─────────────────────────────────────────────────────────────
-// NPC SOCIALI — letti da Firestore (raccolta "Npc")
+// NPC SOCIALI — letti da Supabase (raccolta "Npc")
 // ─────────────────────────────────────────────────────────────
 
 export type NpcRecord = {
@@ -18,7 +17,7 @@ export type NpcRecord = {
 };
 
 // Immagini locali per NPC che le hanno nel progetto.
-// Chiave = doc.id in Firestore, valore = require().
+// Chiave = doc.id in Supabase, valore = require().
 const NPC_IMMAGINI_LOCALI: Record<string, any> = {
   npc_elara: require("../../attached_assets/Elara.jpeg"),
 };
@@ -27,8 +26,8 @@ export let NPCS: NpcRecord[] = [];
 let _npcsCaricati = false;
 
 /**
- * Carica la raccolta "Npc" da Firestore e popola NPCS.
- * Mapping campi Firestore → TypeScript:
+ * Carica la raccolta "Npc" da Supabase e popola NPCS.
+ * Mapping campi Supabase → TypeScript:
  *   doc.id              → id
  *   nome                → nome
  *   ruolo               → ruolo
@@ -38,14 +37,15 @@ let _npcsCaricati = false;
  *   id_luogo_attuale    → luogo_id
  *   descrizione_social  → dialogo
  */
-export const fetchNpcsFromFirestore = async (): Promise<NpcRecord[]> => {
+// Carica i dati da Supabase una sola volta e li tiene in memoria
+export const fetchNpcsFromSupabase = async (): Promise<NpcRecord[]> => {
   if (_npcsCaricati) return NPCS;
   try {
-    const snap = await getDocs(query(collection(db, "Npc")));
+    const righe = await leggiRaccolta("Npc");
     const fetched: NpcRecord[] = [];
 
-    snap.forEach((doc) => {
-      const d = doc.data();
+    righe.forEach((doc) => {
+      const d = doc.dati;
       const id = doc.id;
 
       const tipoRaw = (d.tipo_interazione ?? "Dialogo") as string;

@@ -8,9 +8,8 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
-import { eliminaPersonaggio } from "@/lib/firestore";
-import { db } from "@/lib/firebase";
-import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
+import { eliminaPersonaggio } from "@/lib/personaggi";
+import { leggiRaccolta } from "@/lib/supabase";
 import { RARITA_COLOR, ITEMS, Item, getCategoriaIcon } from "@/lib/data/items";
 import { calcolaExpPerc, calcolaExpMax } from "@/components/Condivisi/Formulario";
 import { ConfirmPopUp } from "@/components/Condivisi/Pop-Up";
@@ -50,14 +49,15 @@ export default function HeaderRPG() {
 
   if (!p) return null;
 
-  // Recupera le statistiche globali del server da Firestore
+  // Recupera le statistiche globali del server da Supabase
   const fetchGlobalStats = async () => {
     setShowSettings(false);
     setShowStats(true);
     setLoadingStats(true);
     try {
-      const d = await getDoc(doc(db, "global_stats", "counters"));
-      if (d.exists()) setGlobalStats(d.data());
+      const righe = await leggiRaccolta("global_stats");
+      const contatori = righe.find((r) => r.id === "counters");
+      if (contatori) setGlobalStats(contatori.dati);
     } catch (e) { console.error(e); }
     setLoadingStats(false);
   };
@@ -107,16 +107,13 @@ export default function HeaderRPG() {
 
   const categories = ["ARMA", "ELMO", "CORAZZA", "GUANTI", "GAMBALI", "STIVALI", "ANELLO", "COLLANA", "CONSUMABILE"];
 
-  // Carica gli item di una categoria dall'enciclopedia Firestore
+  // Carica gli item di una categoria dall'enciclopedia Supabase
   const fetchItemsByCat = async (cat: string) => {
     setSelectedCat(cat);
     setLoadingDB(true);
     try {
-      const q = query(collection(db, "Items"), where("Categoria_item", "==", cat));
-      const snap = await getDocs(q);
-      const items: any[] = [];
-      snap.forEach(d => items.push({ id: d.id, ...d.data() }));
-      setDbItems(items);
+      const righe = await leggiRaccolta("Items", { campo: "Categoria_item", valore: cat });
+      setDbItems(righe.map((r) => ({ id: r.id, ...r.dati }) as any));
     } catch (e) { console.error(e); }
     setLoadingDB(false);
   };
@@ -138,7 +135,7 @@ export default function HeaderRPG() {
     }
   };
 
-  // Elimina definitivamente il personaggio da Firestore e torna alla selezione
+  // Elimina definitivamente il personaggio da Supabase e torna alla selezione
   const confermaElimina = async () => {
     if (!p.id) return;
     setEliminando(true);
@@ -264,7 +261,7 @@ export default function HeaderRPG() {
                   Statistiche non ancora disponibili
                 </Text>
                 <Text style={{ color: DIM, fontSize: norm(10), textAlign: "center", opacity: 0.6 }}>
-                  Il documento global_stats/counters{"\n"}non è ancora stato creato su Firestore.
+                  Il documento global_stats/counters{"\n"}non è ancora stato creato su Supabase.
                 </Text>
               </View>
             ) : (
@@ -328,7 +325,7 @@ export default function HeaderRPG() {
                 ) : (
                   <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
                     {dbItems.map(item => {
-                      // Campi raw Firestore
+                      // Campi raw Supabase
                       const nomeVal    = item.Nome_item    ?? item.nome    ?? "—";
                       const raritaRaw  = item.Rarita_item  ?? item.rarita  ?? "";
                       const raritaVal  = raritaRaw.replace(/^[0-9]\s+/, "").trim();

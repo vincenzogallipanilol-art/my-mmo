@@ -13,7 +13,7 @@
  *  - Missioni.tsx (pulsante)      → riscuotiPremioUpdate
  */
 
-import type { Personaggio } from "../firestore";
+import type { Personaggio } from "../personaggi";
 import type { Quest } from "../data/Quest";
 
 // ─────────────────────────────────────────────────────────────

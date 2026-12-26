@@ -10,7 +10,7 @@
 import { useState, useMemo } from "react";
 import { ITEMS } from "@/lib/data/items";
 import type { Item } from "@/lib/data/items";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 
 /** "TUTTI" mostra tutto. Qualsiasi altra stringa filtra per categoria esatta. */
 export type FiltroInventario = string;

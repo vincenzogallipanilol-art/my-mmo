@@ -8,7 +8,7 @@
 
 import { ITEMS } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 import type { DimensionValue } from "react-native";
 
 // ─────────────────────────────────────────────────────────────
@@ -37,7 +37,7 @@ export function calcolaExpPerc(exp: number, livello: number, expMaxOverride?: nu
 /**
  * Controlla se il personaggio ha raggiunto il livello successivo
  * e restituisce lo stato aggiornato (livello, exp, hp_max, mana_max, vigore_max).
- * Tratta da firestore.ts → checkLevelUp.
+ * Tratta da personaggi.ts → checkLevelUp.
  */
 export function checkLevelUp(p: Personaggio): Partial<Personaggio> {
   const soglia = calcolaExpMax(p.livello);

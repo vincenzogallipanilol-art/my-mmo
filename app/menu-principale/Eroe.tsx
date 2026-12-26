@@ -13,7 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { ITEMS, SLOT_MAP } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import { Ionicons } from "@expo/vector-icons";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 
 import StatsTab from "components/Eroe/StatsTab";
 import ElementiTab from "components/Eroe/ElementTab";

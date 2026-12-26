@@ -12,7 +12,7 @@ export type MaterialeFarming = {
   qty_max:         number;    // produzione massima (random tra min e max)
   livello_min:     number;
   tipo_luogo:      string;    // tipo richiesto: "Qualsiasi" | "Foresta" | "Montagna" | "Dungeon" | "Città"
-  item_id:         string;    // id del materiale nell'inventario (deve esistere in Items Firestore)
+  item_id:         string;    // id del materiale nell'inventario (deve esistere in Items Supabase)
 };
 
 export const MATERIALI_FARMING: MaterialeFarming[] = [

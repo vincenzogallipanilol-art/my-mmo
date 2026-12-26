@@ -229,7 +229,7 @@ export function getFusioniDa(comp1: string, comp2: string): Elemento[] {
 
 // ── Sblocco Elementale al Lv 10 ────────────────────────────────────────────
 
-import type { Personaggio } from "../firestore";
+import type { Personaggio } from "../personaggi";
 
 /** Verifica se il personaggio può scegliere il suo primo elemento */
 export function puoSbloccare(p: Personaggio): boolean {

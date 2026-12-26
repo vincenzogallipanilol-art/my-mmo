@@ -5,10 +5,10 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
-import { ARGENTO_PER_ORO } from "@/lib/firestore";
-import { ITEMS, RARITA_COLOR, SLOT_MAP, getCategoriaIcon, fetchItemsFromFirestore } from "@/lib/data/items";
+import { ARGENTO_PER_ORO } from "@/lib/personaggi";
+import { ITEMS, RARITA_COLOR, SLOT_MAP, getCategoriaIcon, fetchItemsFromSupabase } from "@/lib/data/items";
 import type { Item } from "@/lib/data/items";
-import { getNpcByLuogo, fetchNpcsFromFirestore } from "@/lib/data/Npc";
+import { getNpcByLuogo, fetchNpcsFromSupabase } from "@/lib/data/Npc";
 import type { NpcRecord } from "@/lib/data/Npc";
 import {
   aggiungiItem,
@@ -136,8 +136,8 @@ export default function Store() {
   // Input unico conversione
   const [bancaInput, setBancaInput]         = useState("");
 
-  // Carica NPC da Firestore (no-op se già caricati da Home.tsx)
-  useEffect(() => { fetchNpcsFromFirestore(); fetchItemsFromFirestore(); }, []);
+  // Carica NPC da Supabase (no-op se già caricati da Home.tsx)
+  useEffect(() => { fetchNpcsFromSupabase(); fetchItemsFromSupabase(); }, []);
 
   if (!personaggio) return null;
   const p = personaggio;
@@ -188,7 +188,7 @@ export default function Store() {
   }, [catSel, raritaFilter, sortCol, sortDir]);
 
   // ── BOTTEGA GIORNALIERA: 6 item, rarità Comune→Nobile ──────────────────
-  const TASSO_CAMBIO = ARGENTO_PER_ORO; // da firestore.ts — fonte unica
+  const TASSO_CAMBIO = ARGENTO_PER_ORO; // da personaggi.ts — fonte unica
 
   // formatNum da Formulario.ts — abbreviato (K/M/m) per header e card
   // formatFull da Formulario.ts — con punti (1.500.000) per i popup

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { aggiornaPersonaggio, type Personaggio } from "@/lib/firestore";
+import { aggiornaPersonaggio, type Personaggio } from "@/lib/personaggi";
 import { calcolaStatTotali } from "@/components/Condivisi/Formulario";
 
 // Intervallo tick in millisecondi (5 minuti)
@@ -59,7 +59,7 @@ export function useSistemaGioco() {
         aggiornamenti.ultima_regen_update = now;
       }
 
-      // Scrive su Firestore solo se ci sono aggiornamenti effettivi
+      // Scrive su Supabase solo se ci sono aggiornamenti effettivi
       if (Object.keys(aggiornamenti).length === 0) return;
 
       try {
