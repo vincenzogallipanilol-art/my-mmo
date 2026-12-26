@@ -1,5 +1,4 @@
-import { db } from "../firebase";
-import { collection, getDocs, query } from "firebase/firestore";
+import { leggiRaccolta } from "../supabase";
 
 // ─────────────────────────────────────────────────────────────
 // TIPO
@@ -19,7 +18,7 @@ export type Razza = {
   hp: number;
   vigore: number;
   mana: number;
-  carico: number;          // non presente in Firestore → default 60
+  carico: number;          // non presente in Supabase → default 60
   loc_nascita: string;     // ID_Luogo
   abilita: [string, string, string];
   bonus: string;
@@ -31,7 +30,7 @@ export type Razza = {
 };
 
 // ─────────────────────────────────────────────────────────────
-// ARRAY GLOBALE — mutable, popolato da fetchRazzeFromFirestore
+// ARRAY GLOBALE — mutable, popolato da fetchRazzeFromSupabase
 // ─────────────────────────────────────────────────────────────
 
 export let RAZZE: Razza[] = [];
@@ -39,9 +38,9 @@ export let RAZZE: Razza[] = [];
 let _razzeCaricate = false;
 
 /**
- * Carica la collection "Razze" da Firestore e popola RAZZE.
+ * Carica la collection "Razze" da Supabase e popola RAZZE.
  * Il flag _razzeCaricate evita fetch duplicati su remount.
- * Mapping campi Firestore → TypeScript:
+ * Mapping campi Supabase → TypeScript:
  *   doc.id                      → id
  *   tipo_razza                  → tipo   ("Personaggio" | "Nemico" | "Animale")
  *   nome_razza                  → nome
@@ -60,22 +59,23 @@ let _razzeCaricate = false;
  *   statistiche.MNA             → mana
  *   abilita (array)             → abilita[0..2]
  */
-export const fetchRazzeFromFirestore = async (): Promise<Razza[]> => {
+// Carica i dati da Supabase una sola volta e li tiene in memoria
+export const fetchRazzeFromSupabase = async (): Promise<Razza[]> => {
   if (_razzeCaricate) return RAZZE;
   try {
-    const snap = await getDocs(query(collection(db, "Razze")));
+    const righe = await leggiRaccolta("Razze");
     const fetched: Razza[] = [];
 
-    snap.forEach((doc) => {
-      const d    = doc.data();
+    righe.forEach((doc) => {
+      const d    = doc.dati;
       const stat = d.statistiche ?? {};
 
-      // elemento_razza è un array in Firestore, prendiamo il primo
+      // elemento_razza è un array in Supabase, prendiamo il primo
       const elemento = Array.isArray(d.elemento_razza)
         ? (d.elemento_razza[0] ?? "")
         : (d.elemento_razza ?? "");
 
-      // abilita è un array in Firestore
+      // abilita è un array in Supabase
       const abilita = Array.isArray(d.abilita) ? d.abilita : [];
 
       fetched.push({
@@ -99,7 +99,7 @@ export const fetchRazzeFromFirestore = async (): Promise<Razza[]> => {
         abilita:         [String(abilita[0] ?? ""), String(abilita[1] ?? ""), String(abilita[2] ?? "")] as [string, string, string],
         bonus:           d.bonus_razza  ?? "",
         malus:           d.malus_razza  ?? "",
-        // emoji non presente in Firestore — fallback generico
+        // emoji non presente in Supabase — fallback generico
         emoji:           d.emoji_razza ?? "👾",
       });
     });

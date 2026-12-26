@@ -1,8 +1,4 @@
-import { db } from "./firebase";
-import {
-  doc, collection, getDoc, getDocs, setDoc,
-  updateDoc, deleteDoc, onSnapshot,
-} from "firebase/firestore";
+import { supabase } from "./supabase";
 import { EquipSlots, EQUIP_VUOTO, ItemInventario } from "./data/items";
 
 export type Personaggio = {
@@ -100,66 +96,156 @@ export type Investimento = {
 /** Tasso ufficiale di cambio: quanti Argento valgono 1 Oro. Usato da Store (Banca). */
 export const ARGENTO_PER_ORO = 500;
 
-// ── Path helpers ──────────────────────────────────────────────
-function utenteDocRef(uid: string) {
-  return doc(db, "utenti", uid);
+// ── Stato locale ──────────────────────────────────────────────
+// Le modifiche si vedono subito a schermo e vengono inviate a Supabase in ordine.
+type Ascoltatore = (p: Personaggio | null) => void;
+const statoLocale = new Map<string, Personaggio>();
+const versioni    = new Map<string, number>();
+const inAttesa    = new Map<string, number>();
+const code        = new Map<string, Promise<unknown>>();
+const ascoltatori = new Map<string, Set<Ascoltatore>>();
+
+// Avvisa le schermate che il personaggio è cambiato
+function notifica(pgId: string, p: Personaggio | null) {
+  ascoltatori.get(pgId)?.forEach((cb) => cb(p));
 }
-function percRef(uid: string, pgId: string) {
-  return doc(db, "utenti", uid, "personaggi", pgId);
+
+// Mette in fila le scritture dello stesso personaggio, così non si sovrascrivono
+function accoda<T>(pgId: string, lavoro: () => Promise<T>): Promise<T> {
+  inAttesa.set(pgId, (inAttesa.get(pgId) ?? 0) + 1);
+  const precedente = code.get(pgId) ?? Promise.resolve();
+  const esito = precedente.catch(() => {}).then(lavoro).finally(() => {
+    inAttesa.set(pgId, (inAttesa.get(pgId) ?? 1) - 1);
+  });
+  code.set(pgId, esito.catch(() => {}));
+  return esito;
 }
-function percColRef(uid: string) {
-  return collection(db, "utenti", uid, "personaggi");
+
+// Applica una riga arrivata dal server, ignorando quelle vecchie o superate da scritture in corso
+function applicaDalServer(pgId: string, dati: Personaggio, versione: number) {
+  if (versione <= (versioni.get(pgId) ?? 0)) return;
+  versioni.set(pgId, versione);
+  if ((inAttesa.get(pgId) ?? 0) > 0) return;
+  statoLocale.set(pgId, dati);
+  notifica(pgId, dati);
 }
 
 // ── Slot attivo ───────────────────────────────────────────────
+// Legge l'ultimo personaggio selezionato dall'utente
 export async function getSlotAttivo(uid: string): Promise<string | null> {
-  const snap = await getDoc(utenteDocRef(uid));
-  if (!snap.exists()) return null;
-  return (snap.data() as { slot_attivo?: string | null }).slot_attivo ?? null;
+  const { data, error } = await supabase
+    .from("mmo_utenti").select("slot_attivo").eq("uid", uid).maybeSingle();
+  if (error) throw error;
+  return data?.slot_attivo ?? null;
 }
 
+// Salva il personaggio selezionato dall'utente
 export async function setSlotAttivo(uid: string, pgId: string | null): Promise<void> {
-  await setDoc(utenteDocRef(uid), { slot_attivo: pgId }, { merge: true });
+  const { error } = await supabase.from("mmo_utenti").upsert({ uid, slot_attivo: pgId });
+  if (error) throw error;
 }
 
 // ── Personaggi ────────────────────────────────────────────────
+// Legge tutti i personaggi dell'utente
 export async function getPersonaggi(uid: string): Promise<Personaggio[]> {
-  const snap = await getDocs(percColRef(uid));
-  return snap.docs.map((d) => d.data() as Personaggio);
+  const { data, error } = await supabase
+    .from("mmo_personaggi").select("id, dati, versione").eq("uid", uid).order("creato_il");
+  if (error) throw error;
+  return (data ?? []).map((r) => {
+    if ((inAttesa.get(r.id) ?? 0) > 0) return statoLocale.get(r.id) ?? (r.dati as Personaggio);
+    versioni.set(r.id, r.versione);
+    statoLocale.set(r.id, r.dati as Personaggio);
+    return r.dati as Personaggio;
+  });
 }
 
+// Legge un singolo personaggio
 export async function getPersonaggio(uid: string, pgId: string): Promise<Personaggio | null> {
-  const snap = await getDoc(percRef(uid, pgId));
-  return snap.exists() ? (snap.data() as Personaggio) : null;
+  const { data, error } = await supabase
+    .from("mmo_personaggi").select("dati").eq("uid", uid).eq("id", pgId).maybeSingle();
+  if (error) throw error;
+  return (data?.dati as Personaggio) ?? null;
 }
 
+// Salva un personaggio intero (creazione)
 export async function salvaPersonaggio(uid: string, personaggio: Personaggio): Promise<void> {
-  await setDoc(percRef(uid, personaggio.id), personaggio);
+  const { error } = await supabase
+    .from("mmo_personaggi").insert({ uid, id: personaggio.id, dati: personaggio });
+  if (error) throw error;
+  statoLocale.set(personaggio.id, personaggio);
+  versioni.set(personaggio.id, 1);
 }
 
+// Aggiorna solo i campi indicati: prima a schermo, poi sul server
 export async function aggiornaPersonaggio(
   uid: string,
   pgId: string,
   updates: Partial<Personaggio>
 ): Promise<void> {
-  await updateDoc(percRef(uid, pgId), updates as any);
+  const locale = statoLocale.get(pgId);
+  if (locale) {
+    const nuovo = { ...locale, ...updates };
+    statoLocale.set(pgId, nuovo);
+    notifica(pgId, nuovo);
+  }
+  try {
+    await accoda(pgId, async () => {
+      const { data, error } = await supabase.rpc("mmo_aggiorna_personaggio", {
+        p_id: pgId, p_modifiche: updates,
+      });
+      if (error) throw error;
+      versioni.set(pgId, Math.max(versioni.get(pgId) ?? 0, Number(data)));
+    });
+  } catch (e) {
+    // Scrittura fallita: se non ce ne sono altre in corso, torna ai dati del server
+    if ((inAttesa.get(pgId) ?? 0) === 0) {
+      const reale = await getPersonaggio(uid, pgId).catch(() => null);
+      if (reale) { statoLocale.set(pgId, reale); notifica(pgId, reale); }
+    }
+    throw e;
+  }
 }
 
+// Elimina definitivamente un personaggio
 export async function eliminaPersonaggio(uid: string, pgId: string): Promise<void> {
-  await deleteDoc(percRef(uid, pgId));
+  const { error } = await supabase
+    .from("mmo_personaggi").delete().eq("uid", uid).eq("id", pgId);
+  if (error) throw error;
+  statoLocale.delete(pgId);
+  versioni.delete(pgId);
+  notifica(pgId, null);
 }
 
+// Ascolta il personaggio: modifiche locali e modifiche fatte da altri dispositivi
 export function listenPersonaggio(
   uid: string,
   pgId: string,
-  callback: (p: Personaggio | null) => void
+  callback: Ascoltatore
 ): () => void {
-  return onSnapshot(percRef(uid, pgId), (snap) => {
-    callback(snap.exists() ? (snap.data() as Personaggio) : null);
-  });
+  const gruppo = ascoltatori.get(pgId) ?? new Set<Ascoltatore>();
+  gruppo.add(callback);
+  ascoltatori.set(pgId, gruppo);
+
+  const canale = supabase
+    .channel(`mmo-pg-${pgId}-${Date.now()}`)
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "mmo_personaggi", filter: `id=eq.${pgId}` },
+      (evento) => {
+        const riga = evento.new as { dati: Personaggio; versione: number };
+        applicaDalServer(pgId, riga.dati, riga.versione);
+      }
+    )
+    .subscribe();
+
+  return () => {
+    gruppo.delete(callback);
+    supabase.removeChannel(canale);
+  };
 }
 
 // ── Nuovo personaggio ─────────────────────────────────────────
+// Crea il personaggio di livello 1 a partire dalla razza scelta
 export function nuovoPersonaggioBase(
   uid: string,
   nome: string,
@@ -218,6 +304,7 @@ export function nuovoPersonaggioBase(
     morti:        0,
     tornei_vinti: 0,
     passi:        0,
+    boss_livello: 0,
     creato_il: now,
   };
 }

@@ -1,17 +1,16 @@
 import React, {
   createContext, useContext, useEffect, useState, useCallback, useRef,
 } from "react";
-import { User, onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { supabase, convertiUtente, type User } from "@/lib/supabase";
 import {
   Personaggio,
   getPersonaggi,
-  setSlotAttivo as firestoreSetSlotAttivo,
-  salvaPersonaggio as firestoreSalva,
-  aggiornaPersonaggio as firestoreAggiorna,
+  setSlotAttivo as dbSetSlotAttivo,
+  salvaPersonaggio as dbSalva,
+  aggiornaPersonaggio as dbAggiorna,
   eliminaPersonaggio,
   listenPersonaggio,
-} from "@/lib/firestore";
+} from "@/lib/personaggi";
 
 type AuthContextType = {
   utente: User | null;
@@ -43,6 +42,7 @@ const AuthContext = createContext<AuthContextType>({
   ricaricaPersonaggi: async () => {},
 });
 
+// Fornisce a tutta l'app utente, personaggi e azioni sul personaggio attivo
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [utente, setUtente] = useState<User | null>(null);
   const [personaggi, setPersonaggi] = useState<Personaggio[]>([]);
@@ -50,6 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [caricando, setCaricando] = useState(true);
   const unsubListen = useRef<(() => void) | null>(null);
 
+  // Carica i personaggi dell'utente
   async function caricaPersonaggi(uid: string) {
     try {
       const pgs = await getPersonaggi(uid);
@@ -62,6 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  // Ascolta le modifiche del personaggio attivo
   function avviaListener(uid: string, pgId: string) {
     unsubListen.current?.();
     unsubListen.current = listenPersonaggio(uid, pgId, (p) => {
@@ -74,55 +76,66 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }
 
+  // Segue la sessione Supabase: carica i personaggi all'accesso e pulisce tutto all'uscita
   useEffect(() => {
-    let unsub: (() => void) | undefined;
-    try {
-      unsub = onAuthStateChanged(auth, async (user) => {
-        setUtente(user);
-        if (!user) {
-          setPersonaggi([]);
-          setPersonaggioAttivo(null);
-          unsubListen.current?.();
-          setCaricando(false);
-          return;
-        }
-        await caricaPersonaggi(user.uid);
+    let uidCorrente: string | null | undefined;
+    let attivo = true;
+
+    // Gestisce il cambio di utente; ignora i semplici rinnovi del token
+    async function cambiaUtente(user: User | null) {
+      const uid = user?.uid ?? null;
+      if (uid === uidCorrente) return;
+      uidCorrente = uid;
+      if (!user) {
+        setUtente(null);
+        setPersonaggi([]);
+        setPersonaggioAttivo(null);
+        unsubListen.current?.();
         setCaricando(false);
-      }, (error) => {
-        console.error("[Auth] Errore:", error.message);
-        setCaricando(false);
-      });
-    } catch (e) {
-      console.error("[Auth] Firebase non configurato:", e);
-      setCaricando(false);
+        return;
+      }
+      setCaricando(true);
+      setUtente(user);
+      await caricaPersonaggi(user.uid);
+      if (attivo) setCaricando(false);
     }
+
+    const { data } = supabase.auth.onAuthStateChange((_evento, sessione) => {
+      // Rimanda le query fuori dal callback, come richiesto da Supabase
+      setTimeout(() => { if (attivo) cambiaUtente(convertiUtente(sessione?.user)); }, 0);
+    });
+
     return () => {
-      unsub?.();
+      attivo = false;
+      data.subscription.unsubscribe();
       unsubListen.current?.();
     };
   }, []);
 
+  // Seleziona o deseleziona il personaggio attivo
   const setSlotAttivo = useCallback(async (pgId: string | null) => {
     if (!utente) return;
     if (pgId) {
-      await firestoreSetSlotAttivo(utente.uid, pgId);
+      await dbSetSlotAttivo(utente.uid, pgId);
     } else {
-      await firestoreSetSlotAttivo(utente.uid, "");
+      await dbSetSlotAttivo(utente.uid, "");
     }
     const pg = personaggi.find((p) => p.id === pgId) ?? null;
     setPersonaggioAttivo(pg);
     if (pg) avviaListener(utente.uid, pg.id);
   }, [utente, personaggi]);
 
+  // Salva un nuovo personaggio e lo rende attivo
   const creaPersonaggio = useCallback(async (pg: Personaggio) => {
     if (!utente) return;
-    await firestoreSalva(utente.uid, pg);
-    await firestoreSetSlotAttivo(utente.uid, pg.id);
+    await dbSalva(utente.uid, pg);
+    await dbSetSlotAttivo(utente.uid, pg.id);
     setPersonaggi((prev) => [...prev, pg]);
     setPersonaggioAttivo(pg);
     avviaListener(utente.uid, pg.id);
   }, [utente]);
 
+  // Elimina un personaggio
   const eliminaSlot = useCallback(async (pgId: string) => {
     if (!utente) return;
     await eliminaPersonaggio(utente.uid, pgId);
@@ -130,24 +143,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setPersonaggi(nuovi);
     if (personaggioAttivo?.id === pgId) {
       setPersonaggioAttivo(null);
-      await firestoreSetSlotAttivo(utente.uid, null);
+      await dbSetSlotAttivo(utente.uid, null);
       unsubListen.current?.();
     }
   }, [utente, personaggi, personaggioAttivo]);
 
+  // Aggiorna i campi del personaggio attivo
   const aggiornaStat = useCallback(async (updates: Partial<Personaggio>) => {
     if (!utente || !personaggioAttivo) return;
-    await firestoreAggiorna(utente.uid, personaggioAttivo.id, updates);
+    await dbAggiorna(utente.uid, personaggioAttivo.id, updates);
   }, [utente, personaggioAttivo]);
 
+  // Rilegge i personaggi dal database
   const ricaricaPersonaggi = useCallback(async () => {
     if (!utente) return;
     await caricaPersonaggi(utente.uid);
   }, [utente]);
 
+  // Esce dall'account
   const signOut = useCallback(async () => {
     unsubListen.current?.();
-    await firebaseSignOut(auth);
+    await supabase.auth.signOut({ scope: "local" });
     setPersonaggi([]);
     setPersonaggioAttivo(null);
   }, []);
@@ -172,6 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+// Hook per leggere il contesto di autenticazione
 export function useAuth() {
   return useContext(AuthContext);
 }

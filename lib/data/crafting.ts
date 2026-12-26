@@ -1,5 +1,4 @@
-import { db } from "../firebase";
-import { collection, getDocs, query } from "firebase/firestore";
+import { leggiRaccolta } from "../supabase";
 
 // ─────────────────────────────────────────────────────────────
 // TIPI
@@ -30,14 +29,15 @@ export type Recipe = {
 export let RECIPES: Recipe[] = [];
 let _recipesCaricate = false;
 
-export const fetchRecipesFromFirestore = async (): Promise<Recipe[]> => {
+// Carica i dati da Supabase una sola volta e li tiene in memoria
+export const fetchRecipesFromSupabase = async (): Promise<Recipe[]> => {
   if (_recipesCaricate) return RECIPES;
   try {
-    const snap = await getDocs(query(collection(db, "CraftingRecipes")));
+    const righe = await leggiRaccolta("CraftingRecipes");
     const fetched: Recipe[] = [];
 
-    snap.forEach((doc) => {
-      const d = doc.data();
+    righe.forEach((doc) => {
+      const d = doc.dati;
 
       const materiali: Materiale[] = Array.isArray(d.materiali)
         ? d.materiali.map((m: any) => ({ item_id: m.item_id, quantita: Number(m.quantita ?? 1) }))

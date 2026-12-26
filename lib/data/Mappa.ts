@@ -1,5 +1,4 @@
-import { db } from "../firebase";
-import { collection, getDocs, query } from "firebase/firestore";
+import { leggiRaccolta } from "../supabase";
 
 // ─────────────────────────────────────────────────────────────
 // TIPO
@@ -21,8 +20,8 @@ export type Luogo = {
 };
 
 // ─────────────────────────────────────────────────────────────
-// ARRAY GLOBALE — popolato da fetchMappaFromFirestore
-// Fallback hardcoded usato finché Firestore non risponde
+// ARRAY GLOBALE — popolato da fetchMappaFromSupabase
+// Fallback hardcoded usato finché Supabase non risponde
 // ─────────────────────────────────────────────────────────────
 
 export let LUOGHI: Luogo[] = [
@@ -46,9 +45,9 @@ export let LUOGHI: Luogo[] = [
 let _mappaCaricata = false;
 
 /**
- * Carica la raccolta "Mappa" da Firestore e sostituisce LUOGHI.
+ * Carica la raccolta "Mappa" da Supabase e sostituisce LUOGHI.
  * Se il fetch fallisce, LUOGHI mantiene i valori hardcoded sopra.
- * Mapping campi Firestore → TypeScript:
+ * Mapping campi Supabase → TypeScript:
  *   doc.id                  → id
  *   nome_luogo              → nome
  *   tipo_luogo              → tipo
@@ -59,13 +58,14 @@ let _mappaCaricata = false;
  *   elemento_luogo (array)  → elementi
  *   tasso_corruzione        → corruzione
  *   tasso_fede              → fedeli
- *   emoji / religione       → non presenti in Firestore, mantiene valori hardcoded
+ *   emoji / religione       → non presenti in Supabase, mantiene valori hardcoded
  */
-export const fetchMappaFromFirestore = async (): Promise<Luogo[]> => {
+// Carica i dati da Supabase una sola volta e li tiene in memoria
+export const fetchMappaFromSupabase = async (): Promise<Luogo[]> => {
   if (_mappaCaricata) return LUOGHI;
   try {
-    const snap = await getDocs(query(collection(db, "Mappa")));
-    if (snap.empty) {
+    const righe = await leggiRaccolta("Mappa");
+    if (righe.length === 0) {
       console.warn("⚠️ Raccolta Mappa vuota — uso dati locali");
       return LUOGHI;
     }
@@ -73,8 +73,8 @@ export const fetchMappaFromFirestore = async (): Promise<Luogo[]> => {
     const tipiValidi = ["Città", "Montagna", "Foresta", "Dungeon", "Isola"];
     const fetched: Luogo[] = [];
 
-    snap.forEach((doc) => {
-      const d = doc.data();
+    righe.forEach((doc) => {
+      const d = doc.dati;
 
       const tipoRaw = (d.tipo_luogo ?? "Città") as string;
       const tipo = tipiValidi.includes(tipoRaw)
@@ -86,7 +86,7 @@ export const fetchMappaFromFirestore = async (): Promise<Luogo[]> => {
         ? elementiRaw
         : String(elementiRaw).split(",").map((s: string) => s.trim()).filter(Boolean);
 
-      // emoji e religione non sono in Firestore: recupera dal fallback hardcoded
+      // emoji e religione non sono in Supabase: recupera dal fallback hardcoded
       const fallback = LUOGHI.find((l) => l.id === doc.id);
 
       fetched.push({

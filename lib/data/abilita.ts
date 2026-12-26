@@ -1,5 +1,4 @@
-import { db } from "../firebase";
-import { collection, getDocs, query } from "firebase/firestore";
+import { leggiRaccolta } from "../supabase";
 
 export type Abilita = {
   id: string;
@@ -12,13 +11,14 @@ export type Abilita = {
 export let ABILITA: Abilita[] = [];
 let _abilitaCaricate = false;
 
-export const fetchAbilitaFromFirestore = async (): Promise<Abilita[]> => {
+// Carica i dati da Supabase una sola volta e li tiene in memoria
+export const fetchAbilitaFromSupabase = async (): Promise<Abilita[]> => {
   if (_abilitaCaricate) return ABILITA;
   try {
-    const snap = await getDocs(query(collection(db, "Abilita")));
+    const righe = await leggiRaccolta("Abilita");
     const fetched: Abilita[] = [];
-    snap.forEach((doc) => {
-      const d = doc.data();
+    righe.forEach((doc) => {
+      const d = doc.dati;
       fetched.push({
         id:                  doc.id,
         nome:                d.Nome_abilita        ?? d.nome_abilita        ?? doc.id,

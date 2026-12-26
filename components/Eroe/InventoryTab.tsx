@@ -8,7 +8,7 @@ import {
   Dimensions,
   PixelRatio,
 } from "react-native";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 import { ITEMS, RARITA_COLOR, SLOT_MAP, getCategoriaIcon } from "@/lib/data/items";
 import type { Item } from "@/lib/data/items";
 import { formatBonus, formatNum } from "@/components/Condivisi/Formulario";

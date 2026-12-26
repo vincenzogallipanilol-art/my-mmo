@@ -6,10 +6,10 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-  fetchRecipesFromFirestore, checkMateriali, puoCraftare,
+  fetchRecipesFromSupabase, checkMateriali, puoCraftare,
   type Recipe,
 } from "@/lib/data/crafting";
-import { getItemById, ITEMS, fetchItemsFromFirestore } from "@/lib/data/items";
+import { getItemById, ITEMS, fetchItemsFromSupabase } from "@/lib/data/items";
 import type { ItemInventario } from "@/lib/data/items";
 
 const { width: W } = Dimensions.get("window");
@@ -121,7 +121,7 @@ export default function Crafting() {
   const [catFilt, setCatFilt]   = useState<CatFilter>("Tutti");
 
   useEffect(() => {
-    Promise.all([fetchRecipesFromFirestore(), fetchItemsFromFirestore()])
+    Promise.all([fetchRecipesFromSupabase(), fetchItemsFromSupabase()])
       .then(([r]) => { setRecipes(r); setLoading(false); });
   }, []);
 

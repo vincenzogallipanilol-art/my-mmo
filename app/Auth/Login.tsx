@@ -5,26 +5,18 @@ import {
   ImageBackground, Dimensions, Animated
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  GoogleAuthProvider, signInWithPopup,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  updateProfile,
-} from "firebase/auth";
-import { auth, firebaseConfigured } from "@/lib/firebase";
-import * as WebBrowser from "expo-web-browser";
-
-WebBrowser.maybeCompleteAuthSession();
+import { supabase, GOOGLE_ATTIVO } from "@/lib/supabase";
 
 const { width, height } = Dimensions.get("window");
 const BG    = "#0A0A0A";
 const GOLD  = "#D4AF37";
 
-// Dominio fittizio usato per costruire le email Firebase
+// Dominio fittizio usato per costruire le email di accesso
 const EMAIL_DOMAIN = "@mythica.game";
 
 type Modalita = "home" | "accedi" | "registrati";
 
+// Schermata di accesso e registrazione
 export default function Login() {
   const insets = useSafeAreaInsets();
   const top    = Platform.OS === "web" ? 67 : insets.top;
@@ -72,56 +64,61 @@ export default function Login() {
     };
   }, []);
 
-  // Costruisce l'email Firebase dal nome utente usando il dominio condiviso
+  // Costruisce l'email di accesso dal nome utente usando il dominio condiviso
   function buildEmail(username: string): string {
     return username.trim().toLowerCase() + EMAIL_DOMAIN;
   }
 
-  // Accesso tramite popup Google (solo web)
+  // Accesso con Google (solo web, richiede il provider attivo su Supabase)
   async function accediGoogle() {
-    if (!firebaseConfigured) { setErrore("Configura Firebase."); return; }
     setErrore(null);
+    if (!GOOGLE_ATTIVO) { setErrore("Accesso con Google non ancora attivo: usa Accedi o Registrati."); return; }
+    if (Platform.OS !== "web") { setErrore("Accesso con Google disponibile solo sul web."); return; }
     setCaricando(true);
     try {
-      if (Platform.OS === "web") {
-        await signInWithPopup(auth, new GoogleAuthProvider());
-      } else {
-        setErrore("Usa Expo Go per il login nativo.");
-      }
-    } catch (e: any) {
-      setErrore(e.message);
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin },
+      });
+      if (error) setErrore(error.message);
     } finally {
-      // Un solo setCaricando(false) nel finally evita la doppia chiamata
       setCaricando(false);
     }
   }
 
   // Accesso tramite username e password con email sintetica
   async function accediConUsername() {
-    if (!firebaseConfigured) return;
     const u = username.trim();
     if (!u || !password) { setErrore("Dati mancanti."); return; }
+    setErrore(null);
     setCaricando(true);
     try {
-      await signInWithEmailAndPassword(auth, buildEmail(u), password);
-    } catch {
-      setErrore("Credenziali errate.");
+      const { error } = await supabase.auth.signInWithPassword({ email: buildEmail(u), password });
+      if (error) setErrore(error.code === "invalid_credentials" ? "Credenziali errate." : error.message);
     } finally {
       setCaricando(false);
     }
   }
 
-  // Registrazione nuovo account con username e password
+  // Registrazione: la funzione mmo-registra crea l'account già confermato, poi si accede
   async function registrati() {
-    if (!firebaseConfigured) return;
     const u = regUsername.trim();
-    if (u.length < 6 || regPassword !== regConferma) { setErrore("Controlla i dati."); return; }
+    if (!/^[A-Za-z0-9._-]{6,30}$/.test(u)) { setErrore("Username: da 6 a 30 lettere, numeri, punto, - o _."); return; }
+    if (regPassword.length < 6) { setErrore("La password deve avere almeno 6 caratteri."); return; }
+    if (regPassword !== regConferma) { setErrore("Le password non coincidono."); return; }
+    setErrore(null);
     setCaricando(true);
     try {
-      const cred = await createUserWithEmailAndPassword(auth, buildEmail(u), regPassword);
-      await updateProfile(cred.user, { displayName: u });
-    } catch (e: any) {
-      setErrore(e.message);
+      const { data, error } = await supabase.functions.invoke("mmo-registra", {
+        body: { username: u, password: regPassword },
+      });
+      if (error || !data?.ok) {
+        const dettaglio = await (error as any)?.context?.json?.().catch(() => null);
+        setErrore(dettaglio?.errore ?? data?.errore ?? "Registrazione non riuscita, riprova.");
+        return;
+      }
+      const accesso = await supabase.auth.signInWithPassword({ email: buildEmail(u), password: regPassword });
+      if (accesso.error) setErrore(accesso.error.message);
     } finally {
       setCaricando(false);
     }

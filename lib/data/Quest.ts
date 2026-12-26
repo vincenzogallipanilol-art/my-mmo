@@ -1,5 +1,4 @@
-import { db } from "../firebase";
-import { collection, getDocs, query } from "firebase/firestore";
+import { leggiRaccolta } from "../supabase";
 
 // ─────────────────────────────────────────────────────────────
 // TIPI
@@ -58,20 +57,21 @@ export const OBIETTIVO_ICONA: Record<TipoObiettivo, string> = {
 };
 
 // ─────────────────────────────────────────────────────────────
-// ARRAY GLOBALE — popolato da fetchQuestsFromFirestore
+// ARRAY GLOBALE — popolato da fetchQuestsFromSupabase
 // ─────────────────────────────────────────────────────────────
 
 export let QUESTS: Quest[] = [];
 let _questsCaricate = false;
 
-export const fetchQuestsFromFirestore = async (): Promise<Quest[]> => {
+// Carica i dati da Supabase una sola volta e li tiene in memoria
+export const fetchQuestsFromSupabase = async (): Promise<Quest[]> => {
   if (_questsCaricate) return QUESTS;
   try {
-    const snap = await getDocs(query(collection(db, "Quests")));
+    const righe = await leggiRaccolta("Quests");
     const fetched: Quest[] = [];
 
-    snap.forEach((doc) => {
-      const d = doc.data();
+    righe.forEach((doc) => {
+      const d = doc.dati;
       fetched.push({
         id:                 doc.id,
         titolo:             d.titolo             ?? doc.id,

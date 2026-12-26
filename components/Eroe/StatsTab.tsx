@@ -9,7 +9,7 @@ import {
 import type { DimensionValue } from "react-native";
 import Svg, { Polygon, Text as SvgText } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 import { getElementoById, getMaestria, MAESTRIA_COLORE, type SlotElemento } from "@/lib/data/elementi";
 import type { EquipSlots } from "@/lib/data/items";
 import { ITEMS } from "@/lib/data/items";

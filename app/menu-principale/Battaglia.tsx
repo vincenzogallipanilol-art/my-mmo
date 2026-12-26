@@ -7,7 +7,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, router } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 import { getCreaturaByNome, getCreaturaBoss } from "@/lib/data/Creature";
 import { getElementoById, getMagiaById } from "@/lib/data/elementi";
 import { ITEMS } from "@/lib/data/items";

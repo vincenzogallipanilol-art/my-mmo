@@ -16,7 +16,7 @@ import {
   calcolaFamePerc,
   calcolaPercVitale,
 } from "@/components/Condivisi/Formulario";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 
 export interface StatTotali {
   for: number;

@@ -6,8 +6,8 @@ import { UpBar } from "@/components/UI/UpBar";
 import { BottomBar } from "@/components/UI/BottomBar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSistemaGioco } from "@/hooks/useSistemaGioco";
-import { getLuogoById, fetchMappaFromFirestore } from "@/lib/data/Mappa";
-import { getNpcByLuogo, fetchNpcsFromFirestore } from "@/lib/data/Npc";
+import { getLuogoById, fetchMappaFromSupabase } from "@/lib/data/Mappa";
+import { getNpcByLuogo, fetchNpcsFromSupabase } from "@/lib/data/Npc";
 
 const { GOLD } = P;
 
@@ -26,8 +26,8 @@ export default function Home() {
   useEffect(() => {
     (async () => {
       await Promise.all([
-        fetchMappaFromFirestore(),
-        fetchNpcsFromFirestore(),
+        fetchMappaFromSupabase(),
+        fetchNpcsFromSupabase(),
       ]);
       setItemsLoaded(true);
     })();

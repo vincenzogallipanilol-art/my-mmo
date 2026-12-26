@@ -6,7 +6,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-  QUESTS, fetchQuestsFromFirestore, getQuestDisponibili,
+  QUESTS, fetchQuestsFromSupabase, getQuestDisponibili,
   TIPO_BADGE, OBIETTIVO_ICONA,
 } from "@/lib/data/Quest";
 import type { Quest } from "@/lib/data/Quest";
@@ -220,9 +220,9 @@ export default function Quest() {
   const [quests, setQuests] = useState<Quest[]>([]);
   const [caricando, setCaricando] = useState(true);
 
-  // Fetch quests da Firestore al mount
+  // Fetch quests da Supabase al mount
   useEffect(() => {
-    fetchQuestsFromFirestore().then(q => {
+    fetchQuestsFromSupabase().then(q => {
       setQuests(q);
       setCaricando(false);
     });

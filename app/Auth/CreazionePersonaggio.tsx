@@ -5,8 +5,8 @@ import {
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { RAZZE, Razza, fetchRazzeFromFirestore } from "@/lib/data/razze";
-import { nuovoPersonaggioBase } from "@/lib/firestore";
+import { RAZZE, Razza, fetchRazzeFromSupabase } from "@/lib/data/razze";
+import { nuovoPersonaggioBase } from "@/lib/personaggi";
 import { useAuth } from "@/contexts/AuthContext";
 
 const BG = "#0A0A0A";
@@ -89,10 +89,10 @@ export default function CreazionePersonaggio() {
   const [salvando, setSalvando] = useState(false);
   const [razzeLoaded, setRazzeLoaded] = useState(RAZZE.length > 0);
 
-  // Carica le razze da Firestore (no-op se già caricate)
+  // Carica le razze da Supabase (no-op se già caricate)
   useEffect(() => {
     if (razzeLoaded) return;
-    fetchRazzeFromFirestore().then(() => setRazzeLoaded(true));
+    fetchRazzeFromSupabase().then(() => setRazzeLoaded(true));
   }, []);
 
   const topPad = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;

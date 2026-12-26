@@ -10,7 +10,7 @@ import { useCallback } from "react";
 import { Alert } from "react-native";
 import { ITEMS, SLOT_MAP } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
-import type { Personaggio } from "@/lib/firestore";
+import type { Personaggio } from "@/lib/personaggi";
 
 type AggiornaStat = (updates: Partial<Personaggio>) => Promise<void>;
 
