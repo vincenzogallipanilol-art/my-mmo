@@ -78,7 +78,7 @@ export default function Login() {
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: window.location.origin },
+        options: { redirectTo: window.location.origin + "/my-mmo/" },
       });
       if (error) setErrore(error.message);
     } finally {
