@@ -39,6 +39,9 @@
     },
     "plugins": [
       "expo-router"
-    ]
+    ],
+    "experiments": {
+      "baseUrl": "/my-mmo"
+    }
   }
 }
