@@ -13,4 +13,5 @@ jobs:
         run: |
           URL=$(sed -n 's/^const SUPABASE_URL = "\(.*\)";/\1/p' lib/supabase.ts)
           KEY=$(sed -n 's/^const SUPABASE_KEY = "\(.*\)";/\1/p' lib/supabase.ts)
-          curl -fsS "$URL/rest/v1/mmo_dati?select=id&limit=1" -H "apikey: $KEY"
+          # Senza login il database risponde "permesso negato" (42501): vuol dire che è attivo
+          curl -sS "$URL/rest/v1/mmo_dati?select=id&limit=1" -H "apikey: $KEY" | tee /dev/stderr | grep -q 42501
