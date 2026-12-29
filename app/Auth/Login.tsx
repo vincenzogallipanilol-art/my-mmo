@@ -5,7 +5,7 @@ import {
   ImageBackground, Dimensions, Animated
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { supabase, GOOGLE_ATTIVO } from "@/lib/supabase";
+import { supabase, googleAttivo } from "@/lib/supabase";
 
 const { width, height } = Dimensions.get("window");
 const BG    = "#0A0A0A";
@@ -64,6 +64,13 @@ export default function Login() {
     };
   }, []);
 
+  // Mostra il motivo se Google o Supabase rimandano indietro con un errore
+  useEffect(() => {
+    supabase.auth.initialize().then(({ error }) => {
+      if (error) setErrore("Accesso con Google non riuscito: " + error.message);
+    });
+  }, []);
+
   // Costruisce l'email di accesso dal nome utente usando il dominio condiviso
   function buildEmail(username: string): string {
     return username.trim().toLowerCase() + EMAIL_DOMAIN;
@@ -72,15 +79,17 @@ export default function Login() {
   // Accesso con Google (solo web, richiede il provider attivo su Supabase)
   async function accediGoogle() {
     setErrore(null);
-    if (!GOOGLE_ATTIVO) { setErrore("Accesso con Google non ancora attivo: usa Accedi o Registrati."); return; }
     if (Platform.OS !== "web") { setErrore("Accesso con Google disponibile solo sul web."); return; }
     setCaricando(true);
     try {
+      if (!(await googleAttivo())) { setErrore("Accesso con Google non ancora attivo: usa Accedi o Registrati."); return; }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: window.location.origin + "/my-mmo/" },
       });
       if (error) setErrore(error.message);
+    } catch {
+      setErrore("Connessione non riuscita, riprova.");
     } finally {
       setCaricando(false);
     }
