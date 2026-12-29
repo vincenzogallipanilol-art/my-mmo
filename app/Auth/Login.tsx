@@ -5,6 +5,7 @@ import {
   ImageBackground, Dimensions, Animated
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BottoneInstalla } from "@/components/UI/BottoneInstalla";
 import { supabase, googleAttivo } from "@/lib/supabase";
 
 const { width, height } = Dimensions.get("window");
@@ -250,6 +251,9 @@ export default function Login() {
                     </>
                   )}
                 </View>
+
+                {/* Installazione sul telefono */}
+                <BottoneInstalla />
 
                 {/* Versione app */}
                 <Text style={s.ver}>Mythalia  v1.0</Text>

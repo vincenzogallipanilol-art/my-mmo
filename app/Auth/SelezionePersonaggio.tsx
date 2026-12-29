@@ -6,6 +6,7 @@ import {
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
+import { BottoneInstalla } from "@/components/UI/BottoneInstalla";
 
 const { width, height } = Dimensions.get("window");
 const BG     = "#000000";
@@ -142,6 +143,8 @@ export default function SelezionePersonaggio() {
                     </TouchableOpacity>
                   );
                 })}
+                {/* Installazione sul telefono */}
+                <BottoneInstalla />
               </ScrollView>
 
               {/* Pulsante logout in fondo */}
