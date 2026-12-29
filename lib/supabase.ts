@@ -6,9 +6,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 const SUPABASE_URL = "https://zsffnlhtvhgxdmvgvvxa.supabase.co";
 const SUPABASE_KEY = "sb_publishable_kZHa57zrrXknK87dkNI3mA_9FR392yU";
 
-// Il login Google funziona solo dopo aver attivato il provider nel pannello Supabase
-export const GOOGLE_ATTIVO = false;
-
 // Client unico usato da tutta l'app
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
@@ -21,6 +18,14 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
     detectSessionInUrl: Platform.OS === "web",
   },
 });
+
+// Chiede a Supabase se il provider Google è attivo nel pannello del progetto
+export async function googleAttivo(): Promise<boolean> {
+  const risposta = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
+  if (!risposta.ok) return false;
+  const impostazioni = await risposta.json();
+  return impostazioni?.external?.google === true;
+}
 
 export type User = { uid: string; displayName: string | null };
 
