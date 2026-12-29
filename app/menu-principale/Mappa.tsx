@@ -1,50 +1,295 @@
-import React from "react";
-import { View, Text, StyleSheet, Platform } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import React, { useEffect, useMemo, useState } from "react";
+import { Image, LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Svg, { Path } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
-import { C } from "@/src/theme";
+import { router } from "expo-router";
+import { P } from "@/src/theme";
+import { useAuth } from "@/contexts/AuthContext";
+import { fetchMappaFromSupabase, Luogo } from "@/lib/data/Mappa";
+import { ALYSEUM, MAPPA_IMG, STEMMI, LuogoSpeciale, Regione, luoghiVisibili, regioneAlPunto, regionePerNome } from "@/lib/data/alyseum";
 
-// Schermata mappa — placeholder in attesa della mappa interattiva
+const ZOOM_MAX = 5;
+
+// Ciò che è selezionato: una regione, ed eventualmente un luogo al suo interno
+type Scelta = { regione: Regione; luogo?: LuogoSpeciale };
+
+// Schermata mappa: Alyseum esplorabile, con la scheda della regione toccata
 export default function Mappa() {
-  const insets = useSafeAreaInsets();
-  // Calcolo padding top/bottom compatibile web e mobile
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const botPad = Platform.OS === "web" ? 34 : insets.bottom;
+  const { personaggio } = useAuth();
+  const [luoghi, setLuoghi] = useState<Luogo[]>([]);
+  const [area, setArea] = useState({ w: 0, h: 0 });
+  const [scelta, setScelta] = useState<Scelta | null>(null);
+
+  // Misure della mappa a zoom 1: riempie l'altezza dell'area visibile
+  const base = useMemo(() => {
+    const k = Math.max(area.w / ALYSEUM.larghezza, area.h / ALYSEUM.altezza);
+    return { k, w: ALYSEUM.larghezza * k, h: ALYSEUM.altezza * k };
+  }, [area]);
+
+  const zoom = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const coperta = useSharedValue(0); // altezza della mappa coperta dalla scheda aperta
+  const zoom0 = useSharedValue(1);
+  const tx0 = useSharedValue(0);
+  const ty0 = useSharedValue(0);
+
+  const speciali = useMemo(() => luoghiVisibili(), []);
+  const idQui = personaggio?.loc_attuale;
+  const qui = ALYSEUM.regioni.find((r) => r.id === idQui) ?? ALYSEUM.luoghi.find((l) => l.id === idQui) ?? null;
+
+  // Carica i dati dei luoghi da Supabase
+  useEffect(() => { fetchMappaFromSupabase().then((l) => setLuoghi([...l])); }, []);
+
+  // Appena l'area è misurata, centra la mappa sulla regione del personaggio
+  useEffect(() => {
+    if (!area.w) return;
+    vaiA(qui ?? ALYSEUM.regioni[0], 1, false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [area.w, area.h, qui?.id]);
+
+  // Tiene uno spostamento dentro i bordi della mappa
+  function limita(v: number, vista: number, contenuto: number) {
+    "worklet";
+    return Math.min(0, Math.max(vista - contenuto, v));
+  }
+
+  // Porta un punto della mappa al centro dello schermo
+  function vaiA(r: { x: number; y: number }, z: number, animata = true) {
+    const vista = area.h - coperta.value;
+    const x = limita(area.w / 2 - r.x * base.k * z, area.w, base.w * z);
+    const y = limita(vista / 2 - r.y * base.k * z, vista, base.h * z);
+    const d = { duration: animata ? 350 : 0 };
+    zoom.value = withTiming(z, d);
+    tx.value = withTiming(x, d);
+    ty.value = withTiming(y, d);
+  }
+
+  // Apre la scheda e porta il punto scelto nella parte di mappa che resta visibile
+  function apri(nuova: Scelta) {
+    setScelta(nuova);
+    coperta.value = Math.max(0, Math.min(area.h * 0.55, 340) - 84);
+    vaiA(nuova.luogo ?? nuova.regione, zoom.value);
+  }
+
+  // Chiude la scheda e rimette la mappa dentro i suoi bordi
+  function chiudi() {
+    setScelta(null);
+    coperta.value = 0;
+    ty.value = withTiming(limita(ty.value, area.h, base.h * zoom.value));
+  }
+
+  // Seleziona un luogo nella sua regione
+  function scegliLuogo(l: LuogoSpeciale) {
+    apri({ regione: regionePerNome(l.regione)!, luogo: l });
+  }
+
+  // Seleziona il luogo o la regione toccata; sul mare chiude la scheda
+  function tocca(x: number, y: number, raggio: number) {
+    const vicino = speciali.find((l) => Math.hypot(l.x - x, l.y - y) < raggio);
+    if (vicino) { scegliLuogo(vicino); return; }
+    const regione = regioneAlPunto(x, y);
+    if (regione) apri({ regione }); else chiudi();
+  }
+
+  // Cambia lo zoom tenendo fermo il punto indicato
+  function applicaZoom(z: number, fx: number, fy: number, zPrima: number, xPrima: number, yPrima: number) {
+    "worklet";
+    const nuovo = Math.min(ZOOM_MAX, Math.max(1, z));
+    const f = nuovo / zPrima;
+    zoom.value = nuovo;
+    tx.value = limita(fx - (fx - xPrima) * f, area.w, base.w * nuovo);
+    ty.value = limita(fy - (fy - yPrima) * f, area.h - coperta.value, base.h * nuovo);
+  }
+
+  // Trascinamento con un dito
+  const trascina = Gesture.Pan()
+    .maxPointers(1)
+    .onStart(() => { tx0.value = tx.value; ty0.value = ty.value; })
+    .onUpdate((e) => {
+      tx.value = limita(tx0.value + e.translationX, area.w, base.w * zoom.value);
+      ty.value = limita(ty0.value + e.translationY, area.h - coperta.value, base.h * zoom.value);
+    });
+
+  // Zoom con due dita
+  const pizzica = Gesture.Pinch()
+    .onStart(() => { zoom0.value = zoom.value; tx0.value = tx.value; ty0.value = ty.value; })
+    .onUpdate((e) => applicaZoom(zoom0.value * e.scale, e.focalX, e.focalY, zoom0.value, tx0.value, ty0.value));
+
+  // Tocco singolo: converte il punto dello schermo in coordinate della mappa
+  const tocco = Gesture.Tap().maxDistance(8).onEnd((e) => {
+    const k = base.k * zoom.value;
+    runOnJS(tocca)((e.x - tx.value) / k, (e.y - ty.value) / k, 18 / k);
+  });
+
+  // Pulsanti + e −: zoom sul centro dello schermo
+  function zoomPulsante(f: number) {
+    applicaZoom(zoom.value * f, area.w / 2, area.h / 2, zoom.value, tx.value, ty.value);
+  }
+
+  const stileMappa = useAnimatedStyle(() => ({
+    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: zoom.value }],
+  }));
+
+  // I segni sulla mappa restano della stessa grandezza a ogni zoom
+  const stileSegno = useAnimatedStyle(() => ({ transform: [{ scale: 1 / zoom.value }] }));
+  const stileQui = useAnimatedStyle(() => ({ transform: [{ translateY: 18 * (1 / zoom.value - 1) }, { scale: 1 / zoom.value }] }));
 
   return (
-    <View
-      style={[
-        styles.container,
-        { paddingTop: topPad + 20, paddingBottom: botPad + 80 },
-      ]}
-    >
-      {/* Icona mappa decorativa semitrasparente */}
-      <Ionicons name="map" size={56} color={C.GOLD + "30"} />
-      <Text style={styles.titolo}>MAPPA</Text>
-      <Text style={styles.desc}>Esplora il mondo — Prossimamente</Text>
+    <View style={s.container}>
+      <View
+        style={s.area}
+        onLayout={(e: LayoutChangeEvent) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      >
+        <GestureDetector gesture={Gesture.Simultaneous(trascina, pizzica, tocco)}>
+          <View style={s.presa} testID="mappa-area">
+            {area.w > 0 && (
+              <Animated.View style={[{ width: base.w, height: base.h, transformOrigin: "0 0" } as any, stileMappa]}>
+                <Image source={MAPPA_IMG} style={{ width: base.w, height: base.h }} resizeMode="stretch" />
+                {/* Contorno della regione scelta e di quella del personaggio */}
+                <Svg
+                  style={StyleSheet.absoluteFill}
+                  width={base.w}
+                  height={base.h}
+                  viewBox={`0 0 ${ALYSEUM.larghezza} ${ALYSEUM.altezza}`}
+                  pointerEvents="none"
+                >
+                  {scelta && <Path d={scelta.regione.contorno} fill="rgba(255,240,190,0.22)" stroke={P.GOLD_LT} strokeWidth={2.5} fillRule="evenodd" />}
+                </Svg>
+                {/* Dungeon, montagne e foreste */}
+                {speciali.map((l) => (
+                  <Animated.View key={l.id} pointerEvents="none" style={[s.punto, { left: l.x * base.k - 7, top: l.y * base.k - 7 }, stileSegno]}>
+                    <View style={[s.rombo, scelta?.luogo?.id === l.id && { backgroundColor: P.TEXT }]} />
+                  </Animated.View>
+                ))}
+                {/* Segnaposto del personaggio */}
+                {qui && (
+                  <Animated.View pointerEvents="none" style={[s.qui, { left: qui.x * base.k - 32, top: qui.y * base.k - 46 }, stileQui]}>
+                    <Text style={s.quiTxt}>Sei qui</Text>
+                    <Ionicons name="caret-down" size={12} color={P.GOLD_LT} style={{ marginTop: -5 }} />
+                  </Animated.View>
+                )}
+              </Animated.View>
+            )}
+          </View>
+        </GestureDetector>
+
+        {/* Comandi sopra la mappa */}
+        <Pressable style={[s.tondo, s.indietro]} onPress={() => router.replace("/menu-principale/Home")} accessibilityLabel="Torna alla Home">
+          <Ionicons name="arrow-back" size={22} color={P.TEXT} />
+        </Pressable>
+        <View style={[s.comandi, scelta && { bottom: Math.max(12, Math.min(area.h * 0.55, 340) - 72) }]}>
+          <Pressable style={s.tondo} onPress={() => zoomPulsante(1.6)} accessibilityLabel="Ingrandisci">
+            <Ionicons name="add" size={24} color={P.TEXT} />
+          </Pressable>
+          <Pressable style={s.tondo} onPress={() => zoomPulsante(1 / 1.6)} accessibilityLabel="Rimpicciolisci">
+            <Ionicons name="remove" size={24} color={P.TEXT} />
+          </Pressable>
+          {qui && (
+            <Pressable style={s.tondo} onPress={() => vaiA(qui, zoom.value)} accessibilityLabel="Vai alla tua posizione">
+              <Ionicons name="locate" size={20} color={P.TEXT} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.elenco} contentContainerStyle={s.elencoIn}>
+        {ALYSEUM.regioni.map((r) => (
+          <Pressable key={r.nome} style={s.voce} onPress={() => apri({ regione: r })}>
+            <Image source={STEMMI[r.nome]} style={s.voceStemma} resizeMode="contain" />
+            <Text style={s.voceTxt} numberOfLines={1}>{r.nome}</Text>
+          </Pressable>
+        ))}
+        {speciali.map((l) => (
+          <Pressable key={l.id} style={s.voce} onPress={() => scegliLuogo(l)}>
+            <View style={s.voceIcona}><View style={s.rombo} /></View>
+            <Text style={s.voceTxt} numberOfLines={1}>{l.nome}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      {scelta && <Scheda scelta={scelta} luogo={luoghi.find((l) => l.id === (scelta.luogo?.id ?? scelta.regione.id))} altezza={Math.min(area.h * 0.55, 340)} chiudi={chiudi} />}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  // Contenitore centrale con sfondo scuro
-  container: {
-    flex:            1,
-    backgroundColor: C.BG,
-    alignItems:      "center",
-    justifyContent:  "center",
-    gap:             12,
-  },
-  // Titolo schermata in oro con spaziatura
-  titolo: {
-    color:         C.GOLD,
-    fontSize:      22,
-    fontWeight:    "bold",
-    letterSpacing: 3,
-  },
-  // Descrizione placeholder in grigio
-  desc: {
-    color:    C.DIM,
-    fontSize: 14,
-  },
+// Una riga "etichetta: valore" della scheda; non compare se il valore manca
+function Riga({ nome, valore }: { nome: string; valore?: string | null }) {
+  if (!valore || valore === "N/A") return null;
+  return (
+    <View style={s.riga}>
+      <Text style={s.rigaNome}>{nome}</Text>
+      <Text style={s.rigaVal}>{valore}</Text>
+    </View>
+  );
+}
+
+// Scheda della regione o del luogo scelto: popolo, segno, dati di gioco e insediamenti
+function Scheda({ scelta, luogo, altezza, chiudi }: { scelta: Scelta; luogo?: Luogo; altezza: number; chiudi: () => void }) {
+  const { regione, luogo: speciale } = scelta;
+  const descrizione = luogo?.descrizione || regione.descrizione;
+  return (
+    <View style={[s.scheda, { height: altezza }]}>
+      <View style={s.testa}>
+        <Image source={STEMMI[regione.nome]} style={s.stemma} resizeMode="contain" />
+        <View style={{ flex: 1 }}>
+          <Text style={s.nome}>{speciale?.nome ?? regione.nome}</Text>
+          {luogo && (
+            <Text style={[s.stato, { color: luogo.safe_zone ? P.VERDE_LT : P.ROSSO_LT }]}>
+              {luogo.safe_zone ? "Zona sicura" : "Zona pericolosa"}, livello {luogo.livello}
+            </Text>
+          )}
+        </View>
+        <Pressable style={s.chiudi} onPress={chiudi} accessibilityLabel="Chiudi la scheda">
+          <Ionicons name="close" size={22} color={P.TEXT} />
+        </Pressable>
+      </View>
+      <ScrollView contentContainerStyle={s.corpo}>
+        {!!descrizione && <Text style={s.descr}>{descrizione}</Text>}
+        {speciale && <Riga nome="Tipo" valore={luogo?.tipo} />}
+        {speciale && <Riga nome="Regione" valore={regione.nome} />}
+        {!speciale && <Riga nome="Popolo" valore={regione.popolo} />}
+        {!speciale && <Riga nome="Segno" valore={regione.segno ?? "Nessuna fede"} />}
+        <Riga nome="Fazione" valore={luogo?.fazione} />
+        <Riga nome="Elementi" valore={luogo?.elementi.join(", ")} />
+        <Riga nome="Meteo" valore={luogo?.meteo} />
+        {!speciale && <Riga nome="Territorio" valore={regione.biomi.join(", ")} />}
+        {!speciale && <Riga nome="Capitale" valore={regione.capitale} />}
+        {!speciale && regione.nome === "Iron-Bastion" && ALYSEUM.tribu.map((t) => (
+          <Riga key={t.nome} nome={t.nome} valore={t.luoghi.join(", ")} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  container:  { flex: 1, backgroundColor: P.BG },
+  area:       { flex: 1, overflow: "hidden", backgroundColor: "#51718F" },
+  presa:      { flex: 1, overflow: "hidden", ...(Platform.OS === "web" ? ({ touchAction: "none", cursor: "grab", userSelect: "none" } as any) : {}) },
+  tondo:      { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(5,5,8,0.82)", alignItems: "center", justifyContent: "center" },
+  indietro:   { position: "absolute", top: 12, left: 12 },
+  comandi:    { position: "absolute", right: 12, bottom: 12, gap: 8 },
+  qui:        { position: "absolute", width: 64, alignItems: "center" },
+  quiTxt:     { color: "#1A1205", backgroundColor: P.GOLD_LT, fontSize: 11, fontWeight: "700", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4, overflow: "hidden" },
+  punto:      { position: "absolute", width: 14, height: 14, alignItems: "center", justifyContent: "center" },
+  rombo:      { width: 10, height: 10, backgroundColor: P.ROSSO_LT, borderWidth: 1.5, borderColor: "#1A1205", transform: [{ rotate: "45deg" }] },
+  elenco:     { flexGrow: 0, backgroundColor: P.PANEL },
+  elencoIn:   { paddingHorizontal: 8, paddingVertical: 8, gap: 4 },
+  voce:       { width: 84, alignItems: "center", gap: 4, paddingVertical: 4 },
+  voceStemma: { width: 44, height: 44 },
+  voceIcona:  { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  voceTxt:    { color: P.TEXT, fontSize: 11 },
+  scheda:     { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: P.PANEL, borderTopWidth: 1, borderTopColor: P.GOLD },
+  testa:      { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+  stemma:     { width: 56, height: 56 },
+  nome:       { color: P.GOLD_LT, fontSize: 22, fontWeight: "700" },
+  stato:      { fontSize: 13, marginTop: 2 },
+  chiudi:     { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  corpo:      { paddingHorizontal: 16, paddingBottom: 20, gap: 8 },
+  descr:      { color: P.TEXT, fontSize: 14, lineHeight: 20, marginBottom: 4 },
+  riga:       { flexDirection: "row", gap: 12 },
+  rigaNome:   { width: 112, color: "#9A9186", fontSize: 13, lineHeight: 19 },
+  rigaVal:    { flex: 1, color: P.TEXT, fontSize: 13, lineHeight: 19 },
 });

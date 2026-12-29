@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated, Text, Easing } from 'react-native';
+import { router } from "expo-router";
 import { P } from "@/src/theme";
 import { CanvasWrapper } from "@/components/Condivisi/CanvasWrapper";
 import { UpBar } from "@/components/UI/UpBar";
@@ -16,7 +17,6 @@ export default function Home() {
   useSistemaGioco();
 
   const [itemsLoaded, setItemsLoaded] = useState(false);
-  const [showMappa, setShowMappa] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [npcSel, setNpcSel] = useState(null);
 
@@ -66,7 +66,7 @@ export default function Home() {
         personaggio={p} 
         luogo={luogo} 
         isSafeZone={luogo?.safe_zone ?? false} 
-        setShowMappa={setShowMappa} 
+        setShowMappa={() => router.push("/menu-principale/Mappa")} 
         setShowInfo={setShowInfo} 
         statTotali={null} 
         hpPerc={0} 
