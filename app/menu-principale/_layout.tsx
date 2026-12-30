@@ -6,7 +6,8 @@ import HeaderRPG from "@/components/Condivisi/HeaderRPG";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { norm, useOrizzontale } from "@/src/schermo";
-import { Nuvole } from "@/components/UI/Nuvole";
+import { Nuvole, useNuvole } from "@/components/UI/Nuvole";
+import { MAPPA_IMG } from "@/lib/data/alyseum";
 import { FinestraScorrevole } from "@/components/UI/Adattivi";
 
 type TabIconProps = { color: string; size: number; focused: boolean };
@@ -23,62 +24,23 @@ function VoceLaterale({ href, ref, style, ...props }: PressableProps & { href?: 
   return <Pressable {...props} style={[style as object, s.voceLaterale]} />;
 }
 
-// Struttura del menu: barra in basso in verticale, a sinistra in orizzontale
-export default function TabLayout() {
+// Barra in alto e schermate del menu: tasti in basso in verticale, a sinistra in orizzontale
+function Schermate() {
   const orizzontale = useOrizzontale();
-  const insets = useSafeAreaInsets();
   const pathname = usePathname();
-  const { personaggio } = useAuth();
-  const [showLv10Modal, setShowLv10Modal] = useState(false);
-  const prevLivelloRef = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    if (!personaggio) return;
-    const prev = prevLivelloRef.current;
-    prevLivelloRef.current = personaggio.livello;
-    // Mostra il popup solo quando si SALE al lv10 per la prima volta (elemento_a ancora null)
-    if (prev !== undefined && prev < 10 && personaggio.livello >= 10 && !personaggio.elemento_a) {
-      setShowLv10Modal(true);
-    }
-  }, [personaggio?.livello, personaggio?.elemento_a]);
-
-  // Reindirizza alla Home se si accede alla root del menu senza tab specificato
-  if (pathname === "/menu-principale" || pathname === "/menu-principale/") {
-    return <Redirect href="/menu-principale/Home" />;
-  }
+  const viaggia = useNuvole();
 
   // Nascondi la barra di navigazione SOLO in battaglia
   const isBattaglia = pathname === "/menu-principale/Battaglia";
 
-  return (
-    <View style={{ flex: 1, backgroundColor: "#0D0D11", paddingLeft: insets.left, paddingRight: insets.right }}>
-      {/* ── MODAL GLOBALE LIVELLO 10 ── */}
-      <Modal visible={showLv10Modal} transparent animationType="fade">
-        <View style={lv10.overlay}>
-          <FinestraScorrevole>
-          <View style={lv10.box}>
-            <Text style={lv10.emoji}>🎉</Text>
-            <Text style={lv10.title}>LIVELLO 10!</Text>
-            <Text style={lv10.sub}>Complimenti! Hai sbloccato gli Elementi.{"\n"}Scegli il tuo primo elemento primario.</Text>
-            <TouchableOpacity
-              style={lv10.btnPrimary}
-              onPress={() => {
-                setShowLv10Modal(false);
-                router.push("/menu-principale/Eroe");
-              }}
-            >
-              <Text style={lv10.btnPrimaryTxt}>⚡ VAI AGLI ELEMENTI</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={lv10.btnSecondary} onPress={() => setShowLv10Modal(false)}>
-              <Text style={lv10.btnSecondaryTxt}>Dopo</Text>
-            </TouchableOpacity>
-          </View>
-          </FinestraScorrevole>
-        </View>
-      </Modal>
+  // Sale tra le nuvole fino alla mappa del mondo; se è già aperta non fa nulla
+  function apriMappa() {
+    if (pathname === "/menu-principale/Mappa") return;
+    viaggia("su", () => router.push("/menu-principale/Mappa"), MAPPA_IMG);
+  }
 
-      {/* Tutto il menu sta dentro le nuvole, che lo coprono nei passaggi verso la mappa */}
-      <Nuvole>
+  return (
+    <>
       {/* Header RPG fisso e visibile in tutto il cluster del menu principale */}
       <HeaderRPG />
 
@@ -146,16 +108,16 @@ export default function TabLayout() {
           listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/Home"); } }}
         />
 
-        {/* Tab World */}
+        {/* Tab Mappa: ci si arriva salendo tra le nuvole */}
         <Tabs.Screen
-          name="World"
+          name="Mappa"
           options={{
-            title: "World",
+            title: "Mappa",
             tabBarIcon: ({ color, size, focused }: TabIconProps) => (
-              <Ionicons name={focused ? "globe" : "globe-outline"} size={size} color={color} />
+              <Ionicons name={focused ? "map" : "map-outline"} size={size} color={color} />
             ),
           }}
-          listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/World"); } }}
+          listeners={{ tabPress: (e) => { e.preventDefault(); apriMappa(); } }}
         />
 
         {/* Tab Eroe */}
@@ -171,10 +133,67 @@ export default function TabLayout() {
         />
 
         {/* Schermate nascoste dalla bottom bar */}
-        <Tabs.Screen name="Mappa"     options={{ href: null }} />
+        <Tabs.Screen name="World"      options={{ href: null }} />
         <Tabs.Screen name="Sottomappa" options={{ href: null }} />
-        <Tabs.Screen name="Battaglia" options={{ href: null }} />
+        <Tabs.Screen name="Battaglia"  options={{ href: null }} />
       </Tabs>
+    </>
+  );
+}
+
+// Struttura del menu: avviso del livello 10, nuvole e schermate
+export default function TabLayout() {
+  const insets = useSafeAreaInsets();
+  const pathname = usePathname();
+  const { personaggio } = useAuth();
+  const [showLv10Modal, setShowLv10Modal] = useState(false);
+  const prevLivelloRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (!personaggio) return;
+    const prev = prevLivelloRef.current;
+    prevLivelloRef.current = personaggio.livello;
+    // Mostra il popup solo quando si SALE al lv10 per la prima volta (elemento_a ancora null)
+    if (prev !== undefined && prev < 10 && personaggio.livello >= 10 && !personaggio.elemento_a) {
+      setShowLv10Modal(true);
+    }
+  }, [personaggio?.livello, personaggio?.elemento_a]);
+
+  // Reindirizza alla Home se si accede alla root del menu senza tab specificato
+  if (pathname === "/menu-principale" || pathname === "/menu-principale/") {
+    return <Redirect href="/menu-principale/Home" />;
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: "#0D0D11", paddingLeft: insets.left, paddingRight: insets.right }}>
+      {/* ── MODAL GLOBALE LIVELLO 10 ── */}
+      <Modal visible={showLv10Modal} transparent animationType="fade">
+        <View style={lv10.overlay}>
+          <FinestraScorrevole>
+          <View style={lv10.box}>
+            <Text style={lv10.emoji}>🎉</Text>
+            <Text style={lv10.title}>LIVELLO 10!</Text>
+            <Text style={lv10.sub}>Complimenti! Hai sbloccato gli Elementi.{"\n"}Scegli il tuo primo elemento primario.</Text>
+            <TouchableOpacity
+              style={lv10.btnPrimary}
+              onPress={() => {
+                setShowLv10Modal(false);
+                router.push("/menu-principale/Eroe");
+              }}
+            >
+              <Text style={lv10.btnPrimaryTxt}>⚡ VAI AGLI ELEMENTI</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={lv10.btnSecondary} onPress={() => setShowLv10Modal(false)}>
+              <Text style={lv10.btnSecondaryTxt}>Dopo</Text>
+            </TouchableOpacity>
+          </View>
+          </FinestraScorrevole>
+        </View>
+      </Modal>
+
+      {/* Tutto il menu sta dentro le nuvole, che lo coprono nei passaggi verso la mappa */}
+      <Nuvole>
+        <Schermate />
       </Nuvole>
     </View>
   );

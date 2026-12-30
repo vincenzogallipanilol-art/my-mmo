@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AppState, View, StyleSheet, Animated, Text, Easing } from 'react-native';
-import { router, usePathname } from "expo-router";
+import { AppState, View, StyleSheet } from 'react-native';
+import { usePathname } from "expo-router";
 import { P } from "@/src/theme";
-import { precarica, useNuvole } from "@/components/UI/Nuvole";
+import { precarica } from "@/components/UI/Nuvole";
 import { MAPPA_IMG } from "@/lib/data/alyseum";
 import { CanvasWrapper } from "@/components/Condivisi/CanvasWrapper";
 import { UpBar } from "@/components/UI/UpBar";
+import { AvvisiDrop, MAX_AVVISI, type Avviso } from "@/components/UI/AvvisiDrop";
+import { Bussola } from "@/components/UI/Bussola";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSistemaGioco } from "@/hooks/useSistemaGioco";
-import { ITEMS, fetchItemsFromSupabase, getCategoriaIcon } from "@/lib/data/items";
+import { ITEMS, RARITA_COLOR, fetchItemsFromSupabase, getCategoriaIcon } from "@/lib/data/items";
 import { PASSI_PER_TIRO, tiraDrop, type Drop } from "@/lib/data/drop";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { aggiungiItem, calcolaPercVitale, calcolaStatTotali, checkLevelUp } from "@/components/Condivisi/Formulario";
@@ -16,24 +18,29 @@ import { fetchNpcsFromSupabase } from "@/lib/data/Npc";
 import { SPECIE } from "@/lib/data/aspetto";
 import { luogoAlPunto, piazzaDelLuogo } from "@/lib/game/mondo";
 import { UNITA } from "@/lib/game/rilievo";
-
-const { GOLD } = P;
+import type { Rotta } from "@/lib/game/rotta";
 
 const ATTESA_SALVATAGGIO = 1500; // millisecondi: i drop si salvano a gruppi, non uno per uno
 const ATTESA_POSIZIONE = 15000;  // millisecondi tra un salvataggio e l'altro della posizione, mentre si cammina
 const NIENTE: Drop = { exp: 0, argento: 0, oro: 0, oggetti: [] };
 
-// Scrive in una riga quello che è stato trovato; vuoto se non c'è niente
-function descriviDrop(d: Drop): string {
-  const nomi = d.oggetti.map((id) => ITEMS.find((i) => i.id === id)).map((i) => i && `${getCategoriaIcon(i.categoria)} ${i.nome}`);
-  return [d.argento && `🥈 ${d.argento} Argento`, d.oro && `🪙 ${d.oro} Oro`, d.exp && `✨ ${d.exp} EXP`, ...nomi].filter(Boolean).join("  ");
+// Trasforma quello che è stato trovato in righe di avviso, una per tipo
+function righeDrop(d: Drop): Omit<Avviso, "volta">[] {
+  const righe: Omit<Avviso, "volta">[] = [];
+  if (d.argento) righe.push({ chiave: "argento", emoji: "🥈", nome: "Argento", quanti: d.argento, colore: "#C8C8C8" });
+  if (d.oro) righe.push({ chiave: "oro", emoji: "🪙", nome: "Oro", quanti: d.oro, colore: P.GOLD_LT });
+  if (d.exp) righe.push({ chiave: "exp", emoji: "✨", nome: "EXP", quanti: d.exp, colore: "#B9A5FF" });
+  for (const id of d.oggetti) {
+    const i = ITEMS.find((q) => q.id === id);
+    if (i) righe.push({ chiave: id, emoji: getCategoriaIcon(i.categoria), nome: i.nome, quanti: 1, colore: RARITA_COLOR[i.rarita] ?? P.TEXT });
+  }
+  return righe;
 }
 
 // Schermata principale: mondo di gioco e stato dell'eroe
 export default function Home() {
   const { personaggio, aggiornaStat } = useAuth();
   const aSchermo = usePathname() === "/menu-principale/Home";
-  const viaggia = useNuvole();
   useSistemaGioco();
 
   const [itemsLoaded, setItemsLoaded] = useState(false);
@@ -46,8 +53,8 @@ export default function Home() {
   const daSpostare = useRef(false);                 // true se la posizione è cambiata dopo l'ultimo salvataggio
   const candidatoRef = useRef<string | null>(null); // luogo appena raggiunto, da confermare: evita i rimbalzi sui confini
 
-  const [notifica, setNotifica] = useState<{ visibile: boolean, testo: string }>({ visibile: false, testo: '' });
-  const animNotifica = useRef(new Animated.Value(-100)).current;
+  const [avvisi, setAvvisi] = useState<Avviso[]>([]); // righe in alto a sinistra
+  const rottaRef = useRef<Rotta | null>(null);        // dove si trova e dove guarda l'eroe, a ogni fotogramma: la legge la bussola
 
   // Carica oggetti, luoghi e personaggi del mondo all'apertura: servono per i drop e per i massimi di HP, vigore e mana
   useEffect(() => {
@@ -78,7 +85,7 @@ export default function Home() {
     raccoltoRef.current = NIENTE;
     setRaccolto(NIENTE);
     const stato = checkLevelUp({ ...p, exp: (p.exp ?? 0) + r.exp });
-    if ((stato.livello ?? p.livello) > p.livello) annuncia(`🎉 Livello ${stato.livello}!`);
+    if ((stato.livello ?? p.livello) > p.livello) annuncia([{ chiave: "livello", emoji: "🎉", nome: `Livello ${stato.livello}!`, colore: P.GOLD_LT }]);
     try {
       await aggiornaStat({
         ...stato,
@@ -149,28 +156,26 @@ export default function Home() {
 
     const luogo = doveRef.current?.loc_attuale ?? p.loc_attuale;
     const drop = tiraDrop(luogo, getLuogoById(luogo), p.livello ?? 1);
-    const testo = descriviDrop(drop);
-    if (!testo) return;
+    const righe = righeDrop(drop);
+    if (righe.length === 0) return;
     const r = raccoltoRef.current;
     raccoltoRef.current = { exp: r.exp + drop.exp, argento: r.argento + drop.argento, oro: r.oro + drop.oro, oggetti: [...r.oggetti, ...drop.oggetti] };
     setRaccolto(raccoltoRef.current);
-    annuncia(testo);
+    annuncia(righe);
   }
 
-  // Fa scendere dall'alto un avviso, che si richiude da solo
-  function annuncia(testo: string) {
-    setNotifica({ visibile: true, testo });
-
-    Animated.sequence([
-      Animated.timing(animNotifica, { toValue: 50, duration: 300, easing: Easing.out(Easing.back()), useNativeDriver: true }),
-      Animated.delay(2000),
-      Animated.timing(animNotifica, { toValue: -100, duration: 300, useNativeDriver: true })
-    ]).start(({ finished }) => { if (finished) setNotifica({ visibile: false, testo: '' }); });
+  // Aggiunge righe agli avvisi: se la stessa cosa è già a schermo somma la quantità, senza aggiungere una riga
+  function annuncia(nuovi: Omit<Avviso, "volta">[]) {
+    setAvvisi((prima) => nuovi.reduce<Avviso[]>((righe, n) => {
+      const c = righe.find((a) => a.chiave === n.chiave);
+      if (!c) return [...righe, { ...n, volta: 1 }];
+      return righe.map((a) => (a === c ? { ...n, quanti: n.quanti && (c.quanti ?? 0) + n.quanti, volta: c.volta + 1 } : a));
+    }, prima).slice(-MAX_AVVISI));
   }
 
-  // Sale tra le nuvole fino alla mappa del mondo
-  function apriMappa() {
-    viaggia("su", () => router.push("/menu-principale/Mappa"), MAPPA_IMG);
+  // Toglie una riga quando è svanita, se nel frattempo non è stata aggiornata
+  function togliAvviso(chiave: string, volta: number) {
+    setAvvisi((prima) => prima.filter((a) => a.chiave !== chiave || a.volta !== volta));
   }
 
   if (!p || !itemsLoaded) return <View style={s.container} />;
@@ -179,18 +184,14 @@ export default function Home() {
 
   return (
     <View style={s.canvasContainer}>
-      <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} partenza={partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto} />
+      <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto} />
       
-      {/* Notifica Pop-up a discesa tipo cellulare */}
-      {notifica.visibile && (
-        <Animated.View style={[s.notifica, { transform: [{ translateY: animNotifica }] }]}>
-          <Text style={s.notificaTxt}>{notifica.testo}</Text>
-        </Animated.View>
-      )}
+      {/* In alto a sinistra quello che si trova, in alto a destra la bussola */}
+      <AvvisiDrop avvisi={avvisi} togli={togliAvviso} />
+      <Bussola rotta={rottaRef} />
 
       <UpBar 
         personaggio={{ ...p, loc_attuale: luogoQui ?? p.loc_attuale, argento: (p.argento ?? 0) + raccolto.argento, oro: (p.oro ?? 0) + raccolto.oro }} 
-        setShowMappa={apriMappa} 
         statTotali={statTotali} 
         hpPerc={calcolaPercVitale(p.hp ?? 0, statTotali.hp_max)} 
         vigPerc={calcolaPercVitale(p.vigore ?? 0, statTotali.vigore_max)} 
@@ -203,22 +204,4 @@ export default function Home() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0b0b0e" },
   canvasContainer: { flex: 1 },
-  notifica: { 
-    position: 'absolute', 
-    top: 0, 
-    left: 20, 
-    right: 20, 
-    backgroundColor: 'rgba(10,10,15,0.95)', 
-    padding: 15, 
-    borderRadius: 12, 
-    alignItems: 'center', 
-    zIndex: 9999, 
-    borderWidth: 1, 
-    borderColor: GOLD,
-    shadowColor: "#000",
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    elevation: 10,
-  },
-  notificaTxt: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
 });

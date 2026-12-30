@@ -7,6 +7,7 @@ import type { Aspetto, Specie } from '../../lib/data/aspetto';
 import { creaEroe } from '../../lib/game/eroe';
 import { GameEngine, TILE_SIZE } from '../../lib/game/engine';
 import { creaVista, type Vista } from '../../lib/game/vista';
+import type { Rotta } from '../../lib/game/rotta';
 
 const { GOLD } = P;
 
@@ -16,11 +17,11 @@ const PASSO_MS = 1000 / 60;     // durata di un aggiornamento: stessa velocità 
 const AVVISO_POSIZIONE = 500;   // ogni quanti millisecondi si comunica dove si trova l'eroe
 
 type Punto = { x: number; y: number }; // in caselle del mondo
-type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; specie?: Specie; aspetto?: Aspetto };
+type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto };
 
 // Mondo di gioco con la leva di movimento, messa dove ha scelto il giocatore nel menu;
 // senza scelta sta al centro in verticale e a sinistra in orizzontale
-export function CanvasWrapper({ onPasso, onPosizione, partenza, specie, aspetto }: Props) {
+export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto }: Props) {
   const orizzontale = useOrizzontale();
   const scelta = posizioneController.usa();
   const posizione = scelta !== "auto" ? scelta : orizzontale ? "sinistra" : "centro";
@@ -132,6 +133,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, specie, aspetto 
       precedente = ora;
       while (arretrato >= PASSO_MS) { aggiorna(); arretrato -= PASSO_MS; }
       avvisa(ora);
+      rotta.current = { x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE, dirX: eroe.dirX, dirY: eroe.dirY, nemici: engine.enemies };
       const k = arretrato / PASSO_MS, stato = { vx: eroe.vx, vy: eroe.vy, dirX: eroe.dirX, dirY: eroe.dirY, tempoMs: ora };
       const qui = { x: prima.x + (eroe.x - prima.x) * k, y: prima.y + (eroe.y - prima.y) * k + eroe.height / 2 };
       vista?.disegna(ora, qui, engine.enemies, (ctx, x, piedi) => eroeRef.current?.disegna(ctx, x, piedi, stato));
