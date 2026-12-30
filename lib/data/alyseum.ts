@@ -29,6 +29,22 @@ export const ALYSEUM = dati as unknown as {
   tribu: { nome: string; luoghi: string[] }[];
 };
 
+// Colori dei biomi sulla mappa geografica: gli stessi usati per disegnare alyseum.jpg
+export const COLORE_BIOMA: Record<string, string> = {
+  "Piano Erboso": "#9DBF62",
+  "Foreste Umide": "#6A9A4A",
+  "Foresta Tropicale": "#2F9A52",
+  "Foresta pluviale": "#3F7F6B",
+  "Boschi Fitti": "#2F5A3A",
+  "Palude": "#6B7348",
+  "Savana": "#C9B04E",
+  "Deserto Caldo": "#D9874A",
+  "Deserto Freddo": "#D8CFAE",
+  "Tundra": "#9A8A6A",
+  "Ghiaccio": "#EAF1F5",
+};
+
+// Mappa geografica: biomi, rilievo e fiumi veri, regioni divise da linee
 export const MAPPA_IMG = require("../../attached_assets/mappa/alyseum.jpg");
 
 export const STEMMI: Record<string, any> = {
