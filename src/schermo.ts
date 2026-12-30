@@ -29,7 +29,7 @@ export function norm(misura: number): number {
   return Math.round(PixelRatio.roundToNearestPixel((misura * BASE) / LARGHEZZA_DISEGNO));
 }
 
-// Segue la rotazione del dispositivo: vero quando il gioco è in orizzontale
+// Vero quando il gioco è in orizzontale: serve alle schermate per disporsi
 export function useOrizzontale(): boolean {
   const { width, height } = useWindowDimensions();
   return eOrizzontale(width, height);

@@ -12,9 +12,11 @@ import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { useRipristinaRotazione } from "@/src/rotazione";
 
 SplashScreen.preventAutoHideAsync();
 
+// Porta il giocatore alla schermata giusta in base ad accesso ed eroe scelto
 function GatewayNavigation() {
   const { utente, caricando, personaggioAttivo } = useAuth();
   const pathname = usePathname();
@@ -42,6 +44,7 @@ function GatewayNavigation() {
   return null;
 }
 
+// Elenco delle schermate principali
 function RootLayoutNav() {
   return (
     <>
@@ -58,7 +61,9 @@ function RootLayoutNav() {
   );
 }
 
+// Avvio del gioco: carica caratteri e immagini, poi mostra le schermate
 export default function RootLayout() {
+  useRipristinaRotazione();
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
