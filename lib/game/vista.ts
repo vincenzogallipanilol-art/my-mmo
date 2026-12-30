@@ -5,7 +5,9 @@
 
 import { NPC, npcPng, type Figura } from "./abitanti";
 import { casella, CASELLA_PX, GRANA, ZONA, zona, type Oggetto } from "./mondo";
-import { CATALOGO, colore, figura, type Tipo } from "./natura";
+import { figura, type Tipo } from "./figure";
+import { camino } from "./edifici";
+import { colore } from "./natura";
 import { nemicoPng } from "./nemici";
 import { creaPittore, type Posto } from "./pittore";
 import { disegnaRiquadro, RIQUADRO } from "./terreno";
@@ -22,6 +24,10 @@ const POSTI_NPC = 16, NPC_W = 84, NPC_H = 120; // NPC tenuti insieme sul foglio 
 const MOSSO: { [t in Tipo]?: [number, number] } = {
   albero: [5, 0.8], cespuglio: [2.2, 0.7], felce: [3, 0.5], erba: [5, 0], fiori: [3, 0], canne: [6, 0],
 };
+// Chi è alto e può nascondere l'eroe: quando lo copre diventa trasparente
+const ALTI = new Set<Tipo>(["albero", "monte", "cima", "casa", "torre", "mura", "castello", "tempio", "bancarella"]);
+const MARGINE = 300, MARGINE_SOTTO = 660;  // quanto sporgono le figure più grandi, in pixel disegnati
+const FUMO = 5;                            // sbuffi per ogni comignolo
 const SPOGLIO = 8; // variante dell'albero senza foglie: si piega poco e non fruscia
 
 type Aria = { velo: number[]; particella: "foglia" | "secca" | "sabbia" | "neve" | "polline"; quante: number };
@@ -39,6 +45,7 @@ const DISEGNI: { [n: string]: string[][] } = {
   sabbia: [["#e29c62", "#f0c890", "#f0c890", "#e29c62"]],
   neve: [["#e6eff2", "#fbfdfd"], ["#fbfdfd", "#e6eff2"]],
   polline: [["#dfe8a0", "#c9d684"]],
+  fumo: [["", "#c8c8c4", "#d8d8d2", ""], ["#b4b4b4", "#d0d0cc", "#e2e2dc", "#c8c8c4"], ["#a4a4a8", "#bcbcbc", "#d0d0cc", "#b4b4b4"], ["", "#a4a4a8", "#b4b4b4", ""]],
 };
 
 type Eroe = { x: number; y: number };
@@ -70,7 +77,8 @@ export function creaVista(canvas: HTMLCanvasElement) {
     }
     return q;
   };
-  const daPreparare = (Object.keys(CATALOGO) as Tipo[]).flatMap((t) => CATALOGO[t].map((_, i): [Tipo, number] => [t, i]));
+  // Figure delle zone attorno, disegnate una alla volta prima che entrino nella visuale
+  let daPreparare: Oggetto[] = [], zonaPreparata = "";
 
   const particelle = new Map(Object.entries(DISEGNI).map(([n, righe]) => {
     // Ogni punto del disegno è grande due pixel, altrimenti sul telefono non si vede
@@ -81,16 +89,16 @@ export function creaVista(canvas: HTMLCanvasElement) {
 
   // Nemici e NPC: l'immagine arriva poco dopo, con la sua ombra già sotto i piedi
   const nemici: { [tipo: string]: { dove: Posto; ax: number; ay: number } | undefined } = {}, chiesti = new Set<string>();
-  const postiNpc: { dove: Posto; tipo: string }[] = [];
+  // I posti degli NPC si riservano subito, così non mancano quando il foglio si riempie
+  const postiNpc = Array.from({ length: POSTI_NPC }, () => ({ dove: p.spazio(NPC_W, NPC_H), tipo: "" }));
 
-  // Dà un posto sul foglio a un NPC, togliendo quello comparso da più tempo se sono finiti
+  // Dà un posto sul foglio a un NPC, togliendo quello comparso da più tempo
   const postoNpc = (tipo: string): Posto => {
-    if (postiNpc.length < POSTI_NPC) { postiNpc.push({ dove: p.spazio(NPC_W, NPC_H), tipo }); return postiNpc[postiNpc.length - 1].dove; }
-    const vecchio = postiNpc.shift()!;
-    delete nemici[vecchio.tipo];
-    chiesti.delete(vecchio.tipo);
-    postiNpc.push({ dove: vecchio.dove, tipo });
-    return vecchio.dove;
+    const posto = postiNpc.shift()!;
+    delete nemici[posto.tipo];
+    chiesti.delete(posto.tipo);
+    postiNpc.push({ dove: posto.dove, tipo });
+    return posto.dove;
   };
 
   // Prepara l'immagine di un nemico o di un NPC la prima volta che compare
@@ -160,7 +168,14 @@ export function creaVista(canvas: HTMLCanvasElement) {
     const mancanti = visibili.filter((q) => !p.pronto(...q)).sort((a, b) => distanza(a) - distanza(b));
     if (!mancanti.length) avviato = true;
     preparaSuolo([...mancanti, ...attorno.filter((q) => !p.pronto(...q)).sort((a, b) => distanza(a) - distanza(b))], avviato ? TEMPO_SUOLO : TEMPO_AVVIO);
-    if (avviato && daPreparare.length) prendi(...daPreparare.pop()!);
+    const zc = Math.floor(X / ZONA_PX), zr = Math.floor(Y / ZONA_PX);
+    if (avviato && zonaPreparata !== zc + "," + zr) {
+      zonaPreparata = zc + "," + zr;
+      daPreparare = [];
+      for (let r = zr - 2; r <= zr + 2; r++) for (let c = zc - 2; c <= zc + 2; c++) daPreparare.push(...zona(c, r).oggetti);
+      daPreparare = daPreparare.filter((o) => !posti.has(o.tipo + o.variante));
+    }
+    while (daPreparare.length) { const o = daPreparare.pop()!; if (!posti.has(o.tipo + o.variante)) { prendi(o.tipo, o.variante); break; } }
 
     // La foschia prende piano il colore del territorio
     const aria = ARIA[zona(Math.floor(X / ZONA_PX), Math.floor(Y / ZONA_PX)).bioma];
@@ -171,9 +186,9 @@ export function creaVista(canvas: HTMLCanvasElement) {
 
     // Tutto ciò che sta in piedi, dal più lontano al più vicino
     const inPiedi: { y: number; o?: Oggetto; e?: Figura }[] = disegnaEroe ? [{ y: Y }] : [];
-    const su = Y - v.alto - 20, giu = Y + v.basso + 250;
-    for (let r = Math.floor(su / ZONA_PX); r <= Math.floor(giu / ZONA_PX); r++) for (let c = Math.floor((X - v.lato - 130) / ZONA_PX); c <= Math.floor((X + v.lato + 130) / ZONA_PX); c++) {
-      for (const o of zona(c, r).oggetti) if (o.y > su && o.y < giu && Math.abs(o.x - X) < v.lato + 130) inPiedi.push({ y: o.y, o });
+    const su = Y - v.alto - 20, giu = Y + v.basso + MARGINE_SOTTO;
+    for (let r = Math.floor(su / ZONA_PX); r <= Math.floor(giu / ZONA_PX); r++) for (let c = Math.floor((X - v.lato - MARGINE) / ZONA_PX); c <= Math.floor((X + v.lato + MARGINE) / ZONA_PX); c++) {
+      for (const o of zona(c, r).oggetti) if (o.y > su && o.y < giu && Math.abs(o.x - X) < v.lato + MARGINE) inPiedi.push({ y: o.y, o });
     }
     for (const e of enemies) inPiedi.push({ y: (e.y + e.height / 2) * GRANA, e });
     inPiedi.sort((a, b) => a.y - b.y);
@@ -187,9 +202,14 @@ export function creaVista(canvas: HTMLCanvasElement) {
           const raffica = Math.sin(t * 0.9 - o.x * 0.0035 - o.y * 0.0015) * 0.5 + 0.5;
           vento = m[0] * (raffica * raffica * 0.8 + Math.sin(t * (1.7 + (o.x % 7) * 0.12) + o.x) * 0.25) * (spoglio ? 0.4 : 1);
         }
-        // Un albero o un monte che copre l'eroe diventa trasparente
-        const copre = (o.tipo === "albero" || o.tipo === "monte") && y > Y && y - ay < Y - 30 && Math.abs(o.x - X) < dove.w * 0.45;
+        const copre = ALTI.has(o.tipo) && y > Y && y - ay < Y - 30 && Math.abs(o.x - X) < dove.w * 0.45;
         p.figura(dove, o.x, y, ax, ay, copre ? 0.45 : 1, vento, m && !spoglio ? m[1] : 0);
+        // Fumo dei comignoli: sbuffi che salgono e svaniscono nel vento
+        const fuori = o.tipo === "casa" && o.x % 3 ? camino(o.variante) : null, sbuffo = particelle.get("fumo")!;
+        if (fuori) for (let i = 0; i < FUMO; i++) {
+          const q = (t * 0.22 + i / FUMO + (o.x % 11) / 11) % 1;
+          p.figura(sbuffo, o.x + fuori.x + q * q * 34 + Math.sin(t + i * 2) * 3, y, sbuffo.w / 2, sbuffo.h, (copre ? 0.3 : 0.7) * (1 - q), 0, 0, false, fuori.y + q * 74);
+        }
       } else if (e) {
         const n = nemici[e.type];
         if (!n) { chiediNemico(e.type); continue; }

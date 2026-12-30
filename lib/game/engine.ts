@@ -7,6 +7,7 @@ import { MAP_COLS, MAP_ROWS } from './rilievo';
 export { TILE_SIZE, MAP_COLS, MAP_ROWS };
 
 const RAGGIO_NEMICI = 2; // zone attorno all'eroe in cui i nemici sono presenti
+const SOTTILE = 3;       // mezzo spessore di un ostacolo sottile, in unità del mondo
 const INGOMBRO = 25;     // distanza minima tra due corpi, in unità del mondo: non ci si passa attraverso
 const A_PORTATA = 62;    // distanza entro cui si può interagire
 const ARRETRA = 90;      // quanto ci si allontana dopo una fuga
@@ -39,7 +40,12 @@ export class GameEngine {
     const top = Math.floor((y - h / 2) / TILE_SIZE);
     const bottom = Math.floor((y + h / 2) / TILE_SIZE);
     if (left < 0 || right >= MAP_COLS || top < 0 || bottom >= MAP_ROWS) return true;
-    return [[left, top], [right, top], [left, bottom], [right, bottom]].some(([c, r]) => casella(c, r) % 2 === 1);
+    return [[left, top], [right, top], [left, bottom], [right, bottom]].some(([c, r]) => {
+      const q = casella(c, r);
+      // Tronchi, sassi e pali fermano solo al centro della casella: ci si passa accanto senza incastrarsi
+      if (q === 4) return Math.abs(x - (c + 0.5) * TILE_SIZE) < w / 2 + SOTTILE && Math.abs(y - (r + 0.6) * TILE_SIZE) < h / 2 + SOTTILE;
+      return q % 2 === 1;
+    });
   }
 
   // Dice se andando in quel punto si finisce addosso a qualcuno; chi è già troppo vicino può solo allontanarsi
