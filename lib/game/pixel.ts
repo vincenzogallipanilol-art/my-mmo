@@ -27,9 +27,15 @@ function mescola(a: number[], b: number[], q: number): number[] {
   return a.map((v, i) => Math.round(v + (b[i] - v) * q));
 }
 
-// Prepara i 6 toni di un colore (contorno, ombre, base, luci) e restituisce l'indice del primo
-export function rampa(t: Tela, hex: string): number {
-  const nota = t.rampe.get(hex);
+// Mescola due colori esadecimali: "q" 0 dà il primo, 1 il secondo
+export function mescolaHex(a: string, b: string, q: number): string {
+  return "#" + mescola(daHex(a), daHex(b), q).map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+// Prepara i 6 toni di un colore (contorno, ombre, base, luci) e restituisce l'indice del primo.
+// "uso" tiene separati i toni di parti diverse che hanno lo stesso colore
+export function rampa(t: Tela, hex: string, uso = ""): number {
+  const nota = t.rampe.get(uso + hex);
   if (nota !== undefined) return nota;
   const base = daHex(hex);
   const ombra = [34, 18, 44];
@@ -39,7 +45,7 @@ export function rampa(t: Tela, hex: string): number {
     mescola(base, [22, 12, 24], 0.8), mescola(base, ombra, 0.56), mescola(base, ombra, 0.28),
     base, mescola(base, luce, 0.24), mescola(base, luce, 0.5),
   );
-  t.rampe.set(hex, inizio);
+  t.rampe.set(uso + hex, inizio);
   return inizio;
 }
 
@@ -117,13 +123,14 @@ export function poligono(t: Tela, p: Punto[], col: number, o: OpzioniForma = {})
 
 // Disegna una ciocca curva a punta: capelli, piume, ciuffi, corna, artigli
 export function ciocca(t: Tela, a: Punto, c: Punto, b: Punto, spessore: number, col: number, o: OpzioniForma & { punta?: number } = {}) {
-  const N = 16, asse: number[][] = [];
+  // Un campione almeno ogni mezzo pixel, così le punte sottili non si spezzano
+  const N = Math.max(16, Math.ceil((Math.hypot(c[0] - a[0], c[1] - a[1]) + Math.hypot(b[0] - c[0], b[1] - c[1])) * 1.6)), asse: number[][] = [];
   for (let i = 0; i <= N; i++) {
     const k = i / N, q = 1 - k;
     const x = q * q * a[0] + 2 * q * k * c[0] + k * k * b[0], y = q * q * a[1] + 2 * q * k * c[1] + k * k * b[1];
     const tx = 2 * q * (c[0] - a[0]) + 2 * k * (b[0] - c[0]), ty = 2 * q * (c[1] - a[1]) + 2 * k * (b[1] - c[1]);
     const n = Math.hypot(tx, ty) || 1;
-    asse.push([x, y, -ty / n, tx / n, Math.max(0.55, spessore * (1 - Math.pow(k, o.punta ?? 1.9)))]);
+    asse.push([x, y, -ty / n, tx / n, Math.max(0.6, spessore * (1 - Math.pow(k, o.punta ?? 1.9)))]);
   }
   forma(t, (x, y) => {
     let migliore = 9, k = 0, lato = 0;

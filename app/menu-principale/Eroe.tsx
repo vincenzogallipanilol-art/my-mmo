@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -10,7 +11,7 @@ import {
   Alert,
 } from "react-native";
 import { useAuth } from "@/contexts/AuthContext";
-import { ITEMS, SLOT_MAP } from "@/lib/data/items";
+import { ITEMS, SLOT_MAP, fetchItemsFromSupabase, ricavoVendita } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import { Ionicons } from "@expo/vector-icons";
 import type { Personaggio } from "@/lib/personaggi";
@@ -68,6 +69,10 @@ export default function Eroe() {
     tipo?: string;
     livello?: number;
   } | null>(null);
+
+  // Carica gli oggetti, così i vestiti iniziali si vedono anche senza essere passati dal negozio
+  const [, setOggettiPronti] = useState(false);
+  useEffect(() => { fetchItemsFromSupabase().then(() => setOggettiPronti(true)); }, []);
 
   if (!personaggio) return <View style={s.container} />;
 
@@ -136,37 +141,45 @@ export default function Eroe() {
     setEquipItemModal(null);
   }
 
+  // Vende un oggetto dell'inventario
   async function vendiItem(item: Item, invIdx: number) {
+    const ricavo = ricavoVendita(item);
     const newInv = [...p.inventario];
     const slot   = newInv[invIdx];
     if (!slot) return;
     if (slot.quantita <= 1) newInv.splice(invIdx, 1);
     else newInv[invIdx] = { ...slot, quantita: slot.quantita - 1 };
-    await aggiornaStat({ inventario: newInv, argento: p.argento + item.prezzo_oro });
+    await aggiornaStat({ inventario: newInv, oro: p.oro + ricavo.oro, argento: p.argento + ricavo.argento });
     setItemSel(null);
     setEquipItemModal(null);
     setQuickItemModal(null);
-    Alert.alert("Venduto!", `+${item.prezzo_oro} Ag · ${item.nome}`);
+    Alert.alert("Venduto!", `+${ricavo.testo} · ${item.nome}`);
   }
 
+  // Vende un oggetto indossato, dopo la conferma
   async function vendiEquipItem(slotKey: keyof EquipSlots) {
     const itemId = p.equip[slotKey];
     if (!itemId) return;
     const item = ITEMS.find((i) => i.id === itemId);
     if (!item) return;
-    Alert.alert("Vendi", `Ricevi ${item.prezzo_oro} Ag per ${item.nome}?`, [
+    const ricavo = ricavoVendita(item);
+    const domanda = `Ricevi ${ricavo.testo} per ${item.nome}?`;
+    // Toglie l'oggetto dallo slot e accredita il ricavo
+    const vendi = async () => {
+      const newEquip: EquipSlots = { ...p.equip, [slotKey]: null };
+      await aggiornaStat({ equip: newEquip, oro: p.oro + ricavo.oro, argento: p.argento + ricavo.argento });
+      setEquipItemModal(null);
+    };
+    // Sul web Alert non mostra pulsanti: si usa la conferma del browser
+    if (Platform.OS === "web") {
+      if (window.confirm(domanda)) await vendi();
+      return;
+    }
+    Alert.alert("Vendi", domanda, [
       { text: "Annulla", style: "cancel" },
-      {
-        text: "Vendi",
-        onPress: async () => {
-          const newEquip: EquipSlots = { ...p.equip, [slotKey]: null };
-          await aggiornaStat({ equip: newEquip, argento: p.argento + item.prezzo_oro });
-          setEquipItemModal(null);
-        },
-      },
+      { text: "Vendi", onPress: vendi },
     ]);
   }
-
 
   function getInventarioPerSlot(categoryFilter: string): Array<{ item: Item; invIdx: number }> {
     const cat = categoryFilter.toUpperCase().trim();

@@ -75,6 +75,7 @@ export type Item = {
   effetto: string;
   tipo_mano: "1H" | "2H" | string;
   tipo_uso?: string;
+  iniziale?: boolean;  // vestito di partenza: non si trova nei negozi e si vende a monete d'oro
 };
 
 export type ItemInventario = {
@@ -162,6 +163,7 @@ export const fetchItemsFromSupabase = async (): Promise<Item[]> => {
         tipo_mano:        d.Tipo_mano || "1H",
 
         consumabile: d.Consumabile === 1 || d.Consumabile === true || d.Consumabile === "1",
+        iniziale:    d.Iniziale === 1,
       } as Item);
     });
 
@@ -175,6 +177,14 @@ export const fetchItemsFromSupabase = async (): Promise<Item[]> => {
   }
 };
 
+// Ricavo della vendita: i vestiti iniziali valgono monete d'oro, tutto il resto argento
+export function ricavoVendita(item: Item): { oro: number; argento: number; testo: string } {
+  return item.iniziale
+    ? { oro: item.prezzo_oro, argento: 0, testo: `${item.prezzo_oro} moneta d'oro` }
+    : { oro: 0, argento: item.prezzo_oro, testo: `${item.prezzo_oro} Ag` };
+}
+
+// Cerca un oggetto dal suo ID
 export function getItemById(id: string): Item | undefined {
   return ITEMS.find((i) => i.id === id);
 }

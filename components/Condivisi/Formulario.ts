@@ -299,10 +299,11 @@ export function generaLoot(
   const argentoExtra = Math.floor((Math.max(1, livelloGiocatore) - 1) * 2);
 
   // Filtro item: solo item con livello_min <= livello giocatore + 10
-  // Esclude consumabili e oggetti da zaino (non equipaggiabili)
+  // Esclude consumabili e oggetti da zaino (non equipaggiabili), e i vestiti iniziali
   const livelloCap = livelloGiocatore + 10;
   const itemEligibili = ITEMS.filter(
     (i) =>
+      !i.iniziale &&
       i.livello_min <= livelloCap &&
       i.slot_equip !== "SLOT_CONSUMABILE" &&
       i.slot_equip !== "SLOT_MAGIA" &&

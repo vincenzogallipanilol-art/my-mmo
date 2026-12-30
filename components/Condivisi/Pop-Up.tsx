@@ -21,7 +21,7 @@ import {
   Dimensions,
   PixelRatio,
 } from "react-native";
-import { ITEMS, RARITA_COLOR, getCategoriaIcon } from "@/lib/data/items";
+import { ITEMS, RARITA_COLOR, getCategoriaIcon, ricavoVendita } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import type { Personaggio } from "@/lib/personaggi";
 import { formatBonus } from "@/components/Condivisi/Formulario";
@@ -256,7 +256,7 @@ export default function PopUp({
             {/* ── Valore ── */}
             <View style={s.statsBox}>
               <Text style={s.statsLabel}>VALORE</Text>
-              <Text style={[s.statsTxt, { color: GOLD }]}>🪙 {item.prezzo_oro} Ag</Text>
+              <Text style={[s.statsTxt, { color: GOLD }]}>🪙 {ricavoVendita(item).testo}</Text>
             </View>
 
             {/* ── Info extra ── */}

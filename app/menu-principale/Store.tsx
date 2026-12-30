@@ -154,7 +154,7 @@ export default function Store() {
     // Categorie ammesse per il ruolo NPC (default: tutto se ruolo sconosciuto)
     const catList = RUOLO_CATEGORIE[npcSel.ruolo];
     const eligible = ITEMS.filter((i) => {
-      if (!i) return false;
+      if (!i || i.iniziale) return false;
       if (catList) {
         const match = catList.some(c => i.categoria.toUpperCase() === c.toUpperCase());
         if (!match) return false;
@@ -168,7 +168,7 @@ export default function Store() {
   const itemsCategoria: Item[] = useMemo(() => {
     if (!catSel) return [];
     let lista = ITEMS.filter((i) => {
-      if (!i || i.categoria !== catSel) return false;
+      if (!i || i.iniziale || i.categoria !== catSel) return false;
       if (raritaFilter !== "Tutti" && i.rarita !== raritaFilter) return false;
       return true;
     });
@@ -202,7 +202,7 @@ export default function Store() {
       { min: 3, max: 4 }, { min: 3, max: 4 }, // 2 Raro/Eletto
       { min: 5, max: 5 }, { min: 2, max: 5 }, // 1 Nobile + 1 wildcard
     ];
-    const eligible = ITEMS.filter(i => i && (RARITA_ORDER[i.rarita] ?? 0) <= 5 && (i.livello_min ?? 0) <= p.livello + 15);
+    const eligible = ITEMS.filter(i => i && !i.iniziale && (RARITA_ORDER[i.rarita] ?? 0) <= 5 && (i.livello_min ?? 0) <= p.livello + 15);
     const shuffled = seedShuffle(eligible, seed);
     const result: Item[] = [];
     for (const slot of SLOT_RARITA) {
