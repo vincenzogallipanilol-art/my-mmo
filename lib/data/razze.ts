@@ -129,3 +129,8 @@ export const fetchRazzeFromSupabase = async (): Promise<Razza[]> => {
 export function getRazzaById(id: string): Razza | undefined {
   return RAZZE.find((r) => r.id === id);
 }
+
+// Cerca una razza dal suo nome
+export function getRazzaByNome(nome: string): Razza | undefined {
+  return RAZZE.find((r) => r.nome === nome);
+}

@@ -22,13 +22,13 @@ export type Tana = { x: number; y: number; tipo: string };
 export type Zona = { caselle: Uint8Array; oggetti: Oggetto[]; tane: Tana[]; bioma: number };
 
 type Voce = [Tipo, number[], number]; // tipo, varianti, probabilità per casella
-type Natura = { alberi: number[]; rado: number; fitto: number; soglia: number; ostacoli: Voce[]; bassi: Voce[]; monte: number };
+export type Natura = { alberi: number[]; rado: number; fitto: number; soglia: number; ostacoli: Voce[]; bassi: Voce[]; monte: number };
 
 const SOTTOBOSCO: Voce[] = [["tronco", [0, 1, 2], 0.012], ["masso", [0, 1, 2], 0.01], ["roccia", [0, 1, 3], 0.018], ["cespuglio", [0, 1, 2, 3, 4], 0.04], ["ceppo", [0], 0.006]];
 const PRATO: Voce[] = [["erba", [0, 1, 2], 0.3], ["fiori", [0, 1, 2], 0.1], ["felce", [0, 1, 2], 0.05], ["sassi", [0, 1], 0.03], ["funghi", [0], 0.012]];
 
 // Cosa cresce in ogni bioma: alberi radi e a boschetti, ostacoli e piante basse
-const NATURA: Natura[] = [
+export const NATURA: Natura[] = [
   { alberi: [0], rado: 0, fitto: 0, soglia: 1, ostacoli: [], bassi: [], monte: 0 },
   // 1 Deserto caldo: sabbia rossa, rocce, qualche cactus e pochissimo altro
   { alberi: [8], rado: 0.0012, fitto: 0, soglia: 1, ostacoli: [["cactus", [0, 1, 2], 0.01], ["roccia", [4, 5], 0.012], ["masso", [3], 0.006]], bassi: [["sassi", [2], 0.035], ["erba", [3, 4], 0.014]], monte: 2 },
