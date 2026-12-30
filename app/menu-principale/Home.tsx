@@ -14,11 +14,13 @@ import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { aggiungiItem, calcolaPercVitale, calcolaStatTotali, checkLevelUp } from "@/components/Condivisi/Formulario";
 import { fetchNpcsFromSupabase } from "@/lib/data/Npc";
 import { SPECIE } from "@/lib/data/aspetto";
-import { ritrattoPng } from "@/lib/game/ritratto";
+import { luogoAlPunto, piazzaDelLuogo } from "@/lib/game/mondo";
+import { UNITA } from "@/lib/game/rilievo";
 
 const { GOLD } = P;
 
 const ATTESA_SALVATAGGIO = 1500; // millisecondi: i drop si salvano a gruppi, non uno per uno
+const ATTESA_POSIZIONE = 15000;  // millisecondi tra un salvataggio e l'altro della posizione, mentre si cammina
 const NIENTE: Drop = { exp: 0, argento: 0, oro: 0, oggetti: [] };
 
 // Scrive in una riga quello che è stato trovato; vuoto se non c'è niente
@@ -39,6 +41,11 @@ export default function Home() {
   const raccoltoRef = useRef(NIENTE);               // stesso valore, sempre aggiornato: evita di salvarlo due volte
   const passiRef = useRef(0);                       // passi fatti dall'ultimo tiro
 
+  const doveRef = useRef<{ loc_attuale: string; posizione: { x: number; y: number } } | null>(null); // dove si trova l'eroe adesso
+  const [luogoQui, setLuogoQui] = useState<string | null>(null); // luogo attuale, aggiornato prima del salvataggio
+  const daSpostare = useRef(false);                 // true se la posizione è cambiata dopo l'ultimo salvataggio
+  const candidatoRef = useRef<string | null>(null); // luogo appena raggiunto, da confermare: evita i rimbalzi sui confini
+
   const [notifica, setNotifica] = useState<{ visibile: boolean, testo: string }>({ visibile: false, testo: '' });
   const animNotifica = useRef(new Animated.Value(-100)).current;
 
@@ -57,11 +64,17 @@ export default function Home() {
 
   const p = personaggio;
 
-  // Salva quello che è stato raccolto, sommandolo ai valori più recenti del personaggio
+  // Salva quello che è stato raccolto e dove si trova l'eroe, partendo dai valori più recenti del personaggio
   const salva = useRef(async () => {});
   salva.current = async () => {
     const r = raccoltoRef.current;
-    if (!p || r === NIENTE) return;
+    if (!p || (r === NIENTE && !daSpostare.current)) return;
+    const dove = doveRef.current ?? {};
+    daSpostare.current = false;
+    if (r === NIENTE) {
+      await aggiornaStat(dove).catch((e) => { daSpostare.current = true; console.error("Posizione non salvata:", e); });
+      return;
+    }
     raccoltoRef.current = NIENTE;
     setRaccolto(NIENTE);
     const stato = checkLevelUp({ ...p, exp: (p.exp ?? 0) + r.exp });
@@ -69,6 +82,7 @@ export default function Home() {
     try {
       await aggiornaStat({
         ...stato,
+        ...dove,
         argento: (p.argento ?? 0) + r.argento,
         oro: (p.oro ?? 0) + r.oro,
         ...(r.oggetti.length > 0 ? { inventario: r.oggetti.reduce(aggiungiItem, p.inventario ?? []) } : {}),
@@ -86,6 +100,12 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [daSalvare]);
 
+  // Salva ogni tanto la posizione mentre si cammina
+  useEffect(() => {
+    const timer = setInterval(() => { if (daSpostare.current) salva.current(); }, ATTESA_POSIZIONE);
+    return () => clearInterval(timer);
+  }, []);
+
   // Salva subito quando si cambia schermata o si mette il gioco in secondo piano
   useEffect(() => {
     if (!aSchermo) salva.current();
@@ -93,11 +113,31 @@ export default function Home() {
     return () => ascolto.remove();
   }, [aSchermo]);
 
-  // Disegna la figura dell'eroe con razza e aspetto scelti alla creazione
-  const ritratto = useMemo(() => {
-    const specie = p ? SPECIE[p.id_razza] : undefined;
-    return specie ? ritrattoPng(specie, p?.aspetto ?? {}) : null;
-  }, [p?.id_razza, JSON.stringify(p?.aspetto)]);
+  // Punto da cui si riparte: l'ultimo salvato, o la piazza principale del luogo attuale
+  const partenza = useMemo(() => {
+    if (!p) return { x: 0, y: 0 };
+    return p.posizione ? { x: p.posizione.x * UNITA, y: p.posizione.y * UNITA } : piazzaDelLuogo(p.loc_attuale);
+  }, [p?.id]);
+
+  // Cambiando personaggio dimentica dov'era quello di prima
+  useEffect(() => {
+    doveRef.current = null;
+    daSpostare.current = false;
+    setLuogoQui(null);
+  }, [p?.id]);
+
+  // Segue l'eroe sulla mappa: quando entra in un altro territorio cambiano luogo in alto e drop
+  function segui({ x, y }: { x: number; y: number }) {
+    if (!p) return;
+    const qui = doveRef.current?.loc_attuale ?? p.loc_attuale, nuovo = luogoAlPunto(x, y) ?? qui;
+    const cambiato = nuovo !== qui && candidatoRef.current === nuovo;
+    candidatoRef.current = nuovo;
+    doveRef.current = { loc_attuale: cambiato ? nuovo : qui, posizione: { x: Math.round((x / UNITA) * 1000) / 1000, y: Math.round((y / UNITA) * 1000) / 1000 } };
+    daSpostare.current = true;
+    if (!cambiato) return;
+    setLuogoQui(nuovo);
+    salva.current();
+  }
 
   // Conta i passi e ogni 5 tira i dadi dei drop; non vale mentre è aperta un'altra schermata
   function faiUnPasso() {
@@ -106,7 +146,8 @@ export default function Home() {
     if (passiRef.current < PASSI_PER_TIRO) return;
     passiRef.current = 0;
 
-    const drop = tiraDrop(p.loc_attuale, getLuogoById(p.loc_attuale), p.livello ?? 1);
+    const luogo = doveRef.current?.loc_attuale ?? p.loc_attuale;
+    const drop = tiraDrop(luogo, getLuogoById(luogo), p.livello ?? 1);
     const testo = descriviDrop(drop);
     if (!testo) return;
     const r = raccoltoRef.current;
@@ -137,7 +178,7 @@ export default function Home() {
 
   return (
     <View style={s.canvasContainer}>
-      <CanvasWrapper onPasso={faiUnPasso} ritratto={ritratto} />
+      <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} partenza={partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto} />
       
       {/* Notifica Pop-up a discesa tipo cellulare */}
       {notifica.visibile && (
@@ -147,7 +188,7 @@ export default function Home() {
       )}
 
       <UpBar 
-        personaggio={{ ...p, argento: (p.argento ?? 0) + raccolto.argento, oro: (p.oro ?? 0) + raccolto.oro }} 
+        personaggio={{ ...p, loc_attuale: luogoQui ?? p.loc_attuale, argento: (p.argento ?? 0) + raccolto.argento, oro: (p.oro ?? 0) + raccolto.oro }} 
         setShowMappa={apriMappa} 
         statTotali={statTotali} 
         hpPerc={calcolaPercVitale(p.hp ?? 0, statTotali.hp_max)} 

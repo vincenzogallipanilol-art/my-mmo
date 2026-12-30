@@ -63,6 +63,9 @@ function poligoni(contorno: string): [number, number][][] {
 
 const POLIGONI = new Map(ALYSEUM.regioni.map((r) => [r.nome, poligoni(r.contorno)]));
 
+// Le Terre Selvagge non hanno ancora un luogo nel gioco: questo è il nome usato quando ci si cammina dentro
+export const TERRE_SELVAGGE = "Terre_Selvagge";
+
 // Trova la regione che contiene un punto della mappa (null = mare)
 export function regioneAlPunto(px: number, py: number): Regione | null {
   return ALYSEUM.regioni.find((r) => {

@@ -1,0 +1,202 @@
+// ─────────────────────────────────────────────────────────────
+// VISTA — mostra il pezzo di mondo attorno all'eroe: prepara il suolo mentre si cammina,
+// muove piante e particelle con il vento e mette tutto in ordine di profondità
+// ─────────────────────────────────────────────────────────────
+
+import type { Enemy } from "./enemy";
+import { CASELLA_PX, GRANA, ZONA, zona, type Oggetto } from "./mondo";
+import { CATALOGO, colore, figura, type Tipo } from "./natura";
+import { nemicoPng } from "./nemici";
+import { creaPittore, type Posto } from "./pittore";
+import { disegnaRiquadro, RIQUADRO } from "./terreno";
+
+const CASELLE_VISIBILI = 11;  // caselle sul lato corto dello schermo con la vecchia visuale
+const PIU_LONTANO = 1.05;     // la visuale nuova è più lontana del 5%
+const ZONA_PX = ZONA * CASELLA_PX;
+const TELA_EROE = 240, PIEDI_EROE = 214; // tela su cui viene disegnato l'eroe e altezza dei suoi piedi
+const TEMPO_SUOLO = 5, TEMPO_AVVIO = 24; // millisecondi per fotogramma dedicati a preparare il suolo
+const PARTICELLE = 34;
+
+// Quanto ogni pianta si piega al vento e quanto frusciano le foglie, in pixel; ciò che manca sta fermo
+const MOSSO: { [t in Tipo]?: [number, number] } = {
+  albero: [5, 0.8], cespuglio: [2.2, 0.7], felce: [3, 0.5], erba: [5, 0], fiori: [3, 0], canne: [6, 0],
+};
+const SPOGLIO = 8; // variante dell'albero senza foglie: si piega poco e non fruscia
+
+type Aria = { velo: number[]; particella: "foglia" | "secca" | "sabbia" | "neve" | "polline"; quante: number };
+const BOSCO: Aria = { velo: [0.5, 0.64, 0.6], particella: "foglia", quante: 0.5 }, DESERTO: Aria = { velo: [0.86, 0.58, 0.4], particella: "sabbia", quante: 1 };
+// Foschia in lontananza e ciò che il vento trasporta in ogni bioma
+const ARIA: Aria[] = [
+  { ...BOSCO, velo: [0.55, 0.7, 0.76], quante: 0 }, DESERTO, { velo: [0.8, 0.76, 0.66], particella: "sabbia", quante: 0.5 },
+  { velo: [0.8, 0.74, 0.5], particella: "secca", quante: 0.6 }, BOSCO, { ...BOSCO, velo: [0.6, 0.72, 0.56] }, BOSCO, { velo: [0.42, 0.6, 0.52], particella: "polline", quante: 0.8 },
+  BOSCO, { velo: [0.52, 0.64, 0.66], particella: "polline", quante: 0.5 }, { velo: [0.66, 0.68, 0.66], particella: "secca", quante: 0.4 },
+  { velo: [0.86, 0.91, 0.95], particella: "neve", quante: 1 }, { velo: [0.44, 0.54, 0.46], particella: "polline", quante: 1 }, DESERTO,
+];
+const DISEGNI: { [n: string]: string[][] } = {
+  foglia: [["", "#86c553", "#55a33f"], ["#55a33f", "#33803a", ""]],
+  secca: [["", "#e2cb8c", "#c6a665"], ["#a5834b", "#c6a665", ""]],
+  sabbia: [["#e29c62", "#f0c890", "#f0c890", "#e29c62"]],
+  neve: [["#e6eff2", "#fbfdfd"], ["#fbfdfd", "#e6eff2"]],
+  polline: [["#dfe8a0", "#c9d684"]],
+};
+
+type Eroe = { x: number; y: number };
+export type Vista = NonNullable<ReturnType<typeof creaVista>>;
+
+// Resto sempre positivo, per far girare le particelle attorno alla visuale
+function giro(n: number, lungo: number): number {
+  return ((n % lungo) + lungo) % lungo;
+}
+
+// Collega la vista a un canvas; null se il dispositivo non ha la grafica necessaria
+export function creaVista(canvas: HTMLCanvasElement) {
+  const pittore = creaPittore(canvas);
+  if (!pittore) return null;
+  const p = pittore;
+
+  // ── Figure pronte sul foglio ──
+  const posti = new Map<string, { dove: Posto; ax: number; ay: number }>();
+
+  // Dà il posto sul foglio di una figura, disegnandola la prima volta
+  const prendi = (tipo: Tipo, variante: number) => {
+    const k = tipo + variante;
+    let q = posti.get(k);
+    if (!q) {
+      const f = figura(tipo, variante);
+      q = { dove: p.spazio(f.w, f.h), ax: f.ax, ay: f.ay };
+      p.copia(q.dove, f.px);
+      posti.set(k, q);
+    }
+    return q;
+  };
+  const daPreparare = (Object.keys(CATALOGO) as Tipo[]).flatMap((t) => CATALOGO[t].map((_, i): [Tipo, number] => [t, i]));
+
+  const particelle = new Map(Object.entries(DISEGNI).map(([n, righe]) => {
+    const w = righe[0].length, dove = p.spazio(w, righe.length);
+    p.copia(dove, Uint32Array.from(righe.flat().map((c) => (c ? colore(c) : 0))));
+    return [n, dove];
+  }));
+
+  // Nemici: l'immagine arriva poco dopo, con la sua ombra già sotto i piedi
+  const nemici: { [tipo: string]: { dove: Posto; ax: number; ay: number } | undefined } = {}, chiesti = new Set<string>();
+  const chiediNemico = (tipo: string) => {
+    if (chiesti.has(tipo)) return;
+    chiesti.add(tipo);
+    const foto = new window.Image();
+    foto.onload = () => {
+      const tela = document.createElement("canvas"), w = Math.max(56, foto.width) + 4, h = foto.height + 12;
+      tela.width = w; tela.height = h;
+      const ctx = tela.getContext("2d")!;
+      ctx.fillStyle = "rgba(13,15,28,0.4)";
+      ctx.beginPath(); ctx.ellipse(w / 2, h - 13, 25, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(foto, Math.round((w - foto.width) / 2), 1);
+      const dove = p.spazio(w, h);
+      p.copia(dove, tela);
+      nemici[tipo] = { dove, ax: Math.round(w / 2), ay: h - 10 };
+    };
+    foto.src = nemicoPng(tipo);
+  };
+
+  const telaEroe = document.createElement("canvas");
+  telaEroe.width = telaEroe.height = TELA_EROE;
+  const ctxEroe = telaEroe.getContext("2d", { willReadFrequently: true })!, postoEroe = p.spazio(TELA_EROE, TELA_EROE);
+
+  // ── Suolo preparato un po' alla volta ──
+  let lavoro: { c: number; r: number; passi: Generator<void, Uint32Array> } | null = null, avviato = false;
+
+  // Va avanti con i riquadri mancanti, dal più vicino all'eroe, finché c'è tempo
+  const preparaSuolo = (mancanti: [number, number][], tempo: number) => {
+    const fine = performance.now() + tempo;
+    if (lavoro && !mancanti.some(([c, r]) => c === lavoro!.c && r === lavoro!.r)) lavoro = null;
+    let i = 0;
+    while (performance.now() < fine) {
+      if (!lavoro) {
+        while (i < mancanti.length && p.pronto(...mancanti[i])) i++;
+        if (i >= mancanti.length) return;
+        lavoro = { c: mancanti[i][0], r: mancanti[i][1], passi: disegnaRiquadro(...mancanti[i]) };
+      }
+      const s = lavoro.passi.next();
+      if (s.done) { p.caricaRiquadro(lavoro.c + "," + lavoro.r, s.value); lavoro = null; }
+    }
+  };
+
+  let velo = [0, 0, 0];
+
+  // Disegna un fotogramma; eroe è il punto dei suoi piedi in unità del mondo, disegnaEroe lo dipinge sulla tela
+  function disegna(ora: number, eroe: Eroe, enemies: Enemy[], disegnaEroe: (ctx: CanvasRenderingContext2D, x: number, piedi: number) => void) {
+    const densita = window.devicePixelRatio || 1, w = Math.round(canvas.clientWidth * densita), h = Math.round(canvas.clientHeight * densita);
+    if (!w || !h) return;
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const ideale = Math.min(w, h) / (CASELLE_VISIBILI * CASELLA_PX), intero = Math.max(1, Math.round(ideale));
+    const zoom = (Math.abs(intero / ideale - 1) < 0.25 ? intero : ideale) / PIU_LONTANO, t = ora / 1000;
+    const X = eroe.x * GRANA, Y = eroe.y * GRANA, v = p.vista(zoom, w, h);
+
+    // Riquadri visibili e, attorno, quelli da tenere pronti
+    const visibili: [number, number][] = [], attorno: [number, number][] = [];
+    const cq = Math.floor(X / RIQUADRO), rq = Math.floor(Y / RIQUADRO);
+    for (let r = Math.floor((Y - v.alto) / RIQUADRO) - 1; r <= Math.floor((Y + v.basso) / RIQUADRO) + 1; r++) {
+      // Più ci si avvicina, meno mondo entra in larghezza
+      const lontano = Math.max(0, Math.min(1, (Y + v.basso - r * RIQUADRO) / (v.alto + v.basso))), lato = v.lato * (0.52 + 0.48 * lontano);
+      const dentro = r >= Math.floor((Y - v.alto) / RIQUADRO) && r <= Math.floor((Y + v.basso) / RIQUADRO);
+      const c0 = Math.floor((X - lato) / RIQUADRO), c1 = Math.floor((X + lato) / RIQUADRO);
+      for (let c = c0 - 1; c <= c1 + 1; c++) (dentro && c >= c0 && c <= c1 ? visibili : attorno).push([c, r]);
+    }
+    const distanza = ([c, r]: [number, number]) => Math.hypot(c - cq, r - rq);
+    const mancanti = visibili.filter((q) => !p.pronto(...q)).sort((a, b) => distanza(a) - distanza(b));
+    if (!mancanti.length) avviato = true;
+    preparaSuolo([...mancanti, ...attorno.filter((q) => !p.pronto(...q)).sort((a, b) => distanza(a) - distanza(b))], avviato ? TEMPO_SUOLO : TEMPO_AVVIO);
+    if (avviato && daPreparare.length) prendi(...daPreparare.pop()!);
+
+    // La foschia prende piano il colore del territorio
+    const aria = ARIA[zona(Math.floor(X / ZONA_PX), Math.floor(Y / ZONA_PX)).bioma];
+    velo = velo.map((q, i) => (q ? q + (aria.velo[i] - q) * 0.01 : aria.velo[i]));
+
+    p.inizia(X, Y, zoom, t % 6283, velo);
+    p.disegnaSuolo(visibili);
+
+    // Tutto ciò che sta in piedi, dal più lontano al più vicino
+    const inPiedi: { y: number; o?: Oggetto; e?: Enemy }[] = [{ y: Y }];
+    const su = Y - v.alto - 20, giu = Y + v.basso + 250;
+    for (let r = Math.floor(su / ZONA_PX); r <= Math.floor(giu / ZONA_PX); r++) for (let c = Math.floor((X - v.lato - 130) / ZONA_PX); c <= Math.floor((X + v.lato + 130) / ZONA_PX); c++) {
+      for (const o of zona(c, r).oggetti) if (o.y > su && o.y < giu && Math.abs(o.x - X) < v.lato + 130) inPiedi.push({ y: o.y, o });
+    }
+    for (const e of enemies) inPiedi.push({ y: (e.y + e.height / 2) * GRANA, e });
+    inPiedi.sort((a, b) => a.y - b.y);
+
+    for (const { y, o, e } of inPiedi) {
+      if (o) {
+        const { dove, ax, ay } = prendi(o.tipo, o.variante), m = MOSSO[o.tipo], spoglio = o.tipo === "albero" && o.variante === SPOGLIO;
+        let vento = 0;
+        if (m) {
+          // Raffiche che attraversano il mondo, più un dondolio diverso per ogni pianta
+          const raffica = Math.sin(t * 0.9 - o.x * 0.0035 - o.y * 0.0015) * 0.5 + 0.5;
+          vento = m[0] * (raffica * raffica * 0.8 + Math.sin(t * (1.7 + (o.x % 7) * 0.12) + o.x) * 0.25) * (spoglio ? 0.4 : 1);
+        }
+        // Un albero o un monte che copre l'eroe diventa trasparente
+        const copre = (o.tipo === "albero" || o.tipo === "monte") && y > Y && y - ay < Y - 30 && Math.abs(o.x - X) < dove.w * 0.45;
+        p.figura(dove, o.x, y, ax, ay, copre ? 0.45 : 1, vento, m && !spoglio ? m[1] : 0);
+      } else if (e) {
+        const n = nemici[e.type];
+        if (!n) { chiediNemico(e.type); continue; }
+        p.figura(n.dove, e.x * GRANA, y, n.ax, n.ay, 1, e.strada ? Math.sin(e.strada / 5) * 2.5 : Math.sin(t * 1.4 + e.tana.x) * 0.8, 0, e.sinistra);
+      } else {
+        ctxEroe.clearRect(0, 0, TELA_EROE, TELA_EROE);
+        disegnaEroe(ctxEroe, TELA_EROE / 2, PIEDI_EROE);
+        p.copia(postoEroe, telaEroe);
+        p.figura(postoEroe, X, Y, TELA_EROE / 2, PIEDI_EROE);
+      }
+    }
+
+    // Foglie, sabbia o neve portate dal vento
+    const largo = v.lato * 2 + 80, alto = v.alto + v.basso + 80, dove = particelle.get(aria.particella)!, neve = aria.particella === "neve", lenta = aria.particella === "polline";
+    for (let i = 0; i < PARTICELLE * aria.quante * (neve ? 3 : 1); i++) {
+      const a = (i * 0.618034) % 1, b = (i * 0.754878) % 1, corsa = (lenta ? 12 : neve ? 35 : aria.particella === "sabbia" ? 210 : 70) * (0.7 + a * 0.6);
+      const x = X + giro(a * largo * 7 + t * corsa - X, largo) - largo / 2, y = Y - v.alto - 40 + giro(b * alto * 5 + Math.sin(t * 0.5 + i) * 20 - Y, alto);
+      const altezza = neve ? giro(b * 900 - t * 45, 240) : 12 + a * 70 + Math.sin(t * 1.9 + i * 2) * (lenta ? 6 : 14);
+      p.figura(dove, x + Math.sin(t * 1.3 + i) * 8, y, dove.w / 2, dove.h, neve ? 0.9 : 0.55 + 0.35 * Math.sin(t + i), 0, 0, false, altezza);
+    }
+    p.finisci();
+  }
+
+  return { disegna };
+}

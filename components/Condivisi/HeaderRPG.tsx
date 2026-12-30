@@ -17,6 +17,7 @@ import { ConfirmPopUp } from "@/components/Condivisi/Pop-Up";
 import { getRotazioneNpc, trovaNpcPerItem, type RotazioneNpc } from "@/lib/data/npcRotazione";
 import { NPCS } from "@/lib/data/Npc";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
+import { TERRE_SELVAGGE } from "@/lib/data/alyseum";
 import { norm, useOrizzontale } from "@/src/schermo";
 import { cambiaRotazione, useSceltaOrizzontale } from "@/src/rotazione";
 import { DueColonne, FinestraScorrevole, Griglia } from "@/components/UI/Adattivi";
@@ -205,7 +206,7 @@ export default function HeaderRPG() {
           </View>
           <View style={s.luogo} accessible accessibilityLabel={luogo ? `${luogo.nome}, ${luogo.safe_zone ? "zona sicura" : "zona pericolosa"}` : undefined}>
             {luogo && <View style={[s.puntoZona, { backgroundColor: luogo.safe_zone ? "#2ECC71" : ROSSO }]} />}
-            <Text style={s.luogoTxt} numberOfLines={1}>{luogo?.nome ?? " "}</Text>
+            <Text style={s.luogoTxt} numberOfLines={1}>{luogo?.nome ?? (p.loc_attuale === TERRE_SELVAGGE ? "Terre Selvagge" : " ")}</Text>
           </View>
         </View>
 

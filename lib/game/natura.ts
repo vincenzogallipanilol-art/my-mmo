@@ -18,7 +18,7 @@ export function colore(hex: string, alfa = 255): number {
 }
 
 // Prepara una scala di toni, dal più scuro al più chiaro
-function toni(testo: string): Rampa {
+export function toni(testo: string): Rampa {
   return testo.split(" ").map((h) => colore("#" + h));
 }
 
@@ -38,6 +38,14 @@ export const TAVOLOZZA = {
   legno: toni("1c1319 382523 553a2e 74533b 98724c c39d69"),
   roccia: toni("1f1e2b 353742 4d515b 6b7077 8f9592 bfc2b2"),
   rocciaBruna: toni("2a2027 473834 655145 856d59 a88e72 cfb691"),
+  rocciaRossa: toni("35141b 5e2522 87392a a95236 c77149 e49a68"),
+  neve: toni("5d7590 87a1b6 aec5d3 cddee6 e6eff2 fbfdfd"),
+  ghiaccio: toni("2e4560 4d6d8b 7396b0 9cbccd c2dae3 e8f4f6"),
+  secca: toni("33241c 5a4028 80603a a5834b c6a665 e2cb8c"),
+  acacia: toni("23241a 414223 62652b 868a38 aaae4c cbcd70"),
+  giungla: toni("0c1f1a 14382a 1f5a34 33803a 55a33f 86c553"),
+  cactus: toni("142a26 1f4636 2f6644 468753 6ea865 a4ca82"),
+  canna: toni("26301f 3d4b28 5b6b33 7f8c42 a3a957 c9c77c"),
   fungo: toni("2e131c 6b1f27 a3302c cf4d36 e98a5c f8d9ad"),
 };
 
@@ -209,7 +217,7 @@ function masso(f: Figura, cx: number, cy: number, rx: number, ry: number, col: R
 }
 
 // Copre di muschio la parte alta di ciò che è già disegnato
-function muschio(f: Figura, quanto: number, seme: number, y1 = f.h) {
+function muschio(f: Figura, quanto: number, seme: number, y1 = f.h, col = TAVOLOZZA.foglia) {
   const copia = f.px.slice();
   for (let y = 2; y < y1; y++) for (let x = 0; x < f.w; x++) {
     const i = y * f.w + x;
@@ -217,7 +225,7 @@ function muschio(f: Figura, quanto: number, seme: number, y1 = f.h) {
     let cima = 0;
     while (cima < 16 && y - cima > 0 && copia[i - cima * f.w]) cima++;
     const m = macchie(x, y, 9, seme) * 0.75 + macchie(x, y, 3, seme + 1) * 0.25 - cima * 0.022;
-    if (m > 1 - quanto) f.px[i] = TAVOLOZZA.foglia[m > 1.08 - quanto ? (grana(x, y) < 0.35 ? 5 : 4) : m > 1.03 - quanto ? 3 : 2];
+    if (m > 1 - quanto) f.px[i] = col[m > 1.08 - quanto ? (grana(x, y) < 0.35 ? 5 : 4) : m > 1.03 - quanto ? 3 : 2];
   }
 }
 
@@ -256,7 +264,7 @@ function quercia(seme: number, col: Rampa): Figura {
 }
 
 // Abete: piani di aghi sovrapposti, larghi in basso e a punta in alto
-function abete(seme: number): Figura {
+function abete(seme: number, neve = false): Figura {
   const a = caso(seme), f = vuota(122, 196, 184), cx = f.ax, base = f.ay, piani = 7, col = TAVOLOZZA.pino;
   for (const dx of [-17, 16, -6, 8]) ramo(f, cx, base - 10, 5, cx + dx, base + 4 + (Math.abs(dx) < 10 ? 3 : 0), 1.3, TAVOLOZZA.legno, dx);
   ramo(f, cx, base, 8, cx, base - 40, 7, TAVOLOZZA.legno, seme);
@@ -271,8 +279,90 @@ function abete(seme: number): Figura {
       }
     }
   }
+  if (neve) muschio(f, 0.62, seme, f.h, TAVOLOZZA.neve);
   contorna(f);
   ombra(f, 42, 11, 6);
+  return f;
+}
+
+// Palma: tronco curvo ad anelli e ciuffo di foglie ricadenti
+function palma(seme: number): Figura {
+  const a = caso(seme), f = vuota(140, 160, 148), base = f.ay, piega = (a() < 0.5 ? -1 : 1) * (10 + a() * 10), cx = f.ax;
+  let x = cx, y = base;
+  for (let i = 0; i < 12; i++) {
+    const k = (i + 1) / 12, nx = cx + piega * k * k, ny = base - k * 98;
+    ramo(f, x, y, 7 - i * 0.28, nx, ny, 6 - i * 0.28, TAVOLOZZA.legno, i);
+    for (let d = -6; d <= 6; d++) if (f.px[Math.round(ny) * f.w + Math.round(nx + d)]) punto(f, nx + d, ny, TAVOLOZZA.legno[1]);
+    x = nx; y = ny;
+  }
+  for (const g of [-0.2, -2.94, -0.75, -2.4, -1.25, -1.9, 0.25, 2.9]) {
+    const l = 46 + a() * 12, dx = Math.cos(g) * l, dy = Math.sin(g) * l * 0.62;
+    for (const o of [3, 0]) lama(f, x, y, x + dx * 0.55, y + dy - 16 + o, x + dx, y + dy + 20 + o, 5, TAVOLOZZA.giungla, o ? 2 : 3);
+  }
+  for (const [dx, dy] of [[-4, 5], [4, 6], [0, 8]]) for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j < 11) punto(f, x + dx + i, y + dy + j, TAVOLOZZA.legno[i + j < -2 ? 4 : i + j > 2 ? 1 : 2]);
+  contorna(f);
+  ombra(f, 32, 9, 5);
+  return f;
+}
+
+// Acacia della savana: tronco obliquo che si apre e chioma piatta a ombrello
+function acacia(seme: number, col: Rampa): Figura {
+  const a = caso(seme), f = vuota(176, 138, 126), cx = f.ax, base = f.ay, s = a() < 0.5 ? -1 : 1;
+  for (const dx of [-13, 13]) ramo(f, cx, base - 6, 5, cx + dx, base + 4, 1.4, TAVOLOZZA.legno, dx);
+  ramo(f, cx, base, 7, cx + s * 9, base - 44, 5, TAVOLOZZA.legno, seme);
+  ramo(f, cx + s * 9, base - 42, 4.5, cx - 36, base - 84, 2.5, TAVOLOZZA.legno, 1);
+  ramo(f, cx + s * 9, base - 42, 4.5, cx + 40, base - 86, 2.5, TAVOLOZZA.legno, 2);
+  ramo(f, cx + s * 6, base - 40, 4, cx + 3, base - 92, 2.5, TAVOLOZZA.legno, 3);
+  chioma(f, [[-2, -104, 50, 13], [-46, -92, 32, 12], [46, -94, 32, 12], [0, -92, 40, 12]].map(([x, y, rx, ry]): Lobo => [cx + x + (a() - 0.5) * 8, base + y + (a() - 0.5) * 5, rx, ry]), col, a, 4, 6);
+  contorna(f);
+  ombra(f, 58, 11, 4);
+  return f;
+}
+
+// Cactus a colonna con i bracci
+function cactus(seme: number): Figura {
+  const a = caso(seme), f = vuota(72, 100, 90), cx = f.ax, base = f.ay, h = 52 + a() * 18;
+  // Disegna un fusto con le costole verticali e qualche spina chiara
+  const fusto = (x: number, y0: number, y1: number, r: number) => {
+    for (let y = y1 - r; y <= y0; y++) for (let i = -r; i <= r; i++) {
+      if (y < y1 && i * i + (y - y1) * (y - y1) > r * r) continue;
+      const l = i / r, costola = ((i + 20) % 4) === 0;
+      punto(f, x + i, y, TAVOLOZZA.cactus[Math.max(0, Math.min(5, (l < -0.5 ? 4 : l < 0.2 ? 3 : 2) - (costola ? 1 : 0) + (costola && grana(x + i, y, seme) < 0.18 ? 3 : 0)))]);
+    }
+  };
+  for (const l of [-1, 1]) if (a() < 0.85) {
+    const y = base - h * (0.35 + a() * 0.25), su = 16 + a() * 14;
+    for (let i = 0; i < 15; i++) for (let j = -5; j <= 5; j++) punto(f, cx + l * (6 + i), y + j, TAVOLOZZA.cactus[j < -2 ? 4 : j < 2 ? 3 : 1]);
+    fusto(Math.round(cx + l * 20), Math.round(y + 4), Math.round(y - su), 5);
+  }
+  fusto(cx, base, Math.round(base - h), 8);
+  if (a() < 0.6) for (const [dx, dy] of [[-2, 0], [0, -1], [2, 0], [0, 1], [0, 0]]) punto(f, cx + dx, base - h - 8 + dy, colore(dx || dy ? "#e46a8a" : "#f7d264"));
+  contorna(f);
+  ombra(f, 20, 7, 4);
+  return f;
+}
+
+// Canne di palude con le spighe scure
+function canne(seme: number): Figura {
+  const a = caso(seme), f = vuota(48, 62, 56), cx = f.ax, base = f.ay, spighe: number[][] = [];
+  for (let i = 0; i < 11; i++) {
+    const x = cx + (i - 5) * 3 + (a() - 0.5) * 3, h = 28 + a() * 20, p = (a() - 0.5) * 12;
+    lama(f, x, base, x, base - h * 0.6, x + p, base - h, 1, TAVOLOZZA.canna, 2 + (i % 2));
+    if (i % 3 === 1) spighe.push([x + p, base - h]);
+  }
+  for (const [x, y] of spighe) for (let j = 0; j < 9; j++) for (let i = -1; i <= 1; i++) punto(f, x + i, y + j, TAVOLOZZA.legno[i < 0 ? 3 : 2]);
+  contorna(f);
+  return f;
+}
+
+// Monte: grande sperone di roccia che sbarra il passo, con la neve in cima se serve
+function monte(seme: number, col: Rampa, neve: number): Figura {
+  const a = caso(seme), f = vuota(260, 236, 214), cx = f.ax, base = f.ay;
+  for (const [dx, dy, rx, ry] of [[-34, -92, 58, 92], [36, -78, 54, 80], [0, -104, 60, 108], [-66, -40, 40, 44], [68, -36, 38, 40], [-22, -34, 46, 40], [30, -28, 44, 34]]) masso(f, cx + dx + (a() - 0.5) * 12, base + dy, rx * (0.9 + a() * 0.2), ry, col, a);
+  for (let i = 0; i < 8; i++) masso(f, cx + a() * 190 - 95, base + a() * 8 - 2, 7 + a() * 9, 6 + a() * 6, col, a);
+  if (neve) muschio(f, neve, seme, f.h, TAVOLOZZA.neve);
+  contorna(f);
+  ombra(f, 112, 20, 8);
   return f;
 }
 
@@ -323,11 +413,11 @@ function felce(seme: number, col: Rampa): Figura {
 }
 
 // Ciuffo d'erba alta, con fiorellini se si indica una tinta
-function erbaAlta(seme: number, tinta?: string): Figura {
+function erbaAlta(seme: number, tinta?: string, col = TAVOLOZZA.foglia): Figura {
   const a = caso(seme), f = vuota(34, 28, 23), cx = f.ax, base = f.ay, fiori: number[][] = [];
   for (let i = 0; i < 9; i++) {
     const x = (i - 4) * 2 + (a() - 0.5) * 2, piega = (i - 4) * 1.7 + (a() - 0.5) * 3, h = 9 + a() * 9 - Math.abs(i - 4);
-    lama(f, cx + x, base, cx + x, base - h * 0.6, cx + x + piega, base - h, 0.9, TAVOLOZZA.foglia, 2 + (i % 2));
+    lama(f, cx + x, base, cx + x, base - h * 0.6, cx + x + piega, base - h, 0.9, col, 2 + (i % 2));
     if (i % 2 === 0) fiori.push([cx + x + piega, base - h]);
   }
   contorna(f);
@@ -421,21 +511,25 @@ function ceppo(seme: number): Figura {
 
 // ── Catalogo ──────────────────────────────────────────────────
 
-const { foglia, fogliaScura, fogliaChiara, autunno, roccia, rocciaBruna } = TAVOLOZZA;
+const { foglia, fogliaScura, fogliaChiara, autunno, roccia, rocciaBruna, rocciaRossa, secca, giungla, ghiaccio, neve } = TAVOLOZZA;
 
 // Tutte le figure del mondo, divise per tipo; ogni voce è una variante
 export const CATALOGO = {
-  albero: [() => quercia(1, foglia), () => quercia(2, fogliaScura), () => quercia(3, foglia), () => quercia(4, fogliaScura), () => abete(5), () => abete(6), () => quercia(7, fogliaChiara), () => quercia(8, autunno), () => alberoSecco(9)],
-  cespuglio: [() => cespuglio(11, foglia), () => cespuglio(12, fogliaScura, ["#d8433b", true]), () => cespuglio(13, foglia, ["#f3e9da", false]), () => cespuglio(14, fogliaChiara), () => cespuglio(15, fogliaScura, ["#d68ac2", false])],
-  roccia: [() => rocce(21, roccia, false), () => rocce(22, roccia, false, true), () => rocce(23, rocciaBruna, false), () => rocce(24, roccia, false)],
-  masso: [() => rocce(31, roccia, true, true), () => rocce(32, rocciaBruna, true), () => rocce(33, roccia, true)],
+  albero: [() => quercia(1, foglia), () => quercia(2, fogliaScura), () => quercia(3, foglia), () => quercia(4, fogliaScura), () => abete(5), () => abete(6), () => quercia(7, fogliaChiara), () => quercia(8, autunno), () => alberoSecco(9),
+    () => palma(101), () => palma(102), () => acacia(103, TAVOLOZZA.acacia), () => acacia(104, TAVOLOZZA.acacia), () => abete(105, true), () => abete(106, true), () => quercia(107, giungla), () => quercia(108, giungla)],
+  cespuglio: [() => cespuglio(11, foglia), () => cespuglio(12, fogliaScura, ["#d8433b", true]), () => cespuglio(13, foglia, ["#f3e9da", false]), () => cespuglio(14, fogliaChiara), () => cespuglio(15, fogliaScura, ["#d68ac2", false]), () => cespuglio(16, secca), () => cespuglio(17, giungla, ["#e8743a", false]), () => cespuglio(18, neve)],
+  roccia: [() => rocce(21, roccia, false), () => rocce(22, roccia, false, true), () => rocce(23, rocciaBruna, false), () => rocce(24, roccia, false), () => rocce(25, rocciaRossa, false), () => rocce(26, rocciaRossa, false), () => rocce(27, ghiaccio, false)],
+  masso: [() => rocce(31, roccia, true, true), () => rocce(32, rocciaBruna, true), () => rocce(33, roccia, true), () => rocce(34, rocciaRossa, true), () => rocce(35, ghiaccio, true)],
+  monte: [() => monte(131, roccia, 0), () => monte(132, roccia, 0.35), () => monte(133, rocciaRossa, 0), () => monte(134, roccia, 0.62), () => monte(135, rocciaBruna, 0)],
+  cactus: [() => cactus(121), () => cactus(122), () => cactus(123)],
+  canne: [() => canne(124), () => canne(125)],
   tronco: [() => tronco(41, false, false), () => tronco(42, true, true), () => tronco(43, true, false)],
   ceppo: [() => ceppo(51)],
-  felce: [() => felce(61, foglia), () => felce(62, fogliaScura), () => felce(63, fogliaChiara)],
-  erba: [() => erbaAlta(71), () => erbaAlta(72), () => erbaAlta(73)],
+  felce: [() => felce(61, foglia), () => felce(62, fogliaScura), () => felce(63, fogliaChiara), () => felce(64, giungla)],
+  erba: [() => erbaAlta(71), () => erbaAlta(72), () => erbaAlta(73), () => erbaAlta(77, undefined, secca), () => erbaAlta(78, undefined, secca), () => erbaAlta(79, undefined, TAVOLOZZA.canna)],
   fiori: [() => erbaAlta(74, "#f3e9da"), () => erbaAlta(75, "#e0a43a"), () => erbaAlta(76, "#a98ae0")],
   funghi: [() => funghi(81)],
-  sassi: [() => sassi(91, roccia), () => sassi(92, rocciaBruna)],
+  sassi: [() => sassi(91, roccia), () => sassi(92, rocciaBruna), () => sassi(93, rocciaRossa), () => sassi(94, ghiaccio)],
 };
 export type Tipo = keyof typeof CATALOGO;
 

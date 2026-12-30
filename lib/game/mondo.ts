@@ -1,96 +1,186 @@
 // ─────────────────────────────────────────────────────────────
-// MONDO — disposizione della mappa percorribile: piazza, sentieri, bosco e ostacoli
+// MONDO — un'unica mappa grande quanto Alyseum, creata a zone mentre si cammina
+// Lo stesso punto è sempre uguale: natura, ostacoli e nemici nascono dalla posizione, non dal caso
 // ─────────────────────────────────────────────────────────────
 
+import { ALYSEUM, TERRE_SELVAGGE, luoghiVisibili, regioneAlPunto, regionePerNome } from "../data/alyseum";
 import { caso, macchie, type Tipo } from "./natura";
+import { BASSO, BIOMI, INSEDIAMENTI, UNITA, insediamentoVicino, nelSentiero, nellaPiazza, profondita, quota, sfuma } from "./rilievo";
 
 export const TILE_SIZE = 32;
-export const MAP_COLS = 40;
-export const MAP_ROWS = 40;
 export const CASELLA_PX = 56;                 // pixel disegnati per casella: stessa grana dei personaggi
 export const GRANA = CASELLA_PX / TILE_SIZE;  // pixel disegnati per ogni unità del mondo
-
-// Bordi della piazza lastricata, in caselle
-export const PIAZZA = { x0: 15.4, y0: 15.4, x1: 24.6, y1: 24.6 };
+export const ZONA = 16;                       // caselle per lato di una zona
+const ZONE_IN_MEMORIA = 160;
 
 // Un elemento della mappa: tipo, variante e punto d'appoggio in pixel disegnati
 export type Oggetto = { tipo: Tipo; variante: number; x: number; y: number };
-export type Mondo = { map: number[][]; oggetti: Oggetto[]; libere: [number, number][] };
+export type Tana = { x: number; y: number; tipo: string };
+// caselle: 0 libera, 1 ostacolo, 2 acqua bassa, 3 acqua profonda
+export type Zona = { caselle: Uint8Array; oggetti: Oggetto[]; tane: Tana[]; bioma: number };
 
-// Dice quanto un punto (in caselle) è dentro un sentiero: positivo dentro, negativo fuori
-export function nelSentiero(x: number, y: number): number {
-  const dx = x - 20, dy = y - 20;
-  // I sentieri si stringono fino a sparire prima del bosco ai bordi
-  const largo = (d: number) => 1.25 - Math.max(0, d - 12) * 0.32;
-  const orizzontale = largo(Math.abs(dx)) - Math.abs(dy - Math.sin(dx * 0.42) * Math.min(2.2, Math.max(0, Math.abs(dx) - 4) * 0.5));
-  const verticale = largo(Math.abs(dy)) - Math.abs(dx - Math.sin(dy * 0.38 + 0.6) * Math.min(2.4, Math.max(0, Math.abs(dy) - 4) * 0.5));
-  return Math.max(orizzontale, verticale);
+type Voce = [Tipo, number[], number]; // tipo, varianti, probabilità per casella
+type Natura = { alberi: number[]; rado: number; fitto: number; soglia: number; ostacoli: Voce[]; bassi: Voce[]; monte: number };
+
+const SOTTOBOSCO: Voce[] = [["tronco", [0, 1, 2], 0.012], ["masso", [0, 1, 2], 0.01], ["roccia", [0, 1, 3], 0.018], ["cespuglio", [0, 1, 2, 3, 4], 0.04], ["ceppo", [0], 0.006]];
+const PRATO: Voce[] = [["erba", [0, 1, 2], 0.3], ["fiori", [0, 1, 2], 0.1], ["felce", [0, 1, 2], 0.05], ["sassi", [0, 1], 0.03], ["funghi", [0], 0.012]];
+
+// Cosa cresce in ogni bioma: alberi radi e a boschetti, ostacoli e piante basse
+const NATURA: Natura[] = [
+  { alberi: [0], rado: 0, fitto: 0, soglia: 1, ostacoli: [], bassi: [], monte: 0 },
+  // 1 Deserto caldo: sabbia rossa, rocce, qualche cactus e pochissimo altro
+  { alberi: [8], rado: 0.0012, fitto: 0, soglia: 1, ostacoli: [["cactus", [0, 1, 2], 0.01], ["roccia", [4, 5], 0.012], ["masso", [3], 0.006]], bassi: [["sassi", [2], 0.035], ["erba", [3, 4], 0.014]], monte: 2 },
+  // 2 Deserto freddo: steppa pallida, sassi e arbusti secchi
+  { alberi: [8], rado: 0.003, fitto: 0.02, soglia: 0.7, ostacoli: [["roccia", [0, 3], 0.018], ["masso", [2], 0.008], ["cespuglio", [5], 0.012]], bassi: [["erba", [3, 4], 0.13], ["sassi", [0], 0.05]], monte: 0 },
+  // 3 Savana: acacie sparse ed erba gialla
+  { alberi: [11, 12], rado: 0.01, fitto: 0.035, soglia: 0.66, ostacoli: [["roccia", [2], 0.01], ["cespuglio", [5, 3], 0.02]], bassi: [["erba", [3, 4, 5], 0.42], ["sassi", [1], 0.03]], monte: 4 },
+  // 4 Piano erboso: prati aperti con boschetti
+  { alberi: [0, 1, 2, 6, 0, 2, 7], rado: 0.01, fitto: 0.16, soglia: 0.66, ostacoli: SOTTOBOSCO, bassi: PRATO, monte: 0 },
+  // 5 Foresta tropicale: palme e chiome chiare
+  { alberi: [9, 10, 6, 15, 2], rado: 0.05, fitto: 0.19, soglia: 0.55, ostacoli: [["cespuglio", [0, 3, 6], 0.05], ["roccia", [1, 2], 0.012], ["tronco", [1, 2], 0.01]], bassi: [["felce", [0, 2, 3], 0.15], ["erba", [0, 1], 0.26], ["fiori", [1], 0.07]], monte: 0 },
+  // 6 Foreste umide: querce fitte
+  { alberi: [0, 1, 2, 3, 0, 1], rado: 0.05, fitto: 0.22, soglia: 0.5, ostacoli: SOTTOBOSCO, bassi: PRATO, monte: 0 },
+  // 7 Foresta pluviale: giungla scura e intricata
+  { alberi: [15, 16, 9, 15, 16], rado: 0.09, fitto: 0.24, soglia: 0.48, ostacoli: [["cespuglio", [6, 1, 6], 0.07], ["tronco", [1, 2], 0.014], ["roccia", [1], 0.01]], bassi: [["felce", [3, 1], 0.26], ["erba", [0, 1], 0.24], ["fiori", [2], 0.05], ["funghi", [0], 0.02]], monte: 0 },
+  // 8 Foresta temperata: querce scure e abeti
+  { alberi: [1, 3, 4, 5, 1], rado: 0.07, fitto: 0.23, soglia: 0.5, ostacoli: SOTTOBOSCO, bassi: [["felce", [0, 1], 0.17], ["erba", [0, 1], 0.24], ["funghi", [0], 0.03], ["sassi", [0], 0.03]], monte: 0 },
+  // 9 Boschi fitti: taiga di abeti
+  { alberi: [4, 5, 4, 5, 8], rado: 0.09, fitto: 0.25, soglia: 0.48, ostacoli: [["roccia", [0, 1, 3], 0.022], ["masso", [0, 2], 0.01], ["tronco", [0, 1], 0.012], ["ceppo", [0], 0.01]], bassi: [["erba", [0, 1], 0.16], ["felce", [1], 0.08], ["funghi", [0], 0.03], ["sassi", [0], 0.04]], monte: 1 },
+  // 10 Tundra: brulla, sassi e rari abeti
+  { alberi: [4, 5, 8], rado: 0.006, fitto: 0.045, soglia: 0.68, ostacoli: [["roccia", [0, 2, 3], 0.028], ["masso", [1, 2], 0.012], ["cespuglio", [5], 0.014]], bassi: [["erba", [3, 5], 0.24], ["sassi", [0, 1], 0.07], ["fiori", [0], 0.02]], monte: 1 },
+  // 11 Ghiaccio: neve, abeti innevati e blocchi di ghiaccio
+  { alberi: [13, 14, 13, 14, 8], rado: 0.014, fitto: 0.12, soglia: 0.62, ostacoli: [["roccia", [6, 0], 0.02], ["masso", [4], 0.008], ["cespuglio", [7], 0.012]], bassi: [["sassi", [3], 0.045], ["erba", [3], 0.025]], monte: 3 },
+  // 12 Palude: canne, alberi morti e acquitrini
+  { alberi: [8, 3, 8, 16], rado: 0.03, fitto: 0.1, soglia: 0.58, ostacoli: [["tronco", [1, 2], 0.022], ["cespuglio", [1, 6], 0.03]], bassi: [["canne", [0, 1], 0.24], ["erba", [5, 0], 0.26], ["felce", [1, 3], 0.1], ["funghi", [0], 0.03]], monte: 0 },
+  // 13 Savana di Helion-Oasis: terra rossa e secca, appena più viva del deserto
+  { alberi: [8, 12], rado: 0.0035, fitto: 0.008, soglia: 0.72, ostacoli: [["cactus", [0, 1, 2], 0.008], ["roccia", [4, 5], 0.014], ["cespuglio", [5], 0.01], ["masso", [3], 0.005]], bassi: [["erba", [3, 4], 0.085], ["sassi", [2], 0.04]], monte: 2 },
+];
+
+const pesi = new Float32Array(BIOMI);
+
+// Pesca un bioma secondo i pesi: vicino a un confine le piante dei due territori si mischiano
+function pescaBioma(x: number, y: number, tiro: number): number {
+  sfuma(x, y, pesi);
+  for (let b = 1; b < BIOMI; b++) { tiro -= pesi[b]; if (tiro <= 0) return b; }
+  return 4;
 }
 
-// Dice quanto un punto (in caselle) è dentro la piazza: positivo dentro, negativo fuori
-export function nellaPiazza(x: number, y: number): number {
-  return Math.min(x - PIAZZA.x0, PIAZZA.x1 - x, y - PIAZZA.y0, PIAZZA.y1 - y);
-}
-
-// Crea la mappa: lo stesso seme dà sempre lo stesso mondo, così il giocatore impara a orientarsi
-export function creaMondo(seme = 7): Mondo {
-  const a = caso(seme), oggetti: Oggetto[] = [];
-  const map = Array.from({ length: MAP_ROWS }, (_, r) => Array.from({ length: MAP_COLS }, (_, c) => (r === 0 || c === 0 || r === MAP_ROWS - 1 || c === MAP_COLS - 1 ? 1 : 0)));
+// Crea una zona di 16x16 caselle con ostacoli, piante e tane dei nemici
+function creaZona(zc: number, zr: number): Zona {
+  const a = caso(zr * 4099 + zc + 17), caselle = new Uint8Array(ZONA * ZONA), oggetti: Oggetto[] = [], tane: Tana[] = [];
+  const C0 = zc * ZONA, R0 = zr * ZONA;
+  const libera = (r: number, c: number) => c < ZONA && caselle[r * ZONA + c] === 0 && sgombro[r * ZONA + c] === 0;
+  const sgombro = new Uint8Array(ZONA * ZONA); // 1 margine di sentieri e rive, 2 sentiero, 3 piazza
 
   // Aggiunge un elemento appoggiato al fondo della casella; "largo" sono le caselle che occupa
-  const metti = (tipo: Tipo, variante: number, r: number, c: number, largo = 1, mosso = 6) =>
-    oggetti.push({ tipo, variante, x: Math.round((c + largo / 2) * CASELLA_PX + (a() - 0.5) * mosso), y: Math.round((r + 0.8) * CASELLA_PX + (a() - 0.5) * mosso) });
-  // Sceglie un albero: abeti a nord, frondosi a sud, più rari quelli autunnali e secchi
-  const albero = (r: number, c: number) => {
-    const q = a(), nord = macchie(c, r, 8, 3) + (20 - r) * 0.012 > 0.58;
-    return nord && q < 0.8 ? 4 + Math.floor(a() * 2) : q < 0.84 ? Math.floor(a() * 4) : q < 0.93 ? 6 : q < 0.97 ? 7 : 8;
-  };
-  // Dice se una casella deve restare sgombra: piazza, sentieri e un margine attorno
-  const sgombra = (r: number, c: number) => nelSentiero(c + 0.5, r + 0.5) > -0.75 || nellaPiazza(c + 0.5, r + 0.5) > -0.8;
+  const metti = (tipo: Tipo, varianti: number[], r: number, c: number, largo = 1, mosso = 10) =>
+    oggetti.push({ tipo, variante: varianti[Math.floor(a() * varianti.length)], x: Math.round((C0 + c + largo / 2) * CASELLA_PX + (a() - 0.5) * mosso), y: Math.round((R0 + r + 0.8) * CASELLA_PX + (a() - 0.5) * mosso) });
 
-  // Bosco fitto tutto attorno: non si esce dalla mappa
-  for (let i = 0; i < MAP_COLS; i++) {
-    for (const [r, c] of [[0, i], [MAP_ROWS - 1, i], [i, 0], [i, MAP_COLS - 1]]) {
-      if ((r === 0 || r === MAP_ROWS - 1) && (c === 0 || c === MAP_COLS - 1) && i === 0) continue;
-      if ((r + c) % 2 === 0) metti("albero", albero(r, c), r, c, 1, 14); else metti("cespuglio", Math.floor(a() * 5), r, c, 1, 10);
+  // Prima passata: acqua, piazze e sentieri
+  for (let r = 0; r < ZONA; r++) for (let c = 0; c < ZONA; c++) {
+    const x = C0 + c + 0.5, y = R0 + r + 0.5, i = r * ZONA + c, p = profondita(x, y);
+    if (p > 0) caselle[i] = p > BASSO ? 3 : 2;
+    const e = insediamentoVicino(x, y), s = nelSentiero(e, x, y);
+    sgombro[i] = nellaPiazza(e, x, y) > -0.8 ? 3 : s > 0 ? 2 : s > -0.75 || p > -0.1 ? 1 : 0;
+  }
+
+  // Seconda passata: monti, alberi e ostacoli dove il terreno è libero
+  const monteX = caso(zr * 911 + zc);
+  for (let r = 0; r < ZONA; r++) for (let c = 0; c < ZONA; c++) {
+    if (!libera(r, c)) continue;
+    const x = C0 + c + 0.5, y = R0 + r + 0.5, n = NATURA[pescaBioma(x, y, a())], h = quota(x, y), arido = pesi[1] + pesi[13];
+    // Monti: più fitti dove la quota è alta, sempre con un varco tra uno e l'altro
+    if (h > 0.42 && r > 1 && c < ZONA - 3 && monteX() < (h - 0.36) * 0.12) {
+      let spazio = true;
+      for (let j = -1; j < 1; j++) for (let k = -1; k < 5; k++) if (c + k >= 0 && c + k < ZONA && !libera(r + j, c + k)) spazio = false;
+      if (spazio) {
+        for (let j = -1; j < 1; j++) for (let k = 0; k < 4; k++) caselle[(r + j) * ZONA + c + k] = 1;
+        metti("monte", [n.monte], r, c, 4);
+        continue;
+      }
+    }
+    // In quota e vicino al deserto gli alberi si diradano; in quota aumentano le rocce
+    const bosco = macchie(x, y, 6, 12) * 0.7 + macchie(x, y, 19, 13) * 0.3, spazioAlberi = Math.max(0, 1 - Math.max(0, h - 0.4) * 1.8) * Math.max(0.12, 1 - arido * 1.7);
+    let q = a() - (bosco > n.soglia ? n.fitto : n.rado) * spazioAlberi;
+    if (q < 0) { caselle[r * ZONA + c] = 1; metti("albero", n.alberi, r, c); continue; }
+    if (h > 0.45 && a() < (h - 0.4) * 0.12) { caselle[r * ZONA + c] = 1; metti("roccia", n.monte === 2 ? [4, 5] : [0, 3], r, c); continue; }
+    for (const [tipo, varianti, prob] of n.ostacoli) {
+      q -= prob;
+      if (q >= 0) continue;
+      const largo = tipo === "tronco" || tipo === "masso" ? 2 : 1;
+      if (largo === 2 && !libera(r, c + 1)) break;
+      for (let k = 0; k < largo; k++) caselle[r * ZONA + c + k] = 1;
+      metti(tipo, varianti, r, c, largo);
+      break;
     }
   }
 
-  // Interno: gruppi di alberi dove il bosco è fitto, rocce, tronchi e cespugli nelle radure
-  for (let r = 1; r < MAP_ROWS - 1; r++) for (let c = 1; c < MAP_COLS - 1; c++) {
-    if (map[r][c] || sgombra(r, c)) continue;
-    const fitto = macchie(c, r, 5, 12), q = a(), doppia = c < MAP_COLS - 2 && !map[r][c + 1] && !sgombra(r, c + 1);
-    if (q < (fitto > 0.62 ? 0.3 : fitto > 0.45 ? 0.07 : 0.015)) { map[r][c] = 1; metti("albero", albero(r, c), r, c); }
-    else if (q > 0.985 && doppia) { map[r][c] = map[r][c + 1] = 1; metti("tronco", Math.floor(a() * 3), r, c, 2); }
-    else if (q > 0.972 && doppia) { map[r][c] = map[r][c + 1] = 1; metti("masso", Math.floor(a() * 3), r, c, 2); }
-    else if (q > 0.945) { map[r][c] = 1; metti("roccia", Math.floor(a() * 4), r, c); }
-    else if (q > 0.9) { map[r][c] = 1; metti("cespuglio", Math.floor(a() * 5), r, c); }
-    else if (q > 0.892) { map[r][c] = 1; metti("ceppo", 0, r, c); }
+  // Terza passata: piante basse e sassi, che non bloccano il passo
+  for (let r = 0; r < ZONA; r++) for (let c = 0; c < ZONA; c++) {
+    const i = r * ZONA + c, s = sgombro[i];
+    if (caselle[i] === 1 || caselle[i] === 3 || s === 3) continue;
+    const bioma = pescaBioma(C0 + c + 0.5, R0 + r + 0.5, a());
+    if (caselle[i] === 2) { if (bioma === 12 && a() < 0.2) metti("canne", [0, 1], r, c, 1, 30); continue; }
+    if (s === 2) { if (a() < 0.05) metti("sassi", bioma === 1 || bioma === 13 ? [2] : [0, 1], r, c, 1, 40); continue; }
+    for (const [tipo, varianti, prob] of NATURA[bioma].bassi) if (a() < prob * (0.45 + macchie(C0 + c, R0 + r, 5, 14) * 1.1)) metti(tipo, varianti, r, c, 1, 44);
   }
 
-  // Trova tutte le caselle raggiungibili partendo dal centro
-  const viste = new Set<number>([(MAP_ROWS / 2) * MAP_COLS + MAP_COLS / 2]), libere: [number, number][] = [];
-  for (const n of viste) {
-    const r = Math.floor(n / MAP_COLS), c = n % MAP_COLS;
-    libere.push([r, c]);
-    for (const [y, x] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) if (!map[y][x]) viste.add(y * MAP_COLS + x);
-  }
-
-  // Piante basse e sassi che non bloccano il passo; le caselle chiuse dagli ostacoli diventano cespugli
-  for (let r = 1; r < MAP_ROWS - 1; r++) for (let c = 1; c < MAP_COLS - 1; c++) {
-    if (map[r][c]) continue;
-    if (!viste.has(r * MAP_COLS + c)) { map[r][c] = 1; metti("cespuglio", Math.floor(a() * 5), r, c); continue; }
-    if (nellaPiazza(c + 0.5, r + 0.5) > -0.6) continue;
-    const q = a(), sentiero = nelSentiero(c + 0.5, r + 0.5) > -0.3;
-    if (sentiero) { if (q < 0.09) metti("sassi", Math.floor(a() * 2), r, c, 1, 40); continue; }
-    if (q < 0.1) metti("felce", Math.floor(a() * 3), r, c, 1, 24);
-    else if (q < 0.3) metti("erba", Math.floor(a() * 3), r, c, 1, 36);
-    else if (q < 0.42) { const v = Math.floor(macchie(c, r, 6, 40) * 3); metti("fiori", v, r, c, 1, 30); if (a() < 0.6) metti("fiori", v, r, c, 1, 50); }
-    else if (q < 0.45) metti("funghi", 0, r, c, 1, 24);
-    else if (q < 0.49) metti("sassi", Math.floor(a() * 2), r, c, 1, 30);
+  // Qualche nemico lontano dalle piazze: draugr nelle terre fredde e nelle paludi, banditi altrove
+  sfuma(C0 + ZONA / 2, R0 + ZONA / 2, pesi);
+  const bioma = pesi.indexOf(Math.max(...pesi)), freddo = [2, 9, 10, 11, 12].includes(bioma);
+  if (a() < 0.4) for (let prova = 0; prova < 6; prova++) {
+    const r = Math.floor(a() * ZONA), c = Math.floor(a() * ZONA);
+    if (!libera(r, c) || insediamentoVicino(C0 + c, R0 + r)) continue;
+    tane.push({ x: (C0 + c + 0.5) * TILE_SIZE, y: (R0 + r + 0.5) * TILE_SIZE, tipo: freddo ? "draugr" : "bandit" });
+    break;
   }
 
   // Dal più lontano al più vicino, così chi sta davanti copre chi sta dietro
   oggetti.sort((p, q) => p.y - q.y);
-  return { map, oggetti, libere };
+  return { caselle, oggetti, tane, bioma };
+}
+
+const zone = new Map<number, Zona>();
+
+// Restituisce una zona, creandola la prima volta; tiene in memoria solo le ultime usate
+export function zona(zc: number, zr: number): Zona {
+  const k = zr * 4096 + zc;
+  let z = zone.get(k);
+  if (z) { zone.delete(k); zone.set(k, z); return z; }
+  z = creaZona(zc, zr);
+  zone.set(k, z);
+  if (zone.size > ZONE_IN_MEMORIA) zone.delete(zone.keys().next().value!);
+  return z;
+}
+
+// Dice se la zona è già pronta, senza crearla
+export function zonaPronta(zc: number, zr: number): boolean {
+  return zone.has(zr * 4096 + zc);
+}
+
+// Legge una casella: 0 libera, 1 ostacolo, 2 acqua bassa, 3 acqua profonda
+export function casella(c: number, r: number): number {
+  const zc = Math.floor(c / ZONA), zr = Math.floor(r / ZONA);
+  return zona(zc, zr).caselle[(r - zr * ZONA) * ZONA + c - zc * ZONA];
+}
+
+// ── Luoghi ────────────────────────────────────────────────────
+
+const RAGGIO_SPECIALE = 7;                      // unità Azgaar attorno a dungeon, monti e foreste
+
+// Dice in che luogo del gioco si trova un punto (in caselle); null in mare
+export function luogoAlPunto(x: number, y: number): string | null {
+  const ax = x / UNITA, ay = y / UNITA;
+  const speciale = luoghiVisibili().find((l) => Math.hypot(l.x - ax, l.y - ay) < RAGGIO_SPECIALE);
+  if (speciale) return speciale.id;
+  const regione = regioneAlPunto(ax, ay);
+  return regione ? regione.id ?? TERRE_SELVAGGE : null;
+}
+
+// Dà la piazza di partenza di un luogo, in caselle: quella principale più vicina al suo centro
+export function piazzaDelLuogo(id: string): { x: number; y: number } {
+  const l = ALYSEUM.luoghi.find((q) => q.id === id) ?? ALYSEUM.regioni.find((q) => (q.id ?? TERRE_SELVAGGE) === id) ?? regionePerNome("Mythalia")!;
+  const x = l.x * UNITA, y = l.y * UNITA, grande = Math.max(...INSEDIAMENTI.map((e) => e.raggio));
+  const e = INSEDIAMENTI.filter((q) => q.raggio === grande).reduce((p, q) => (Math.hypot(q.x - x, q.y - y) < Math.hypot(p.x - x, p.y - y) ? q : p));
+  return { x: e.x, y: e.y };
 }
