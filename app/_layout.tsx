@@ -12,6 +12,7 @@ import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { tornaAlPannello } from "@/lib/admin";
 import { useMantieniRotazione } from "@/src/rotazione";
 
 SplashScreen.preventAutoHideAsync();
@@ -29,6 +30,11 @@ function GatewayNavigation() {
     const inCreazione = pathname.startsWith("/Auth/CreazionePersonaggio");
     const inLogin = pathname.startsWith("/Auth/Login");
     const inIndex = pathname === "/" || pathname === "/index";
+
+    // Il pannello admin sta fuori dal gioco e controlla da solo chi può entrare
+    if (pathname.startsWith("/admin")) return;
+    // Chi arriva dal pannello per accedere ci torna appena entrato
+    if (utente && tornaAlPannello()) { router.replace("/admin"); return; }
 
     if (!utente) {
       if (!inLogin) router.replace("/Auth/Login");
@@ -55,6 +61,7 @@ function RootLayoutNav() {
         <Stack.Screen name="Auth/SelezionePersonaggio" />
         <Stack.Screen name="Auth/CreazionePersonaggio" />
         <Stack.Screen name="menu-principale" />
+        <Stack.Screen name="admin" />
         <Stack.Screen name="+not-found" />
       </Stack>
     </>

@@ -1,4 +1,5 @@
 import { leggiRaccolta } from "../supabase";
+import type { Aspetto } from "./aspetto";
 
 // ─────────────────────────────────────────────────────────────
 // NPC SOCIALI — letti da Supabase (raccolta "Npc")
@@ -15,6 +16,9 @@ export type NpcRecord = {
   dialogo: string;
   id_razza?: string;  // razza con cui viene disegnato nel mondo
   id_quest?: string;  // nome con cui le missioni lo chiamano, se diverso da id
+  titolo?: string;    // es. "Re di Mythalia": se c'è, si legge al posto del ruolo
+  sesso?: string;     // "maschio" o "femmina"; se manca si ricava dal nome
+  aspetto?: Aspetto;  // aspetto scelto nel pannello admin; se manca nasce da razza e ruolo
   immagine?: any;
 };
 
@@ -39,6 +43,8 @@ let _npcsCaricati = false;
  *   id_luogo_attuale    → luogo_id
  *   descrizione_social  → dialogo
  *   id_razza            → id_razza
+ *   titolo, sesso, aspetto → stessi nomi
+ *   visibile = false    → il personaggio non entra in gioco
  */
 // Carica i dati da Supabase una sola volta e li tiene in memoria
 export const fetchNpcsFromSupabase = async (): Promise<NpcRecord[]> => {
@@ -50,6 +56,7 @@ export const fetchNpcsFromSupabase = async (): Promise<NpcRecord[]> => {
     righe.forEach((doc) => {
       const d = doc.dati;
       const id = doc.id;
+      if (d.visibile === false) return;
 
       const tipoRaw = (d.tipo_interazione ?? "Dialogo") as string;
       const tipoValidi = ["Negozio", "Servizio", "Dialogo", "Quest"];
@@ -67,6 +74,9 @@ export const fetchNpcsFromSupabase = async (): Promise<NpcRecord[]> => {
         luogo_id: d.id_luogo_attuale    ?? "Loc_0002",
         dialogo:  d.descrizione_social  ?? "",
         id_razza: d.id_razza,
+        titolo:   d.titolo   || undefined,
+        sesso:    d.sesso    || undefined,
+        aspetto:  d.aspetto  ?? undefined,
         ...(NPC_IMMAGINI_LOCALI[id] ? { immagine: NPC_IMMAGINI_LOCALI[id] } : {}),
       });
     });
