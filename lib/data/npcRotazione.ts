@@ -36,7 +36,7 @@ function getCategoriePerRuolo(ruolo: string): string[] {
 
 function generaItemPerNpc(ruolo: string, count = 5): string[] {
   const categorie = getCategoriePerRuolo(ruolo);
-  const pool = ITEMS.filter(i => categorie.includes(i.categoria.toUpperCase().trim()));
+  const pool = ITEMS.filter(i => !i.iniziale && categorie.includes(i.categoria.toUpperCase().trim()));
   if (pool.length === 0) return [];
   const shuffled = [...pool].sort(() => Math.random() - 0.5);
   return shuffled.slice(0, Math.min(count, shuffled.length)).map(i => i.id);

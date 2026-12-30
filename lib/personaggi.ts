@@ -1,5 +1,7 @@
 import { supabase } from "./supabase";
-import { EquipSlots, EQUIP_VUOTO, ItemInventario } from "./data/items";
+import { EquipSlots, ItemInventario } from "./data/items";
+import { equipIniziale } from "./data/vestitiIniziali";
+import type { IdClasse } from "./data/classi";
 import type { Aspetto } from "./data/aspetto";
 
 export type Personaggio = {
@@ -34,7 +36,7 @@ export type Personaggio = {
   contatore_fame: number;
   ultima_fame_update: number;
   ultima_regen_update: number;
-  archetipo: string | null;
+  archetipo: string | null; // classe scelta alla creazione (lib/data/classi.ts)
   elemento_a: string | null;
   elemento_b: string | null;
   assicurazioni: string[];
@@ -247,7 +249,7 @@ export function listenPersonaggio(
 }
 
 // ── Nuovo personaggio ─────────────────────────────────────────
-// Crea il personaggio di livello 1 a partire dalla razza scelta
+// Crea il personaggio di livello 1 con razza, aspetto, classe e vestiti scelti
 export function nuovoPersonaggioBase(
   uid: string,
   nome: string,
@@ -256,7 +258,8 @@ export function nuovoPersonaggioBase(
     carico: number; for: number; int: number; vel: number; cos: number;
     luk: number; loc_nascita: string; abilita: [string, string, string];
   },
-  aspetto?: Aspetto
+  aspetto?: Aspetto,
+  classe: IdClasse | null = null
 ): Personaggio {
   const now = Date.now();
   const id = now.toString() + Math.random().toString(36).substr(2, 9);
@@ -287,12 +290,12 @@ export function nuovoPersonaggioBase(
     luk: razza.luk,
     abilita: razza.abilita,
     inventario: [],
-    equip: { ...EQUIP_VUOTO },
+    equip: equipIniziale(aspetto),
     slot_permanenti: [null, null, null, null, null],
     contatore_fame: 259200,
     ultima_fame_update: now,
     ultima_regen_update: now,
-    archetipo: null,
+    archetipo: classe,
     elemento_a: null,
     elemento_b: null,
     assicurazioni: [],
