@@ -1,9 +1,12 @@
 import { Tabs, usePathname, Redirect, router } from "expo-router";
-import { Platform, StyleSheet, View, Modal, Text, TouchableOpacity } from "react-native";
+import { Platform, StyleSheet, View, Modal, Text, TouchableOpacity, Pressable, PressableProps } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import HeaderRPG from "@/components/Condivisi/HeaderRPG";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { norm, useOrizzontale } from "@/src/schermo";
+import { FinestraScorrevole } from "@/components/UI/Adattivi";
 
 type TabIconProps = { color: string; size: number; focused: boolean };
 
@@ -14,7 +17,15 @@ const INACTIVE_COLOR = "#52526B";
 // Altezza della bottom bar in base alla piattaforma
 const TAB_BAR_HEIGHT = Platform.OS === "web" ? 72 : 128;
 
+// Pulsante della barra laterale: senza margini interni, così icona e nome stanno anche su schermi bassi
+function VoceLaterale({ href, ref, style, ...props }: PressableProps & { href?: string; ref?: unknown }) {
+  return <Pressable {...props} style={[style as object, s.voceLaterale]} />;
+}
+
+// Struttura del menu: barra in basso in verticale, a sinistra in orizzontale
 export default function TabLayout() {
+  const orizzontale = useOrizzontale();
+  const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const { personaggio } = useAuth();
   const [showLv10Modal, setShowLv10Modal] = useState(false);
@@ -39,10 +50,11 @@ export default function TabLayout() {
   const isBattaglia = pathname === "/menu-principale/Battaglia";
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#0D0D11" }}>
+    <View style={{ flex: 1, backgroundColor: "#0D0D11", paddingLeft: insets.left, paddingRight: insets.right }}>
       {/* ── MODAL GLOBALE LIVELLO 10 ── */}
       <Modal visible={showLv10Modal} transparent animationType="fade">
         <View style={lv10.overlay}>
+          <FinestraScorrevole>
           <View style={lv10.box}>
             <Text style={lv10.emoji}>🎉</Text>
             <Text style={lv10.title}>LIVELLO 10!</Text>
@@ -60,6 +72,7 @@ export default function TabLayout() {
               <Text style={lv10.btnSecondaryTxt}>Dopo</Text>
             </TouchableOpacity>
           </View>
+          </FinestraScorrevole>
         </View>
       </Modal>
 
@@ -67,16 +80,22 @@ export default function TabLayout() {
       <HeaderRPG />
 
       <Tabs
+        safeAreaInsets={{ left: 0, right: 0 }}
         screenOptions={{
           tabBarActiveTintColor: GOLD,
           tabBarInactiveTintColor: INACTIVE_COLOR,
           headerShown: false,
-          tabBarStyle: {
+          tabBarPosition: orizzontale ? "left" : "bottom",
+          tabBarVariant: orizzontale ? "material" : "uikit",
+          tabBarLabelPosition: orizzontale ? "below-icon" : undefined,
+          tabBarItemStyle: orizzontale ? s.voceOrizzontale : undefined,
+          tabBarButton: orizzontale ? VoceLaterale : undefined,
+          tabBarStyle: orizzontale ? [s.barraOrizzontale, { display: isBattaglia ? "none" : "flex" }] : {
             backgroundColor: "#111116",
             borderTopColor: "rgba(230,161,92,0.12)",
             borderTopWidth: 1,
             height: TAB_BAR_HEIGHT,
-            paddingBottom: Platform.OS === "web" ? 24 : 14,
+            paddingBottom: Platform.OS === "web" ? 10 : 14,
             paddingTop: 6,
             display: isBattaglia ? "none" : "flex",
           },
@@ -155,6 +174,12 @@ export default function TabLayout() {
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  barraOrizzontale: { width: norm(66), minWidth: 0, backgroundColor: "#111116", borderRightWidth: 1, borderColor: "rgba(230,161,92,0.12)", paddingTop: 0, paddingBottom: 0, paddingStart: 0, paddingEnd: 0 },
+  voceOrizzontale:  { flex: 1, marginVertical: 1, marginHorizontal: norm(4) },
+  voceLaterale:     { flex: 1, padding: 0, alignItems: "center", justifyContent: "center" },
+});
 
 const lv10 = StyleSheet.create({
   overlay:       { flex: 1, backgroundColor: "rgba(0,0,0,0.88)", justifyContent: "center", alignItems: "center", padding: 24 },

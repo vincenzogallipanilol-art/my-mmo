@@ -18,6 +18,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { RitrattoPersonaggio } from "@/components/UI/RitrattoPersonaggio";
 import { Cursore } from "@/components/UI/Cursore";
 import { P } from "@/src/theme";
+import { useOrizzontale } from "@/src/schermo";
 
 type Scheda = "razza" | "classe" | Categoria | "nome";
 
@@ -186,6 +187,7 @@ function ElencoOpzioni({ opzioni, aspetto, onCambia }: { opzioni: Opzione[]; asp
 export default function CreazionePersonaggio() {
   const { slot } = useLocalSearchParams<{ slot?: string }>();
   const insets = useSafeAreaInsets();
+  const orizzontale = useOrizzontale();
   const { height } = useWindowDimensions();
   const { creaPersonaggio, utente } = useAuth();
 
@@ -265,11 +267,15 @@ export default function CreazionePersonaggio() {
     );
   }
 
-  const altezzaRitratto = Math.max(170, Math.min(360, height * 0.36));
+  // In orizzontale il ritratto occupa tutta la colonna di sinistra, sotto il titolo
+  const altezzaRitratto = orizzontale
+    ? Math.max(120, Math.min(520, height - insets.top - insets.bottom - 86))
+    : Math.max(170, Math.min(360, height * 0.36));
 
   return (
-    <View style={[s.schermo, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10 }]}>
-      <View style={s.colonna}>
+    <View style={[s.schermo, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10, paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <View style={[s.colonna, orizzontale && s.colonnaOrizzontale]}>
+        <View style={orizzontale && s.latoRitratto}>
         {/* Titolo */}
         <View style={s.testata}>
           <TouchableOpacity onPress={indietro} style={s.indietro} accessibilityLabel="Indietro">
@@ -288,6 +294,9 @@ export default function CreazionePersonaggio() {
           <RitrattoPersonaggio specie={specie} aspetto={aspetto} altezza={altezzaRitratto} nome={razza.nome} animato volto={primoPiano} />
         </LinearGradient>
 
+        </View>
+
+        <View style={s.latoScelte}>
         {/* Schede */}
         <View style={s.barra}>
           <ScrollView ref={barra} horizontal showsHorizontalScrollIndicator={false}>
@@ -340,11 +349,12 @@ export default function CreazionePersonaggio() {
 
         {/* Avanti o crea */}
         <TouchableOpacity
-          style={[s.avanti, bloccato && { opacity: 0.4 }]} disabled={bloccato}
+          style={[s.avanti, orizzontale && { minHeight: 44 }, bloccato && { opacity: 0.4 }]} disabled={bloccato}
           onPress={ultima ? crea : () => setScheda(SCHEDE[indice + 1])}
         >
           {salvando ? <ActivityIndicator color={P.BG} /> : <Text style={s.avantiTesto}>{ultima ? "INIZIA L'AVVENTURA" : "AVANTI"}</Text>}
         </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -354,6 +364,9 @@ const s = StyleSheet.create({
   schermo:         { flex: 1, backgroundColor: P.BG, alignItems: "center" },
   centro:          { justifyContent: "center" },
   colonna:         { flex: 1, width: "100%", maxWidth: LARGHEZZA_MAX, paddingHorizontal: 14 },
+  colonnaOrizzontale: { flexDirection: "row", maxWidth: 1100, gap: 18 },
+  latoRitratto:    { flex: 0.75 },
+  latoScelte:      { flex: 1 },
   testata:         { flexDirection: "row", alignItems: "center", marginBottom: 8 },
   indietro:        { width: 48, height: 44, justifyContent: "center" },
   slot:            { width: 48, color: TENUE, fontSize: 12, textAlign: "right" },

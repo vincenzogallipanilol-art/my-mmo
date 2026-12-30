@@ -18,16 +18,14 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  Dimensions,
-  PixelRatio,
 } from "react-native";
 import { ITEMS, RARITA_COLOR, getCategoriaIcon, ricavoVendita } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import type { Personaggio } from "@/lib/personaggi";
 import { formatBonus } from "@/components/Condivisi/Formulario";
+import { norm, useOrizzontale } from "@/src/schermo";
+import { FinestraScorrevole } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const PANEL  = "#111111";
 const GOLD   = "#D4AF37";
@@ -158,6 +156,7 @@ export default function PopUp({
   personaggio,
   slotKey,
 }: PopUpProps) {
+  const orizzontale = useOrizzontale();
   if (!item) return null;
 
   const rc = RARITA_COLOR[item.rarita] ?? GOLD;
@@ -183,7 +182,8 @@ export default function PopUp({
       onRequestClose={onClose}
     >
       <View style={s.overlay}>
-        <View style={s.modal}>
+        <View style={[s.modal, orizzontale && s.modalOrizzontale]}>
+          <View style={[s.testa, orizzontale && s.testaOrizzontale]}>
 
           {/* ── Avatar emoji ── */}
           <View style={[s.avatarBox, { borderColor: rc }]}>
@@ -201,6 +201,9 @@ export default function PopUp({
             </View>
           )}
 
+          </View>
+
+          <View style={[s.corpo, orizzontale && { flex: 1 }]}>
           <ScrollView
             style={{ width: "100%", maxHeight: norm(240) }}
             showsVerticalScrollIndicator={false}
@@ -297,6 +300,7 @@ export default function PopUp({
           <TouchableOpacity style={s.closeBtn} onPress={onClose}>
             <Text style={s.closeTxt}>CHIUDI</Text>
           </TouchableOpacity>
+          </View>
 
         </View>
       </View>
@@ -428,6 +432,7 @@ const ip = StyleSheet.create({
     borderWidth: 1,
     borderColor: GOLD + "55",
     width: "100%",
+    maxWidth: norm(420),
     alignItems: "center",
     gap: norm(12),
   },
@@ -469,6 +474,7 @@ export function ConfirmPopUp({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onAnnulla}>
       <View style={cf.overlay}>
+        <FinestraScorrevole>
         <View style={cf.box}>
           <View style={cf.warnCircle}><Text style={cf.warnIcon}>⚠️</Text></View>
           <Text style={cf.titolo}>{titolo}</Text>
@@ -488,6 +494,7 @@ export function ConfirmPopUp({
             </TouchableOpacity>
           </View>
         </View>
+        </FinestraScorrevole>
       </View>
     </Modal>
   );
@@ -495,7 +502,7 @@ export function ConfirmPopUp({
 
 const cf = StyleSheet.create({
   overlay:       { flex: 1, backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "center", alignItems: "center", padding: norm(30) },
-  box:           { backgroundColor: "#14141E", borderRadius: norm(16), padding: norm(24), width: "100%", alignItems: "center", gap: norm(14), borderWidth: 1, borderColor: BORDER },
+  box:           { backgroundColor: "#14141E", borderRadius: norm(16), padding: norm(24), width: "100%", maxWidth: norm(420), alignItems: "center", gap: norm(14), borderWidth: 1, borderColor: BORDER },
   warnCircle:    { width: norm(52), height: norm(52), borderRadius: norm(26), backgroundColor: "rgba(255,77,77,0.12)", alignItems: "center", justifyContent: "center" },
   warnIcon:      { fontSize: norm(26) },
   titolo:        { color: TEXT, fontSize: norm(15), fontWeight: "900", letterSpacing: 1, textAlign: "center" },
@@ -535,10 +542,11 @@ export function ItemPickerPopUp({
   items, emptyMessage = "Nessun oggetto disponibile.",
   onSelect, onClose,
 }: ItemPickerPopUpProps) {
+  const orizzontale = useOrizzontale();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={pk.overlay}>
-        <View style={[pk.modal, { maxHeight: "80%" }]}>
+        <View style={[pk.modal, { maxHeight: orizzontale ? "100%" : "80%" }]}>
           <Text style={pk.titolo}>{titolo}</Text>
           {sottotitolo ? <Text style={pk.sotto}>{sottotitolo}</Text> : null}
           <ScrollView showsVerticalScrollIndicator={false} style={{ width: "100%" }}>
@@ -579,7 +587,7 @@ export function ItemPickerPopUp({
 
 const pk = StyleSheet.create({
   overlay:  { flex: 1, backgroundColor: "rgba(0,0,0,0.85)", justifyContent: "center", alignItems: "center", padding: norm(20) },
-  modal:    { backgroundColor: PANEL, borderRadius: norm(16), padding: norm(18), width: "100%", borderWidth: 1, borderColor: BORDER, gap: norm(8) },
+  modal:    { backgroundColor: PANEL, borderRadius: norm(16), padding: norm(18), width: "100%", maxWidth: norm(520), borderWidth: 1, borderColor: BORDER, gap: norm(8) },
   titolo:   { color: GOLD, fontSize: norm(14), fontWeight: "900", letterSpacing: 1 },
   sotto:    { color: DIM2, fontSize: norm(10), marginTop: -norm(4) },
   empty:    { color: DIM2, textAlign: "center", padding: norm(20), fontSize: norm(12) },
@@ -612,10 +620,15 @@ const s = StyleSheet.create({
     borderColor: BORDER,
     padding: norm(20),
     width: "100%",
+    maxWidth: norm(420),
     maxHeight: "92%",
     gap: norm(8),
     alignItems: "center",
   },
+  modalOrizzontale: { flexDirection: "row", maxWidth: norm(600), maxHeight: "100%", gap: norm(16), padding: norm(14) },
+  testa:            { width: "100%", gap: norm(8), alignItems: "center" },
+  testaOrizzontale: { width: norm(150) },
+  corpo:            { width: "100%", flexShrink: 1, gap: norm(8), alignItems: "center", maxHeight: "100%" },
   avatarBox: {
     width: norm(72),
     height: norm(72),

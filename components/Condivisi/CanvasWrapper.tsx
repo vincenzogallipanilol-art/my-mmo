@@ -1,11 +1,14 @@
 import React, { useRef, useEffect } from 'react';
 import { Platform, View, StyleSheet, PanResponder, Animated } from 'react-native';
 import { P } from "@/src/theme";
+import { useOrizzontale } from "@/src/schermo";
 import { GameEngine, TILE_SIZE, MAP_COLS, MAP_ROWS } from '../../lib/game/engine';
 
 const { GOLD, BG } = P;
 
+// Mondo di gioco con la leva di movimento: al centro in verticale, sotto il pollice sinistro in orizzontale
 export function CanvasWrapper({ onPasso }: { onPasso: () => void }) {
+  const orizzontale = useOrizzontale();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const keysRef = useRef<{ [key: string]: boolean }>({});
@@ -112,7 +115,7 @@ export function CanvasWrapper({ onPasso }: { onPasso: () => void }) {
         <canvas id="gameCanvas" ref={canvasRef} width="640" height="480" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         
         {/* Omnidirectional Joystick */}
-        <View style={styles.joystickContainer} {...panResponder.panHandlers}>
+        <View style={[styles.joystickContainer, orizzontale && styles.joystickOrizzontale]} {...panResponder.panHandlers}>
             <View style={styles.joystickBase}>
                 <Animated.View style={[styles.joystickKnob, knobAnim.getLayout()]} />
             </View>
@@ -128,6 +131,7 @@ const styles = StyleSheet.create({
         alignSelf: 'center',
         zIndex: 100,
     },
+    joystickOrizzontale: { alignSelf: 'auto', left: 16, bottom: 14 },
     joystickBase: {
         width: 100,
         height: 100,

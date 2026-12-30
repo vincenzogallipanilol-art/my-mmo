@@ -1,9 +1,8 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, PixelRatio, Dimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { P } from "@/src/theme";
+import { norm } from "@/src/schermo";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 export function BottomBar({ npcTutti, setNpcSel, STORY_COLORS }: any) {
   return (

@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Dimensions, PixelRatio, Alert, Modal,
+  Alert, Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -10,9 +10,9 @@ import { TIER_TORNEI, getTierById, type TierTorneo } from "@/lib/data/tornei";
 import { sortegiaCreatura } from "@/lib/data/Creature";
 import { RAZZE, type Razza } from "@/lib/data/razze";
 import { ITEMS } from "@/lib/data/items";
+import { norm } from "@/src/schermo";
+import { Griglia, Intestazione } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const BG      = "#050508";
 const GOLD    = "#C9A84C";
@@ -189,10 +189,10 @@ export default function Arena() {
   return (
     <View style={s.container}>
       {/* Header */}
-      <View style={s.header}>
+      <Intestazione style={s.header}>
         <Text style={s.headerTitle}>⚔️ Arene di Battaglia</Text>
         <Text style={s.headerSub}>Scegli la tua modalità di combattimento</Text>
-      </View>
+      </Intestazione>
 
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
@@ -345,6 +345,7 @@ export default function Arena() {
         {/* Lista tier tornei */}
         {modalita === "torneo" && (
           <View style={s.tierList}>
+            <Griglia>
             {TIER_TORNEI.map((tier) => {
               const locked = pg.livello < tier.livello_min;
               const attivo = torneo?.tier_id === tier.id;
@@ -379,6 +380,7 @@ export default function Arena() {
                 </TouchableOpacity>
               );
             })}
+            </Griglia>
           </View>
         )}
 

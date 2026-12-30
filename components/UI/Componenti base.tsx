@@ -14,13 +14,10 @@ import {
   View,
   ActivityIndicator,
   StyleSheet,
-  Dimensions,
-  PixelRatio,
 } from "react-native";
 import type { TextInputProps, TouchableOpacityProps } from "react-native";
+import { norm } from "@/src/schermo";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 // Palette — allineata a theme.ts
 const PANEL  = "#111111";

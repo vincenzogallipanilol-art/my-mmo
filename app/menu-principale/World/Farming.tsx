@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, memo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Dimensions, PixelRatio, Alert,
+  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
@@ -9,9 +9,9 @@ import {
   MATERIALI_FARMING, calcolaRaccolto, minutiRimanentiFarming, farmingCompletato,
   type MaterialeFarming,
 } from "@/lib/data/farming";
+import { norm } from "@/src/schermo";
+import { Griglia, Intestazione } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const BG      = "#050508";
 const GOLD    = "#C9A84C";
@@ -212,10 +212,10 @@ export default function Farming() {
   return (
     <View style={s.container}>
       {/* Header */}
-      <View style={s.header}>
+      <Intestazione style={s.header}>
         <Text style={s.headerTitle}>🌿 Farming & Raccolta</Text>
         <Text style={s.headerSub}>Avvia una sessione AFK e raccogli materiali</Text>
-      </View>
+      </Intestazione>
 
       {/* Banner sessione attiva */}
       {sessione && matAttivo && (
@@ -230,6 +230,7 @@ export default function Farming() {
 
       {/* Lista materiali */}
       <ScrollView contentContainerStyle={s.lista} showsVerticalScrollIndicator={false}>
+        <Griglia>
         {MATERIALI_FARMING.map(mat => (
           <MaterialeCard
             key={mat.id}
@@ -239,6 +240,7 @@ export default function Farming() {
             onAvvia={() => avviaFarming(mat)}
           />
         ))}
+        </Griglia>
       </ScrollView>
     </View>
   );

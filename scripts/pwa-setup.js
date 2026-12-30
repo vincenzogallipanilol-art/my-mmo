@@ -11,6 +11,7 @@ const base = require('../app.json').expo.experiments?.baseUrl ?? '';
 const indexPath = path.join(distDir, 'index.html');
 
 const headInject = `
+  <style>html, body { touch-action: pan-x pan-y; }</style>
   <link rel="manifest" href="${base}/manifest.webmanifest">
   <meta name="theme-color" content="#0A0A0A">
   <meta name="mobile-web-app-capable" content="yes">
@@ -20,6 +21,8 @@ const headInject = `
   <link rel="icon" type="image/png" href="${base}/icons/app-192.png">
   <link rel="apple-touch-icon" href="${base}/icons/app-192.png">
   <script>
+    // Blocca lo zoom della pagina con due dita su iPhone, dove le altre impostazioni non bastano
+    document.addEventListener('gesturestart', function(e) { e.preventDefault(); });
     // Conserva l'invito di installazione di Chrome per il pulsante "Installa l'app"
     window.addEventListener('beforeinstallprompt', function(e) {
       window.__invitoInstallazione = e;
@@ -34,6 +37,10 @@ const headInject = `
     }
   </script>`;
 
+// Impostazione della pagina che vieta lo zoom con due dita: il gioco si usa come un'app, non come un sito
+// (la mappa ha un suo zoom e non ne risente)
+const senzaZoom = '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, shrink-to-fit=no">';
+
 // Aggiunge manifest e service worker a tutte le pagine, non solo alla prima:
 // senza manifest Chrome non propone l'installazione
 function preparaPagine(cartella) {
@@ -43,7 +50,7 @@ function preparaPagine(cartella) {
     if (!voce.name.endsWith('.html')) continue;
     const pagina = fs.readFileSync(pieno, 'utf-8');
     if (pagina.includes('rel="manifest"')) continue;
-    fs.writeFileSync(pieno, pagina.replace('</head>', headInject + '\n</head>'));
+    fs.writeFileSync(pieno, pagina.replace(/<meta name="viewport"[^>]*>/, senzaZoom).replace('</head>', headInject + '\n</head>'));
   }
 }
 preparaPagine(distDir);
@@ -70,7 +77,7 @@ const manifest = {
   display: 'standalone',
   background_color: '#0A0A0A',
   theme_color: '#0A0A0A',
-  orientation: 'portrait',
+  // Nessun 'orientation': l'app installata segue la rotazione del telefono, se è attiva
   icons: ['any', 'maskable'].flatMap((purpose) =>
     [192, 512].map((n) => ({
       src: `${base}/icons/app-${n}.png`,

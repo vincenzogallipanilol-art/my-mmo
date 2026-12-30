@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useOrizzontale } from "@/src/schermo";
 
 const GOLD = "#D4AF37";
 
@@ -29,8 +30,9 @@ function apriInChrome() {
   window.location.href = `intent://${host}${pathname}#Intent;scheme=https;package=com.android.chrome;end`;
 }
 
-// Pulsante in alto a destra che installa il gioco; sparisce quando l'app è installata
+// Pulsante in alto a destra (a sinistra in orizzontale) che installa il gioco; sparisce quando l'app è installata
 export function BottoneInstalla() {
+  const orizzontale = useOrizzontale();
   const [visibile, setVisibile] = useState(false);
   const [pronta, setPronta] = useState(false);
   const [aperto, setAperto] = useState(false);
@@ -71,7 +73,7 @@ export function BottoneInstalla() {
   const tipo = dispositivo();
 
   return (
-    <View style={s.angolo} pointerEvents="box-none">
+    <View style={[s.angolo, orizzontale && { alignItems: "flex-start" }]} pointerEvents="box-none">
       {!fatta && (
         <Pressable style={[s.btn, pronta && s.btnPronto]} onPress={installa} accessibilityRole="button" accessibilityLabel="Installa l'app">
           <Ionicons name="download-outline" size={18} color={pronta ? "#120E05" : GOLD} />

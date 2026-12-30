@@ -9,7 +9,7 @@
       "android",
       "web"
     ],
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./attached_assets/Login.png",
     "userInterfaceStyle": "dark",
     "splash": {

@@ -6,8 +6,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
-  PixelRatio,
   Alert,
 } from "react-native";
 import { useAuth } from "@/contexts/AuthContext";
@@ -23,10 +21,8 @@ import InventoryTab from "components/Eroe/InventoryTab";
 import { isItemMigliore } from "@/components/Condivisi/Formulario";
 import PopUp, { InfoPopUp, ComingSoonPopUp, ItemPickerPopUp } from "@/components/Condivisi/Pop-Up";
 import type { ItemPickerEntry } from "@/components/Condivisi/Pop-Up";
+import { norm, useOrizzontale } from "@/src/schermo";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) =>
-  Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const BG    = "#0A0A0A";
 const PANEL = "#111111";
@@ -38,7 +34,9 @@ const VERDE = "#27AE60";
 
 type SubTab = "stats" | "equip" | "elementi" | "Inventario";
 
+// Schermata dell'eroe con le sue schede
 export default function Eroe() {
+  const orizzontale = useOrizzontale();
   const { personaggio, aggiornaStat } = useAuth();
   const [tab, setTab] = useState<SubTab>("stats");
   const [itemSel, setItemSel] = useState<Item | null>(null);
@@ -232,7 +230,7 @@ export default function Eroe() {
         {tabs.map((t) => (
           <TouchableOpacity
             key={t.id}
-            style={[s.tabBtn, tab === t.id && s.tabBtnActive]}
+            style={[s.tabBtn, orizzontale && s.tabBtnOrizzontale, tab === t.id && s.tabBtnActive]}
             onPress={() => setTab(t.id)}
           >
             <Ionicons name={t.icon} size={norm(15)} color={tab === t.id ? GOLD : DIM} />
@@ -361,6 +359,7 @@ const s = StyleSheet.create({
 
   tabBar:          { flexDirection: "row", backgroundColor: PANEL, borderBottomWidth: 1, borderBottomColor: "#1A1A1A" },
   tabBtn:          { flex: 1, paddingVertical: norm(10), alignItems: "center", gap: 2 },
+  tabBtnOrizzontale: { flexDirection: "row", justifyContent: "center", gap: norm(6), paddingVertical: norm(8) },
   tabBtnActive:    { borderBottomWidth: 2, borderBottomColor: GOLD },
   tabBtnTxt:       { color: DIM, fontSize: norm(9), fontWeight: "700", textTransform: "uppercase" },
   tabBtnTxtActive: { color: GOLD },

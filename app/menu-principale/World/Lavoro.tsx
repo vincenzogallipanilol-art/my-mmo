@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useCallback, memo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Dimensions, PixelRatio, Alert, ActivityIndicator,
+  Alert, ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import { LAVORI, getLavoroById, type Lavoro } from "@/lib/data/lavori";
+import { norm } from "@/src/schermo";
+import { Griglia, Intestazione } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const BG      = "#050508";
 const GOLD    = "#C9A84C";
@@ -285,10 +285,10 @@ export default function Lavoro() {
   return (
     <View style={s.container}>
       {/* Header */}
-      <View style={s.header}>
+      <Intestazione style={s.header}>
         <Text style={s.headerTitle}>💼 Lavori</Text>
         <Text style={s.headerSub}>Guadagna argento, oro e materiali</Text>
-      </View>
+      </Intestazione>
 
       {/* Banner lavoro in corso */}
       {lavoroAtt && lavoroAttivoObj && (
@@ -317,6 +317,7 @@ export default function Lavoro() {
       </View>
 
       <ScrollView contentContainerStyle={s.lista} showsVerticalScrollIndicator={false}>
+        <Griglia>
         {lista.map(lav => (
           <LavoroCard
             key={lav.id}
@@ -326,6 +327,7 @@ export default function Lavoro() {
             onAvvia={() => avviaLavoro(lav)}
           />
         ))}
+        </Griglia>
       </ScrollView>
     </View>
   );

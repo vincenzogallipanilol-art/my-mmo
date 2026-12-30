@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, memo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Dimensions, PixelRatio, Alert, ActivityIndicator,
+  Alert, ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
@@ -19,9 +19,9 @@ import {
   getProgressoTesto,
   aggiornaProgressoLuogo,
 } from "@/lib/logic/questLogic";
+import { norm } from "@/src/schermo";
+import { Griglia, Intestazione } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 // ── Palette ──────────────────────────────────────────────────
 const BG      = "#050508";
@@ -306,12 +306,12 @@ export default function Quest() {
     <View style={s.container}>
 
       {/* Header */}
-      <View style={s.header}>
+      <Intestazione style={s.header}>
         <Text style={s.headerTitle}>📜 Missioni</Text>
         <Text style={s.headerSub}>
           {listaAttive.length} attive · {listaCompletate.length} completate
         </Text>
-      </View>
+      </Intestazione>
 
       {/* Tab */}
       <View style={s.tabRow}>
@@ -353,9 +353,11 @@ export default function Quest() {
                 <Text style={s.emptySub}>Parla con gli NPC per sbloccare nuove missioni</Text>
               </View>
             ) : (
-              listaDisponibili.map(q => (
+              <Griglia>
+              {listaDisponibili.map(q => (
                 <QuestCardDisponibile key={q.id} quest={q} onAccetta={() => handleAccetta(q)} />
-              ))
+              ))}
+              </Griglia>
             )
           )}
 
@@ -368,7 +370,8 @@ export default function Quest() {
                 <Text style={s.emptySub}>Accetta una missione dalla scheda Disponibili</Text>
               </View>
             ) : (
-              listaAttive.map(q => {
+              <Griglia>
+              {listaAttive.map(q => {
                 const percent = getProgressoPercent(pg, q);
                 const testo   = getProgressoTesto(pg, q);
                 const completata = isQuestCompletata(pg, q);
@@ -382,7 +385,8 @@ export default function Quest() {
                     onConsegna={() => handleConsegna(q)}
                   />
                 );
-              })
+              })}
+              </Griglia>
             )
           )}
 
@@ -394,9 +398,11 @@ export default function Quest() {
                 <Text style={s.emptyTxt}>Nessuna missione completata</Text>
               </View>
             ) : (
-              listaCompletate.map(q => (
+              <Griglia>
+              {listaCompletate.map(q => (
                 <QuestCardCompletata key={q.id} quest={q} />
-              ))
+              ))}
+              </Griglia>
             )
           )}
 

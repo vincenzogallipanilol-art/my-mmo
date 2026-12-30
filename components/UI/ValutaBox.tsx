@@ -1,8 +1,7 @@
 import React from "react";
-import { View, Text, StyleSheet, PixelRatio, Dimensions } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { norm } from "@/src/schermo";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 export function ValutaBox({ emoji, val, color }: { emoji: string; val: number; color: string }) {
   return (

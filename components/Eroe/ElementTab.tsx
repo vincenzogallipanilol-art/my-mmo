@@ -3,8 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Dimensions,
-  PixelRatio,
   TouchableOpacity,
 } from "react-native";
 import type { Personaggio } from "@/lib/personaggi";
@@ -20,10 +18,9 @@ import {
   sbloccaElementoUpdate,
   type SlotElemento,
 } from "@/lib/data/elementi";
+import { norm, useOrizzontale } from "@/src/schermo";
+import { Griglia } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) =>
-  Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const PANEL  = "#111111";
 const GOLD   = "#D4AF37";
@@ -79,7 +76,9 @@ function renderMagie(elemento: any) {
   );
 }
 
+// Elementi e magie dell'eroe
 export default function ElementiTab({ personaggio: p, aggiornaStat }: ElementiTabProps) {
+  const orizzontale = useOrizzontale();
   const [selected, setSelected] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -112,7 +111,7 @@ export default function ElementiTab({ personaggio: p, aggiornaStat }: ElementiTa
           <Text style={s.sbloccoTitle}>✨ SBLOCCO ELEMENTALE</Text>
           <Text style={s.sbloccaSub}>Hai raggiunto il livello 10. Scegli il tuo elemento primario.</Text>
 
-          <View style={s.elemGrid}>
+          <View style={[s.elemGrid, orizzontale && { gap: norm(6) }]}>
             {ELEMENTI_BASE.map((el) => {
               const isSel  = selected === el.id;
               const isSugg = el.id === suggerito;
@@ -169,6 +168,7 @@ export default function ElementiTab({ personaggio: p, aggiornaStat }: ElementiTa
 
       <Text style={s.sectionLabel}>TUTTI GLI ELEMENTI</Text>
       <View style={s.elemList}>
+        <Griglia gap={norm(6)}>
         {altriElementi.map((el) => {
           const owned = p.elementi?.find((e) => e.elemento_id === el.id);
           const maestria = owned ? getMaestria(owned.livello) : null;
@@ -199,6 +199,7 @@ export default function ElementiTab({ personaggio: p, aggiornaStat }: ElementiTa
             </View>
           );
         })}
+        </Griglia>
       </View>
     </View>
   );
@@ -256,7 +257,7 @@ const s = StyleSheet.create({
     justifyContent: "center", width: "100%",
   },
   elemCard: {
-    width: (W - norm(64)) / 3 - norm(4),
+    width: norm(100),
     backgroundColor: "#111122", borderRadius: norm(10), borderWidth: 1.5,
     padding: norm(10), alignItems: "center", gap: norm(5), position: "relative",
     overflow: "hidden",
