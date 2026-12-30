@@ -20,7 +20,6 @@ import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { TERRE_SELVAGGE } from "@/lib/data/alyseum";
 import { norm, useOrizzontale } from "@/src/schermo";
 import { cambiaRotazione, useSceltaOrizzontale } from "@/src/rotazione";
-import { posizioneController } from "@/src/preferenze";
 import { DueColonne, FinestraScorrevole, Griglia } from "@/components/UI/Adattivi";
 
 
@@ -36,8 +35,16 @@ const DIM        = "#62627A";
 // Spazio sopra la barra: di più nell'app installata su iPhone, dove l'ora del telefono copre la pagina
 const SPAZIO_SOPRA = Platform.OS === "web" && (globalThis.navigator as any)?.standalone ? norm(22) : norm(5);
 
-// Barra in alto con impostazioni, esperienza e profilo
-export default function HeaderRPG() {
+const RIGA_MONDO = norm(46); // altezza della barra quando sta sopra il mondo
+
+// Spazio occupato dalla barra quando sta sopra il mondo: serve alla Home per metterci sotto le altre informazioni
+export function useAltezzaBarra(): number {
+  return Math.max(useSafeAreaInsets().top, SPAZIO_SOPRA) + RIGA_MONDO;
+}
+
+// Barra in alto con impostazioni, esperienza e profilo.
+// Con "sopraMondo" diventa trasparente, sta sopra la mappa e ha pulsanti e barra dell'esperienza più grandi; "sinistra" è lo spazio dei tasti laterali
+export default function HeaderRPG({ sopraMondo = false, sinistra = 0 }: { sopraMondo?: boolean; sinistra?: number }) {
   const orizzontale = useOrizzontale();
   const insets = useSafeAreaInsets();
   const { personaggio: p, signOut, setSlotAttivo } = useAuth();
@@ -64,7 +71,6 @@ export default function HeaderRPG() {
   useEffect(() => { fetchMappaFromSupabase().then(() => setLuoghiPronti(true)); }, []);
 
   const sceltaOrizzontale = useSceltaOrizzontale();
-  const controller = posizioneController.usa();
 
   if (!p) return null;
 
@@ -178,10 +184,10 @@ export default function HeaderRPG() {
   };
 
   return (
-    <View style={[s.safeArea, { paddingTop: Math.max(insets.top, SPAZIO_SOPRA) }]}>
+    <View style={[s.safeArea, { paddingTop: Math.max(insets.top, SPAZIO_SOPRA) }, sopraMondo && [s.sopraMondo, { left: sinistra }]]} pointerEvents="box-none">
 
       {/* RIGA UNICA: menu a sinistra, livello ed esperienza al centro, personaggio a destra */}
-      <View style={s.riga}>
+      <View style={[s.riga, sopraMondo && s.rigaMondo]} pointerEvents="box-none">
         {/* SINISTRA: Impostazioni */}
         <TouchableOpacity
           hitSlop={{ top: 8, bottom: 8, left: 12, right: 8 }}
@@ -189,25 +195,25 @@ export default function HeaderRPG() {
           accessibilityRole="button"
           accessibilityLabel="Menu di gioco"
         >
-          <View style={s.iconCircle}>
-            <Ionicons name="options-outline" size={norm(18)} color={GOLD} />
+          <View style={[s.iconCircle, sopraMondo && s.tondoMondo]}>
+            <Ionicons name="options-outline" size={norm(sopraMondo ? 23 : 18)} color={sopraMondo ? GOLD_LIGHT : GOLD} />
           </View>
         </TouchableOpacity>
 
         {/* CENTRO: livello ed esperienza sopra la barra, luogo attuale sotto (verde = zona sicura, rosso = pericolosa) */}
-        <View style={s.centro}>
-          <Text style={s.lvLabel} numberOfLines={1}>
+        <View style={[s.centro, sopraMondo && s.centroMondo]} pointerEvents={sopraMondo ? "none" : "auto"}>
+          <Text style={[s.lvLabel, sopraMondo && s.lvMondo]} numberOfLines={1}>
             LIV. {livelloAttuale}
-            <Text style={s.expNumber}>{"   "}{p.exp} / {expMax} XP</Text>
+            <Text style={[s.expNumber, sopraMondo && s.expNumberMondo]}>{"   "}{p.exp} / {expMax} XP</Text>
           </Text>
-          <View style={s.expTrack}>
+          <View style={[s.expTrack, sopraMondo && s.expTrackMondo]}>
             <View style={[s.expFill, { width: `${expPerc}%` as `${number}%` }]}>
               <View style={s.expGlow} />
             </View>
           </View>
           <View style={s.luogo} accessible accessibilityLabel={luogo ? `${luogo.nome}, ${luogo.safe_zone ? "zona sicura" : "zona pericolosa"}` : undefined}>
             {luogo && <View style={[s.puntoZona, { backgroundColor: luogo.safe_zone ? "#2ECC71" : ROSSO }]} />}
-            <Text style={s.luogoTxt} numberOfLines={1}>{luogo?.nome ?? (p.loc_attuale === TERRE_SELVAGGE ? "Terre Selvagge" : " ")}</Text>
+            <Text style={[s.luogoTxt, sopraMondo && s.luogoMondo]} numberOfLines={1}>{luogo?.nome ?? (p.loc_attuale === TERRE_SELVAGGE ? "Terre Selvagge" : " ")}</Text>
           </View>
         </View>
 
@@ -219,8 +225,8 @@ export default function HeaderRPG() {
           accessibilityRole="button"
           accessibilityLabel="Scheda del personaggio"
         >
-          <View style={s.avatarCircle}>
-            <Text style={s.avatarEmoji}>{getAvatarEmoji()}</Text>
+          <View style={[s.avatarCircle, sopraMondo && s.tondoMondo]}>
+            <Text style={[s.avatarEmoji, sopraMondo && { fontSize: norm(19) }]}>{getAvatarEmoji()}</Text>
           </View>
         </TouchableOpacity>
       </View>
@@ -249,24 +255,6 @@ export default function HeaderRPG() {
                   <Text style={sm.rowTxt}>{sceltaOrizzontale ? "Gioca in verticale" : "Gioca in orizzontale"}</Text>
                 </TouchableOpacity>
               )}
-
-              {/* Posizione del controller di movimento */}
-              <View style={[sm.row, orizzontale && { paddingVertical: norm(3) }]}>
-                <View style={sm.iconBox}><Ionicons name="game-controller" size={norm(16)} color={GOLD} /></View>
-                <View style={sm.scelte}>
-                  {([["sinistra", "Sinistra"], ["centro", "Centro"], ["destra", "Destra"]] as const).map(([valore, nome]) => (
-                    <TouchableOpacity
-                      key={valore}
-                      style={[sm.scelta, controller === valore && sm.sceltaAttiva]}
-                      onPress={() => posizioneController.scrivi(valore)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Controller: ${nome}`}
-                    >
-                      <Text style={[sm.sceltaTxt, controller === valore && { color: GOLD }]} numberOfLines={1}>{nome}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
 
               <View style={sm.sep} />
 
@@ -628,6 +616,9 @@ const ss = StyleSheet.create({
   indagaResultTxt: { color: "#4ECDC4", fontSize: norm(11), lineHeight: norm(18) },
 });
 
+// Contorno scuro delle scritte, per leggerle su qualsiasi terreno
+const OMBRA = { textShadowColor: "#000000", textShadowRadius: 5, textShadowOffset: { width: 0, height: 1 } };
+
 const s = StyleSheet.create({
   safeArea: {
     backgroundColor: BG,
@@ -637,6 +628,15 @@ const s = StyleSheet.create({
     elevation: 999,
     paddingBottom: norm(5),
   },
+  // Aspetto della barra quando sta sopra il mondo
+  sopraMondo:     { position: "absolute", top: 0, right: 0, backgroundColor: "transparent", borderBottomWidth: 0, paddingBottom: 0 },
+  rigaMondo:      { height: RIGA_MONDO, paddingHorizontal: norm(10), gap: norm(10) },
+  centroMondo:    { maxWidth: norm(360), gap: norm(2) },
+  tondoMondo:     { width: norm(40), height: norm(40), borderRadius: norm(20), backgroundColor: "rgba(10,10,15,0.82)", borderWidth: 2, borderColor: GOLD },
+  lvMondo:        { color: GOLD_LIGHT, fontSize: norm(13), lineHeight: norm(16), ...OMBRA },
+  expNumberMondo: { color: "#FFFFFF", fontSize: norm(12) },
+  expTrackMondo:  { height: norm(11), borderRadius: norm(6), backgroundColor: "rgba(10,10,15,0.82)", borderColor: GOLD_LIGHT },
+  luogoMondo:     { color: "#FFFFFF", fontSize: norm(12), lineHeight: norm(15), ...OMBRA },
   riga:   { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: norm(12), gap: norm(14) },
   centro: { flex: 1, maxWidth: norm(320), alignItems: "center", gap: norm(3) },
   iconCircle: {
@@ -709,10 +709,6 @@ const sm = StyleSheet.create({
   row:      { flexDirection: "row", alignItems: "center", gap: norm(10), paddingVertical: norm(12) },
   iconBox:  { width: norm(28), height: norm(28), borderRadius: 6, backgroundColor: "rgba(230,161,92,0.1)", alignItems: "center", justifyContent: "center" },
   rowTxt:   { color: PLAT, fontSize: norm(13), fontWeight: "600" },
-  scelte:   { flex: 1, flexDirection: "row", gap: norm(6) },
-  scelta:   { flex: 1, alignItems: "center", paddingVertical: norm(7), borderRadius: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", backgroundColor: "#191A24" },
-  sceltaAttiva: { borderColor: GOLD, backgroundColor: "rgba(230,161,92,0.12)" },
-  sceltaTxt: { color: PLAT, fontSize: norm(11), fontWeight: "600" },
   sep:      { height: 1, backgroundColor: "rgba(255,255,255,0.05)", marginVertical: 4 },
   closeBtn: { marginTop: norm(10), alignItems: "center", padding: 10, backgroundColor: "#191A24", borderRadius: 8 },
   closeTxt: { color: DIM, fontSize: norm(10), fontWeight: "800", letterSpacing: 1 },
