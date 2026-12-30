@@ -12,7 +12,7 @@ import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import { useRipristinaRotazione } from "@/src/rotazione";
+import { useMantieniRotazione } from "@/src/rotazione";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -63,7 +63,7 @@ function RootLayoutNav() {
 
 // Avvio del gioco: carica caratteri e immagini, poi mostra le schermate
 export default function RootLayout() {
-  useRipristinaRotazione();
+  useMantieniRotazione();
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,

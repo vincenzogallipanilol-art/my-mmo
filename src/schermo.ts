@@ -3,6 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { Dimensions, PixelRatio, useWindowDimensions } from "react-native";
+import "@/src/rotazione"; // prima di misurare, applica l'orizzontale scelto dal giocatore
 
 const LARGHEZZA_DISEGNO = 375; // larghezza del telefono su cui sono pensate le schermate
 const LARGHEZZA_MINIMA  = 500; // sotto questa larghezza il telefono è per forza in verticale, anche con la tastiera aperta
