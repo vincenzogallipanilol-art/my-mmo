@@ -44,6 +44,26 @@ export const COLORE_BIOMA: Record<string, string> = {
   "Ghiaccio": "#EAF1F5",
 };
 
+// Colore dello stendardo di ogni regione
+export const COLORE_REGIONE: Record<string, string> = {
+  "Aethelgard": "#1E7078",
+  "Astrum-Nadir": "#27357F",
+  "Eclissia": "#17171F",
+  "Elowen-Vale": "#9E2F45",
+  "Helion-Oasis": "#BC4A1C",
+  "Iron-Bastion": "#1F5130",
+  "Karak-Zul": "#6E4325",
+  "Luminalis": "#2C76B8",
+  "Mythalia": "#94660F",
+  "Nox-Calyx": "#5A2391",
+  "Obsidian-Bay": "#46205C",
+  "Riva June": "#0E7A60",
+  "Sirusei": "#3C7D90",
+  "Xylos-Vam": "#4F7A18",
+  "Zenith-Atra": "#5D6C85",
+  "Terre Selvagge": "#5F594A",
+};
+
 // Mappa geografica: biomi, rilievo e fiumi veri, regioni divise da linee
 export const MAPPA_IMG = require("../../attached_assets/mappa/alyseum.jpg");
 

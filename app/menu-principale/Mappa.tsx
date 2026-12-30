@@ -11,13 +11,14 @@ import { precarica, useNuvole } from "@/components/UI/Nuvole";
 import { sottomappaDi } from "@/lib/data/sottomappe";
 import { useAuth } from "@/contexts/AuthContext";
 import { fetchMappaFromSupabase, Luogo } from "@/lib/data/Mappa";
+import { chiediTeletrasporto, luoghiVisitati, type Meta } from "@/lib/game/luoghi";
 import { ALYSEUM, COLORE_BIOMA, MAPPA_IMG, STEMMI, LuogoSpeciale, Regione, luoghiVisibili, regioneAlPunto, regionePerNome } from "@/lib/data/alyseum";
 
 const ZOOM_MAX = 5;
 const LARGHEZZA_ELENCO = 96; // elenco dei luoghi, a destra in orizzontale
 
-// Ciò che è selezionato: una regione, ed eventualmente un luogo al suo interno
-type Scelta = { regione: Regione; luogo?: LuogoSpeciale };
+// Ciò che è selezionato: una regione, ed eventualmente un luogo speciale o un insediamento già visitato al suo interno
+type Scelta = { regione: Regione; luogo?: LuogoSpeciale; meta?: Meta };
 
 // Schermata mappa: Alyseum esplorabile, con la scheda della regione toccata
 export default function Mappa() {
@@ -45,6 +46,7 @@ export default function Mappa() {
   const ty0 = useSharedValue(0);
 
   const speciali = useMemo(() => luoghiVisibili(), []);
+  const visitati = useMemo(() => luoghiVisitati(personaggio?.luoghi_visitati), [personaggio?.luoghi_visitati]);
   const idQui = personaggio?.loc_attuale;
   // Punto esatto del personaggio; se non ha ancora camminato nel mondo, il centro del suo luogo
   const qui: { x: number; y: number } | null = personaggio?.posizione ?? ALYSEUM.regioni.find((r) => r.id === idQui) ?? ALYSEUM.luoghi.find((l) => l.id === idQui) ?? null;
@@ -72,7 +74,7 @@ export default function Mappa() {
   useEffect(() => {
     if (!area.w) return;
     copri(!!scelta);
-    vaiA(scelta?.luogo ?? scelta?.regione ?? qui ?? ALYSEUM.regioni[0], scelta ? zoom.value : 1, false);
+    vaiA(scelta?.luogo ?? scelta?.meta ?? scelta?.regione ?? qui ?? ALYSEUM.regioni[0], scelta ? zoom.value : 1, false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [area.w, area.h, qui?.x, qui?.y, orizzontale]);
 
@@ -98,7 +100,7 @@ export default function Mappa() {
   function apri(nuova: Scelta) {
     setScelta(nuova);
     copri(true);
-    vaiA(nuova.luogo ?? nuova.regione, zoom.value);
+    vaiA(nuova.luogo ?? nuova.meta ?? nuova.regione, zoom.value);
   }
 
   // Chiude la scheda e rimette la mappa dentro i suoi bordi
@@ -111,13 +113,27 @@ export default function Mappa() {
 
   // Seleziona un luogo nella sua regione
   function scegliLuogo(l: LuogoSpeciale) {
-    apri({ regione: regionePerNome(l.regione)!, luogo: l });
+    apri({ regione: regionePerNome(l.regione)!, luogo: l, meta: visitati.find((m) => m.nome === l.nome) });
+  }
+
+  // Seleziona un insediamento già visitato
+  function scegliMeta(m: Meta) {
+    const speciale = speciali.find((l) => l.nome === m.nome);
+    if (speciale) scegliLuogo(speciale); else apri({ regione: regionePerNome(m.regione)!, meta: m });
+  }
+
+  // Cade tra le nuvole e ricompare nel luogo scelto
+  function teletrasporta(m: Meta) {
+    viaggia("giu", () => { chiediTeletrasporto(m); router.replace("/menu-principale/Home"); });
   }
 
   // Seleziona il luogo o la regione toccata; sul mare chiude la scheda
   function tocca(x: number, y: number, raggio: number) {
     const vicino = speciali.find((l) => Math.hypot(l.x - x, l.y - y) < raggio);
     if (vicino) { scegliLuogo(vicino); return; }
+    // Tra i luoghi visitati vince il più vicino al dito
+    const [meta] = visitati.map((m) => ({ m, d: Math.hypot(m.x - x, m.y - y) })).filter((q) => q.d < raggio).sort((a, b) => a.d - b.d);
+    if (meta) { scegliMeta(meta.m); return; }
     const regione = regioneAlPunto(x, y);
     if (regione) apri({ regione }); else chiudi();
   }
@@ -222,6 +238,12 @@ export default function Mappa() {
                     <View style={[s.rombo, scelta?.luogo?.id === l.id && { backgroundColor: P.TEXT }]} />
                   </Animated.View>
                 ))}
+                {/* Luoghi già visitati: ci si può teletrasportare */}
+                {visitati.map((m) => (
+                  <Animated.View key={m.chiave} pointerEvents="none" style={[s.punto, { left: m.x * base.k - 7, top: m.y * base.k - 7 }, stileSegno]}>
+                    <View style={[s.visitato, scelta?.meta?.chiave === m.chiave && s.visitatoScelto]} />
+                  </Animated.View>
+                ))}
                 {/* Segnaposto del personaggio */}
                 {qui && (
                   <Animated.View pointerEvents="none" style={[s.qui, { left: qui.x * base.k - 32, top: qui.y * base.k - 46 }, stileQui]}>
@@ -274,8 +296,19 @@ export default function Mappa() {
           </Pressable>
         ))}
       </ScrollView>
-      {scelta && <Scheda scelta={scelta} luogo={luoghi.find((l) => l.id === (scelta.luogo?.id ?? scelta.regione.id))} misure={orizzontale ? { ...s.schedaLato, width: larghezzaScheda } : { height: altezzaScheda }} chiudi={chiudi} />}
+      {scelta && <Scheda scelta={scelta} luogo={luoghi.find((l) => l.id === (scelta.luogo?.id ?? scelta.regione.id))} misure={orizzontale ? { ...s.schedaLato, width: larghezzaScheda } : { height: altezzaScheda }} chiudi={chiudi}
+        visitati={visitati.filter((m) => m.regione === scelta.regione.nome)} scegliMeta={scegliMeta} teletrasporta={teletrasporta} />}
     </View>
+  );
+}
+
+// Pulsante che porta l'eroe nel luogo scelto
+function Teletrasporto({ vai }: { vai: () => void }) {
+  return (
+    <Pressable style={({ pressed }) => [s.teletrasporto, pressed && { opacity: 0.8 }]} onPress={vai} accessibilityRole="button">
+      <Ionicons name="sparkles" size={18} color="#1A1205" />
+      <Text style={s.teletrasportoTxt}>Teletrasportati qui</Text>
+    </Pressable>
   );
 }
 
@@ -310,8 +343,25 @@ function Riga({ nome, valore }: { nome: string; valore?: string | null }) {
 }
 
 // Scheda della regione o del luogo scelto: popolo, segno, dati di gioco e insediamenti
-function Scheda({ scelta, luogo, misure, chiudi }: { scelta: Scelta; luogo?: Luogo; misure: ViewStyle; chiudi: () => void }) {
-  const { regione, luogo: speciale } = scelta;
+function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasporta }: {
+  scelta: Scelta; luogo?: Luogo; misure: ViewStyle; chiudi: () => void; visitati: Meta[]; scegliMeta: (m: Meta) => void; teletrasporta: (m: Meta) => void;
+}) {
+  const { regione, luogo: speciale, meta } = scelta;
+  if (meta && !speciale) return (
+    <View style={[s.scheda, misure]}>
+      <View style={s.testa}>
+        <Image source={STEMMI[regione.nome]} style={s.stemma} resizeMode="contain" />
+        <View style={{ flex: 1 }}>
+          <Text style={s.nome}>{meta.nome}</Text>
+          <Text style={s.tipo}>{meta.tipo}, {regione.nome}</Text>
+        </View>
+        <Pressable style={s.chiudi} onPress={chiudi} accessibilityLabel="Chiudi la scheda">
+          <Ionicons name="close" size={22} color={P.TEXT} />
+        </Pressable>
+      </View>
+      <View style={s.corpo}><Teletrasporto vai={() => teletrasporta(meta)} /></View>
+    </View>
+  );
   const descrizione = luogo?.descrizione || regione.descrizione;
   return (
     <View style={[s.scheda, misure]}>
@@ -330,6 +380,9 @@ function Scheda({ scelta, luogo, misure, chiudi }: { scelta: Scelta; luogo?: Luo
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={s.corpo}>
+        {speciale && (meta
+          ? <Teletrasporto vai={() => teletrasporta(meta)} />
+          : <Text style={s.tipo}>Mai visitato: raggiungilo a piedi per poterti teletrasportare qui.</Text>)}
         {!!descrizione && <Text style={s.descr}>{descrizione}</Text>}
         {speciale && <Riga nome="Tipo" valore={luogo?.tipo} />}
         {speciale && <Riga nome="Regione" valore={regione.nome} />}
@@ -345,6 +398,21 @@ function Scheda({ scelta, luogo, misure, chiudi }: { scelta: Scelta; luogo?: Luo
           </View>
         )}
         {!speciale && <Riga nome="Capitale" valore={regione.capitale} />}
+        {!speciale && (
+          <View style={s.riga}>
+            <Text style={s.rigaNome}>Luoghi visitati</Text>
+            <View style={s.biomi}>
+              {visitati.length === 0 && <Text style={s.rigaVal}>Ancora nessuno</Text>}
+              {visitati.map((m) => (
+                <Pressable key={m.chiave} style={s.meta} onPress={() => scegliMeta(m)} accessibilityRole="button">
+                  <View style={s.visitato} />
+                  <Text style={s.metaTxt} numberOfLines={1}>{m.nome}</Text>
+                  <Ionicons name="chevron-forward" size={16} color={P.GOLD_LT} />
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
         {!speciale && regione.nome === "Iron-Bastion" && ALYSEUM.tribu.map((t) => (
           <Riga key={t.nome} nome={t.nome} valore={t.luoghi.join(", ")} />
         ))}
@@ -370,6 +438,13 @@ const s = StyleSheet.create({
   quiTxt:     { color: "#1A1205", backgroundColor: P.GOLD_LT, fontSize: 11, fontWeight: "700", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4, overflow: "hidden" },
   punto:      { position: "absolute", width: 14, height: 14, alignItems: "center", justifyContent: "center" },
   rombo:      { width: 10, height: 10, backgroundColor: P.ROSSO_LT, borderWidth: 1.5, borderColor: "#1A1205", transform: [{ rotate: "45deg" }] },
+  visitato:   { width: 10, height: 10, borderRadius: 5, backgroundColor: P.GOLD_LT, borderWidth: 1.5, borderColor: "#1A1205" },
+  visitatoScelto: { width: 14, height: 14, borderRadius: 7, backgroundColor: P.TEXT },
+  tipo:       { color: "#BDB6A6", fontSize: 13, lineHeight: 19 },
+  meta:       { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 },
+  metaTxt:    { flex: 1, color: P.TEXT, fontSize: 14 },
+  teletrasporto: { minHeight: 48, borderRadius: 8, backgroundColor: P.GOLD_LT, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  teletrasportoTxt: { color: "#1A1205", fontSize: 15, fontWeight: "700" },
   elenco:     { flexGrow: 0, backgroundColor: P.PANEL },
   elencoIn:   { paddingHorizontal: 8, paddingVertical: 8, gap: 4 },
   voce:       { width: 84, alignItems: "center", gap: 4, paddingVertical: 4 },

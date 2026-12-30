@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Image, LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { Extrapolation, interpolate, runOnJS, SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, runOnJS, SharedValue, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { P } from "@/src/theme";
 import { useOrizzontale } from "@/src/schermo";
 import { useNuvole } from "@/components/UI/Nuvole";
+import { useAuth } from "@/contexts/AuthContext";
+import { chiediTeletrasporto, esiste, luoghiVisitati, type Meta } from "@/lib/game/luoghi";
 import { MAPPA_IMG, STEMMI } from "@/lib/data/alyseum";
 import { Insediamento, Sottomappa as Dati, sottomappaDi, Tribu } from "@/lib/data/sottomappe";
 
-const ZOOM_MAX = 5;
 const ZOOM_ARRIVO = 1.25; // zoom a cui si ferma la caduta tra le nuvole
 
 // Schermata sottomappa: apre la regione richiesta, o torna alla mappa se non è ancora disegnata
@@ -32,8 +33,24 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
   const lato = Math.max(area.w, area.h);
   const k = lato / dati.lato;
 
+  // Più luoghi ci sono, più bisogna avvicinarsi prima di leggerne i nomi
+  const luoghi = useMemo(() => dati.insediamenti.filter((i) => esiste(i.nome)), [dati]);
+  const daVillaggi = Math.min(5, Math.max(1.4, 1.4 * Math.sqrt(luoghi.length / 26)));
+  const daCitta = Math.max(1.4, daVillaggi * 0.55);
+  const zoomMax = Math.min(8, Math.max(5, daVillaggi * 2));
+
+  // Luoghi già visitati dal personaggio: solo lì ci si può teletrasportare
+  const { personaggioAttivo } = useAuth();
+  const visitati = useMemo(() => luoghiVisitati(personaggioAttivo?.luoghi_visitati), [personaggioAttivo?.luoghi_visitati]);
+
+  // Trova il luogo visitato che corrisponde a un insediamento
+  function visitato(i: Insediamento): Meta | undefined {
+    return visitati.find((m) => m.nome === i.nome && Math.hypot(m.x - i.x, m.y - i.y) < 3);
+  }
+
   // Centro dei luoghi della regione, punto di partenza della vista
   const centro = useMemo(() => {
+    if (!dati.tribu) return { x: dati.x + dati.lato / 2, y: dati.y + dati.lato / 2 };
     const xs = dati.insediamenti.map((i) => i.x), ys = dati.insediamenti.map((i) => i.y);
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
   }, [dati]);
@@ -45,6 +62,21 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
   const zoom0 = useSharedValue(1);
   const tx0 = useSharedValue(0);
   const ty0 = useSharedValue(0);
+
+  // Riquadro inquadrato, a scatti: si disegnano solo i segni che ci cadono dentro
+  const [vista, setVista] = useState({ z: 1, x: 0, y: 0 });
+  useAnimatedReaction(
+    () => { const z = Math.round(zoom.value * 5) / 5; return { z, x: Math.round(tx.value / zoom.value * z / 120) * 120, y: Math.round(ty.value / zoom.value * z / 120) * 120 }; },
+    (ora, prima) => { if (!prima || ora.z !== prima.z || ora.x !== prima.x || ora.y !== prima.y) runOnJS(setVista)(ora); },
+  );
+
+  // Dice se un insediamento va disegnato: dentro la vista e abbastanza vicino da distinguerlo
+  function siVede(i: Insediamento): boolean {
+    if (scelto === i) return true;
+    if (luoghi.length > 60 && i.tipo !== "Capitale" && vista.z < (i.tipo === "Città" ? daCitta : daVillaggi) - 0.4) return false;
+    const x = (i.x - dati.x) * k * vista.z + vista.x, y = (i.y - dati.y) * k * vista.z + vista.y;
+    return x > -200 && y > -200 && x < area.w + 200 && y < area.h + 200;
+  }
 
   // Appena l'area è misurata, o cambia ruotando, rimette la vista sul punto scelto o sul centro
   useEffect(() => {
@@ -72,18 +104,18 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
   // Seleziona l'insediamento più vicino al tocco; lontano da tutti chiude la scheda
   function tocca(x: number, y: number, raggio: number) {
     let vicino: Insediamento | null = null, minimo = raggio;
-    for (const i of dati.insediamenti) {
+    for (const i of luoghi) {
       const d = Math.hypot(i.x - x, i.y - y);
       if (d < minimo) { minimo = d; vicino = i; }
     }
     setScelto(vicino);
-    if (vicino) vaiA(vicino, Math.max(zoom.value, 2));
+    if (vicino) vaiA(vicino, Math.max(zoom.value, 2, daVillaggi + 0.4));
   }
 
   // Cambia lo zoom tenendo fermo il punto indicato
   function applicaZoom(z: number, fx: number, fy: number, zPrima: number, xPrima: number, yPrima: number) {
     "worklet";
-    const nuovo = Math.min(ZOOM_MAX, Math.max(1, z));
+    const nuovo = Math.min(zoomMax, Math.max(1, z));
     const f = nuovo / zPrima;
     zoom.value = nuovo;
     tx.value = limita(fx - (fx - xPrima) * f, area.w, lato * nuovo);
@@ -120,11 +152,17 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
     viaggia("su", () => router.replace("/menu-principale/Mappa"), MAPPA_IMG);
   }
 
+  // Cade tra le nuvole e ricompare nel luogo scelto
+  function teletrasporta(m: Meta) {
+    viaggia("giu", () => { chiediTeletrasporto(m); router.replace("/menu-principale/Home"); });
+  }
+
   const stileMappa = useAnimatedStyle(() => ({
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: zoom.value }],
   }));
 
-  const tribu = scelto && dati.tribu.find((t) => t.nome === scelto.tribu);
+  const meta = scelto && visitato(scelto);
+  const tribu = scelto && dati.tribu?.find((t) => t.nome === scelto.tribu);
 
   return (
     <View
@@ -136,9 +174,9 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
           {area.w > 0 && (
             <Animated.View style={[{ width: lato, height: lato, transformOrigin: "0 0" } as any, stileMappa]}>
               <Image source={dati.immagine} style={{ width: lato, height: lato }} resizeMode="stretch" />
-              {dati.tribu.map((t) => <NomeTribu key={t.nome} tribu={t} x={(t.x - dati.x) * k} y={(t.y - dati.y) * k} zoom={zoom} />)}
-              {dati.insediamenti.map((i) => (
-                <Segno key={i.nome} luogo={i} x={(i.x - dati.x) * k} y={(i.y - dati.y) * k} zoom={zoom} attivo={scelto?.nome === i.nome} />
+              {dati.tribu?.map((t) => <NomeTribu key={t.nome} tribu={t} x={(t.x - dati.x) * k} y={(t.y - dati.y) * k} zoom={zoom} />)}
+              {luoghi.filter(siVede).map((i) => (
+                <Segno key={`${i.nome} ${i.x}`} luogo={i} da={i.tipo === "Città" ? daCitta : daVillaggi} visitato={!!visitato(i)} x={(i.x - dati.x) * k} y={(i.y - dati.y) * k} zoom={zoom} attivo={scelto === i} />
               ))}
             </Animated.View>
           )}
@@ -167,8 +205,14 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
         <View style={[s.scheda, orizzontale && s.schedaLato]}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={s.nome}>{scelto.nome}</Text>
-            <Text style={s.tipo}>{scelto.tipo}, tribù {scelto.tribu}</Text>
+            <Text style={s.tipo}>{scelto.tipo}, {scelto.tribu ? `tribù ${scelto.tribu}` : regione}</Text>
             {tribu && <Text style={s.descr}>{tribu.descrizione}</Text>}
+            {meta
+              ? <Pressable style={({ pressed }) => [s.teletrasporto, pressed && { opacity: 0.8 }]} onPress={() => teletrasporta(meta)} accessibilityRole="button">
+                  <Ionicons name="sparkles" size={18} color="#1A1205" />
+                  <Text style={s.teletrasportoTxt}>Teletrasportati qui</Text>
+                </Pressable>
+              : <Text style={s.descr}>Mai visitato: raggiungilo a piedi per poterti teletrasportare qui.</Text>}
           </View>
           <Pressable style={s.chiudi} onPress={() => setScelto(null)} accessibilityLabel="Chiudi la scheda">
             <Ionicons name="close" size={22} color={P.TEXT} />
@@ -193,18 +237,18 @@ function NomeTribu({ tribu, x, y, zoom }: { tribu: Tribu; x: number; y: number; 
 }
 
 // Segno e nome di un insediamento: le città si leggono sempre, gli altri avvicinandosi
-function Segno({ luogo, x, y, zoom, attivo }: { luogo: Insediamento; x: number; y: number; zoom: SharedValue<number>; attivo: boolean }) {
+function Segno({ luogo, x, y, zoom, attivo, da, visitato }: { luogo: Insediamento; x: number; y: number; zoom: SharedValue<number>; attivo: boolean; da: number; visitato: boolean }) {
   const capitale = luogo.tipo === "Capitale";
   const stile = useAnimatedStyle(() => ({ transform: [{ scale: 1 / zoom.value }] }));
   const stileNome = useAnimatedStyle(() => ({
-    opacity: capitale || attivo ? 1 : interpolate(zoom.value, [1.4, 1.8], [0, 1], Extrapolation.CLAMP),
+    opacity: capitale || attivo ? 1 : interpolate(zoom.value, [da, da + 0.4], [0, 1], Extrapolation.CLAMP),
   }));
   return (
     <Animated.View pointerEvents="none" style={[s.segno, { left: x - 60, top: y - 10 }, stile]}>
       <View style={s.puntoArea}>
         {capitale
           ? <Ionicons name="star" size={18} color={attivo ? P.TEXT : P.GOLD_LT} style={s.stella} />
-          : <View style={[s.punto, luogo.tipo === "Città" && s.puntoCitta, attivo && { backgroundColor: P.TEXT }]} />}
+          : <View style={[s.punto, luogo.tipo === "Città" && s.puntoCitta, !visitato && s.puntoIgnoto, attivo && { backgroundColor: P.TEXT }]} />}
       </View>
       <Animated.View style={[s.targa, attivo && { backgroundColor: P.GOLD_LT }, stileNome]}>
         <Text style={[s.targaTxt, attivo && { color: "#1A1205" }]} numberOfLines={1}>{luogo.nome}</Text>
@@ -222,13 +266,16 @@ const s = StyleSheet.create({
   stemma:      { width: 32, height: 32 },
   titoloTxt:   { color: P.GOLD_LT, fontSize: 17, fontWeight: "700" },
   comandi:     { position: "absolute", right: 12, bottom: 12, gap: 8 },
-  comandiAlti: { bottom: 136 },
+  comandiAlti: { bottom: 196 },
   tribu:       { position: "absolute", width: 100, height: 32, alignItems: "center", justifyContent: "center" },
   tribuTxt:    { color: P.TEXT, fontSize: 12, lineHeight: 14, fontWeight: "700", textAlign: "center", textShadowColor: "#000", textShadowRadius: 5, textShadowOffset: { width: 0, height: 1 } },
   segno:       { position: "absolute", width: 120, height: 20, alignItems: "center" },
   puntoArea:   { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
   punto:       { width: 9, height: 9, borderRadius: 5, backgroundColor: P.GOLD_LT, borderWidth: 1.5, borderColor: "#1A1205" },
   puntoCitta:  { width: 13, height: 13, borderRadius: 7 },
+  puntoIgnoto: { backgroundColor: "#1A1205", borderColor: P.GOLD_LT },
+  teletrasporto: { minHeight: 48, marginTop: 8, borderRadius: 8, backgroundColor: P.GOLD_LT, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  teletrasportoTxt: { color: "#1A1205", fontSize: 15, fontWeight: "700" },
   stella:      { textShadowColor: "#000", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   targa:       { position: "absolute", top: 20, backgroundColor: "rgba(5,5,8,0.78)", borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
   targaTxt:    { color: P.TEXT, fontSize: 11, fontWeight: "600" },

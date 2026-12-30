@@ -15,6 +15,7 @@ export type Personaggio = {
   aspetto?: Aspetto;        // scelte del menu di creazione; assente nei personaggi creati prima
   loc_attuale: string;
   posizione?: { x: number; y: number }; // punto esatto nel mondo, in unità della mappa di Alyseum
+  luoghi_visitati?: string[];           // insediamenti in cui è entrato (chiavi di lib/game/luoghi.ts): solo lì ci si teletrasporta
   livello: number;
   exp: number;
   hp: number;
