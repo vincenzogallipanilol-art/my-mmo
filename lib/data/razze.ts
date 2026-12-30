@@ -1,3 +1,4 @@
+import { ELEMENTI_BASE } from "./elementi";
 import { leggiRaccolta } from "../supabase";
 
 // ─────────────────────────────────────────────────────────────
@@ -128,4 +129,20 @@ export const fetchRazzeFromSupabase = async (): Promise<Razza[]> => {
 // Cerca una razza dal suo ID
 export function getRazzaById(id: string): Razza | undefined {
   return RAZZE.find((r) => r.id === id);
+}
+
+// Elementi delle razze scritti con un nome diverso da quello degli elementi magici
+const ELEMENTI_RAZZA: Record<string, string> = { Aria: "Vento", Ombra: "Oscurità" };
+
+// Restituisce l'elemento di nascita della razza, con segno, simbolo e colore per la scheda dell'eroe
+export function getElementoNascita(idRazza: string): { nome: string; segno: string; emoji: string; colore: string } | null {
+  const razza = getRazzaById(idRazza);
+  if (!razza?.elemento) return null;
+  const el = ELEMENTI_BASE.find((e) => e.nome === (ELEMENTI_RAZZA[razza.elemento] ?? razza.elemento));
+  return { nome: razza.elemento, segno: razza.segno, emoji: el?.emoji ?? "✨", colore: el?.colore ?? "#D4AF37" };
+}
+
+// Cerca una razza dal suo nome
+export function getRazzaByNome(nome: string): Razza | undefined {
+  return RAZZE.find((r) => r.nome === nome);
 }

@@ -8,7 +8,9 @@ import type { DimensionValue } from "react-native";
 import Svg, { Polygon, Text as SvgText } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import type { Personaggio } from "@/lib/personaggi";
-import { getElementoById, getMaestria, MAESTRIA_COLORE, type SlotElemento } from "@/lib/data/elementi";
+import { LIVELLO_ELEMENTO, getElementoById, getMaestria, MAESTRIA_COLORE, type SlotElemento } from "@/lib/data/elementi";
+import { getElementoNascita } from "@/lib/data/razze";
+import { CLASSI, getBonusClasse, leggiBonusClasse } from "@/lib/data/classi";
 import type { EquipSlots } from "@/lib/data/items";
 import { ITEMS } from "@/lib/data/items";
 import { calcolaBonusEquip, calcolaLimiteMassimoStat } from "@/components/Condivisi/Formulario";
@@ -75,14 +77,32 @@ function RadarChart({ values, livello }: { values: Record<string, number>; livel
   );
 }
 
-function ElementoSlotCard({ slot }: { slot: SlotElemento | undefined }) {
+// Riquadro dell'elemento con cui nasce la razza, legato al segno zodiacale
+function ElementoNascitaCard({ idRazza }: { idRazza: string }) {
+  const el = getElementoNascita(idRazza);
+  if (!el) return null;
+  return (
+    <View style={[es.slot, { borderColor: el.colore }]}>
+      <Text style={es.slotLvl}>Nascita</Text>
+      <View style={es.slotInner}>
+        <Text style={es.slotEmoji}>{el.emoji}</Text>
+        <Text style={[es.slotNome, { color: el.colore }]}>{el.nome}</Text>
+        {el.segno ? <Text style={es.slotSegno}>{el.segno}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+// Riquadro dell'elemento magico: quello scelto oppure quando si sblocca
+function ElementoSlotCard({ slot, livello }: { slot: SlotElemento | undefined; livello: number }) {
   if (!slot) {
+    const pronto = livello >= LIVELLO_ELEMENTO;
     return (
       <View style={es.emptySlot}>
-        <Text style={es.emptyLvl}>Lv --</Text>
+        <Text style={es.emptyLvl}>Magia</Text>
         <View style={es.emptyInner}>
-          <Text style={es.emptyIcon}>🌀</Text>
-          <Text style={es.emptyTxt}>Nessun Elemento</Text>
+          <Text style={es.emptyIcon}>{pronto ? "✨" : "🔒"}</Text>
+          <Text style={es.emptyTxt}>{pronto ? "Sceglilo nella scheda Elementi" : `Si sceglie al livello ${LIVELLO_ELEMENTO}`}</Text>
         </View>
       </View>
     );
@@ -109,7 +129,15 @@ interface StatsTabProps {
 // Statistiche dell'eroe: una colonna in verticale, due in orizzontale
 export default function StatsTab({ personaggio: p }: StatsTabProps) {
   const orizzontale = useOrizzontale();
-  const bonus = calcolaBonusEquip(p.equip);
+  const equip  = calcolaBonusEquip(p.equip);
+  const classe = getBonusClasse(p.archetipo);
+  const nomeClasse = CLASSI.find((c) => c.id === p.archetipo && c.bonus);
+  // Somma equipaggiamento e classe: stessi totali usati in battaglia
+  const bonus = {
+    ...equip,
+    for: equip.for + classe.for, int: equip.int + classe.int, vel: equip.vel + classe.vel,
+    cos: equip.cos + classe.cos, luk: equip.luk + classe.luk,
+  };
 
   const forTot = (p.for ?? 0) + bonus.for;
   const intTot = (p.int ?? 0) + bonus.int;
@@ -127,8 +155,9 @@ export default function StatsTab({ personaggio: p }: StatsTabProps) {
       <View style={st.topRow}>
         <View style={st.elementiCol}>
           <Text style={s.sectionLabel}>ELEMENTI</Text>
-          <ElementoSlotCard slot={p.elementi?.[0]} />
-          <ElementoSlotCard slot={p.elementi?.[1]} />
+          <ElementoNascitaCard idRazza={p.id_razza} />
+          <ElementoSlotCard slot={p.elementi?.[0]} livello={p.livello} />
+          {p.elementi?.[1] ? <ElementoSlotCard slot={p.elementi[1]} livello={p.livello} /> : null}
         </View>
         <View style={st.chartCol}>
           <RadarChart
@@ -153,6 +182,7 @@ export default function StatsTab({ personaggio: p }: StatsTabProps) {
           </View>
         ))}
       </View>
+      {nomeClasse ? <Text style={s.notaClasse}>Bonus {nomeClasse.nome}: {leggiBonusClasse(nomeClasse)}, già compreso</Text> : null}
 
       </View>
 
@@ -203,10 +233,10 @@ const es = StyleSheet.create({
     borderColor: "#2A2A2A", padding: norm(10), alignItems: "center",
     marginBottom: norm(8), minHeight: norm(80),
   },
-  emptyLvl:   { color: "#333", fontSize: norm(9), fontWeight: "800", marginBottom: norm(4), alignSelf: "flex-start" },
+  emptyLvl:   { color: "#777", fontSize: norm(9), fontWeight: "800", marginBottom: norm(4), alignSelf: "flex-start" },
   emptyInner: { flex: 1, alignItems: "center", justifyContent: "center", gap: norm(4) },
-  emptyIcon:  { fontSize: norm(22), opacity: 0.2 },
-  emptyTxt:   { color: "#333", fontSize: norm(9), fontWeight: "700" },
+  emptyIcon:  { fontSize: norm(20), opacity: 0.6 },
+  emptyTxt:   { color: "#999", fontSize: norm(9), fontWeight: "700", textAlign: "center" },
   slot: {
     backgroundColor: "#0F0F0F", borderRadius: norm(12), borderWidth: 2,
     padding: norm(10), alignItems: "center", marginBottom: norm(8), minHeight: norm(80),
@@ -215,6 +245,7 @@ const es = StyleSheet.create({
   slotInner:    { flex: 1, alignItems: "center", justifyContent: "center", gap: norm(3) },
   slotEmoji:    { fontSize: norm(24) },
   slotNome:     { fontSize: norm(10), fontWeight: "800", textAlign: "center" },
+  slotSegno:    { color: "#999", fontSize: norm(9) },
   slotMaestria: { fontSize: norm(9), fontWeight: "700" },
 });
 
@@ -232,6 +263,7 @@ const s = StyleSheet.create({
   statBlock:  { alignItems: "center", width: "18%" },
   statVal:    { fontSize: norm(22), fontWeight: "900" },
   statBonus:  { color: VERDE, fontSize: norm(9), fontWeight: "800" },
+  notaClasse: { color: VERDE, fontSize: norm(10), textAlign: "center", marginTop: -norm(8) },
   statLabel:  { color: DIM, fontSize: norm(9), fontWeight: "700", marginTop: 1 },
 
   vitalBox: {

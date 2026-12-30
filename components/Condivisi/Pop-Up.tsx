@@ -19,7 +19,7 @@ import {
   ScrollView,
   StyleSheet,
 } from "react-native";
-import { ITEMS, RARITA_COLOR, getCategoriaIcon, ricavoVendita } from "@/lib/data/items";
+import { ITEMS, RARITA_COLOR, getIconaItem, ricavoVendita } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import type { Personaggio } from "@/lib/personaggi";
 import { formatBonus } from "@/components/Condivisi/Formulario";
@@ -187,7 +187,7 @@ export default function PopUp({
 
           {/* ── Avatar emoji ── */}
           <View style={[s.avatarBox, { borderColor: rc }]}>
-            <Text style={s.avatarEmoji}>{getCategoriaIcon(item.categoria)}</Text>
+            <Text style={s.avatarEmoji}>{getIconaItem(item)}</Text>
           </View>
 
           {/* ── Nome, rarità, categoria ── */}

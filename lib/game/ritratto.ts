@@ -18,7 +18,14 @@ export type Scena = {
 };
 
 export const LATI: Lato[] = [-1, 1];
-const SPILLA = [".###.", "#...#", "#.P.#", "#...#", ".###."];
+// Disegni dei gioielli del segno: # metallo, o metallo in ombra, P pietra, L riflesso della pietra
+export const GIOIELLI: Record<string, string[]> = {
+  pendente: [".#.", "#L#", "PPP", "oPo"], pendente_grande: ["..#..", ".#P#.", "#PLP#", ".#Po.", "..o.."],
+  spilla: [".##.", "#LP#", "#PPo", ".oo."], spilla_grande: [".###.", "#PPP#", "#PLP#", "#PPPo", ".ooo."],
+  fibbia: ["######", "#LPPP#", "#PPPPo", "oooooo"], fibbia_grande: ["#######", "#PLPPP#", "#PPPPPo", "ooooooo"],
+  anello: ["###", "#Lo"], anello_grande: ["####", "#LPo", "#PPo"], orecchino: ["#o", "LP", "PP"], orecchino_grande: [".#o", "#LP", "#PP", ".oo"],
+  gemma: [".#.", "#L#", ".o."], gemma_grande: ["###", "#L#", "#P#", ".o."],
+};
 
 // Proporzioni di ogni specie: gambe, busto, spalle, anche, raggi della testa, spessore arti
 const MISURE: Record<Specie, number[]> = {
@@ -233,7 +240,7 @@ function cintura(z: Scena, y: number, colore: number) {
 function disegnaTorso(z: Scena) {
   const { cx, spalla, anca } = z, m = quanto(z, "muscoli"), g = quanto(z, "grasso"), peli = z.s === "aarakocra" || z.s === "simsui" || z.s === "fennir";
   poligono(z.t, sagomaBusto(z), z.pelle, { trama: peli ? 0.3 : 0 });
-  z.zone.petto = [[cx - 5, spalla + 7]];
+  z.zone.petto = [[cx - 2, spalla + (z.s === "egitauro" ? 12 : 9)]]; // al centro, dove i vestiti aperti lasciano la pelle
   if (z.s === "batrace") ellisse(z.t, cx, spalla + 9, z.la - 0.5, 10, z.pelle2);
   if (z.s === "aarakocra") poligono(z.t, [[cx - 6, spalla], [cx + 6, spalla], [cx + 5, anca], [cx - 5, anca]], z.pelle2, { trama: 0.35 });
   if (peli || z.s === "batrace") return;
@@ -307,7 +314,14 @@ function bustoTradizionale(z: Scena) {
       poligono(t, [[cx - 7, spalla + 2], [cx + 7, spalla + 2], [cx + w - 2, yc + 11], [cx - w + 2, yc + 11]], st);
       for (const l of LATI) linea(z, [cx + l * 7, spalla + 2], [cx + l * 9, spalla - 2], dett + 3, 2);
       break;
-    case "aarakocra": case "batrace":
+    case "batrace":
+      // Gilè chiuso sul ventre, con scollo a punta, orlo e bordi del colore dei dettagli
+      poligono(t, sagomaBusto(z, 0.6, 6), st);
+      poligono(t, [[cx - 5, spalla - 1], [cx + 5, spalla - 1], [cx + 1.5, spalla + 11], [cx - 1.5, spalla + 11]], z.pelle2);
+      for (const l of LATI) linea(z, [cx + l * 5, spalla], [cx + l, spalla + 11], dett + 4, 2);
+      linea(z, [cx - w, anca + 4], [cx + w, anca + 4], dett + 4);
+      break;
+    case "aarakocra":
       for (const l of LATI) poligono(t, [[cx + l * (ls - 1), spalla], [cx + l * 5.5, spalla], [cx + l * 5.5, yc], [cx + l * (w + 1.2), yc]], st);
       for (const l of LATI) linea(z, [cx + l * 6, spalla], [cx + l * 6, yc], dett + 3);
       break;
@@ -353,7 +367,7 @@ export function manica(z: Scena): "nessuna" | "corta" | "lunga" | "ampia" {
   if (m === "veste_lunga") return "ampia";
   if (m === "tradizionale") {
     if (z.s === "elfo" || z.s === "simsui") return "ampia";
-    if (z.s === "umano" || z.s === "goblin" || z.s === "ipopul" || z.s === "yuanti" || z.s === "fennir" || z.s === "nano") return "corta";
+    if (z.s === "umano" || z.s === "goblin" || z.s === "ipopul" || z.s === "yuanti" || z.s === "fennir" || z.s === "nano" || z.s === "batrace") return "corta";
   }
   return "nessuna";
 }
@@ -556,7 +570,7 @@ function disegnaViso(z: Scena, piatto = false, chiusi = false) {
     const g = 0.75 + quanto(z, "occhi_dim") * 0.5;
     if (!piatto) for (const l of LATI) {
       const x = cx + l * 9, y = ty - 9, i = iride(z, l);
-      ellisse(t, x, y, 7 * g, 6.6 * g, z.pelle); ellisse(t, x, y + 0.5, 4.6 * g, 4.4 * g, i);
+      ellisse(t, x, y, 7 * g, 6.6 * g, z.pelle); ellisse(t, x, y + 0.5, 5 * g, 4.8 * g, bianco + 4, { piatto: true }); ellisse(t, x, y + 0.5, 4.1 * g, 3.9 * g, i, { bordo: false, scuro: -0.14 });
       if (quanto(z, "opacita", 0) <= 0.6) { for (let k = -2; k <= 2; k++) { pixel(t, x + k, y + 1, 1); if (Math.abs(k) < 2) pixel(t, x + k, y, 1); } pixel(t, x - 2, y - 2, bianco + 5); pixel(t, x - 1, y - 2, bianco + 5); }
     }
     ellisse(t, cx, ty + 9, 12, 5, z.pelle2, { bordo: false }, (_, y) => y > ty + 4);
@@ -757,7 +771,8 @@ function disegnaChioma(z: Scena) {
   const { t, cx, ty, rx, ry, chioma: h } = z, st = String(z.a.stile), volpe = z.s === "simsui" || z.s === "fennir";
   if (z.s === "yuanti" && st === "calvo") { testaDiSquame(z); return; }
   if (st === "nessuno" || st === "calvo") return;
-  if (z.s === "aarakocra" || z.s === "batrace") { disegnaCresta(z); return; }
+  if (z.s === "batrace") return;
+  if (z.s === "aarakocra") { disegnaCresta(z); return; }
   const rasati = st === "rasati", lati = st === "rasati_ai_lati", moicano = st === "cresta";
   // Calotta di capelli attaccata alla testa
   if (!volpe) ellisse(t, cx, ty - 1.5, rx + (rasati || lati || moicano ? 0.3 : 1.8), ry + (rasati || lati || moicano ? 0.6 : 2.2), h,
@@ -877,11 +892,13 @@ function disegnaSopraTesta(z: Scena) {
 function disegnaCopricapo(z: Scena) {
   const { t, cx, ty, rx, ry, spalla } = z, m = z.a.testa;
   if (!m || m === "nessuno") return;
-  const c = tono(z, "testa_colore");
+  const c = tono(z, "testa_colore"), rana = z.s === "batrace";
   if (m === "bandana") {
-    const y = z.s === "batrace" ? ty - 1 : ty - 5;
-    ellisse(t, cx, ty - 1.5, rx + 1.6, ry + 2, c, {}, (_, yy) => yy >= y - 3 && yy <= y + 1);
-    for (const d of [0, 3]) ciuffo(z, [cx + rx, y - 1], [cx + rx + 4, y + d], [cx + rx + 6 - d, y + 8 + d], 2, c);
+    // Ai Batraci copre tutta la testa fino agli occhi, che le stanno sopra; agli altri cinge la fronte
+    const y = rana ? ty - 2 : ty - 5;
+    if (rana) ellisse(t, cx, ty - 0.5, rx + 1, ry + 1, c, {}, (_, yy) => yy <= y);
+    ellisse(t, cx, ty - 1.5, rx + 1.6, ry + 2, c, { scuro: rana ? 0.2 : 0 }, (_, yy) => yy >= y - (rana ? 2 : 4) && yy <= y + 1);
+    for (const d of [0, 3]) ciuffo(z, [cx + rx, y - 1], [cx + rx + 4, y + d], [cx + rx + 6 - d, y + 9 + d], 2.6, c);
   } else if (m === "cappuccio") {
     ellisse(t, cx, ty - 1, rx + 4.5, ry + 5, c, {}, (x, y) => ((x - cx) / (rx - 1)) ** 2 + ((y - ty - 3) / (ry - 1.5)) ** 2 > 1 && y < spalla + 2);
     for (const l of LATI) ciocca(t, [cx + l * (rx + 1), spalla - 3], [cx + l * 8, spalla + 3], [cx, spalla + 5], 3, c);
@@ -894,27 +911,35 @@ function disegnaCopricapo(z: Scena) {
 
 // ── Accessorio del segno zodiacale ────────────────────────────
 
-// Disegna il gioiello scelto, piccolo per non coprire il personaggio
+// Stampa un gioiello centrato in un punto, con un filo scuro attorno che lo stacca da qualsiasi vestito
+export function gioiello(z: { t: Tela; s: Specie; a: Aspetto }, nome: string, x: number, y: number) {
+  const righe = GIOIELLI[nome], m = tono(z, "metallo"), p = tono(z, "pietra"), x0 = Math.round(x - (righe[0].length - 1) / 2), y0 = Math.round(y - (righe.length - 1) / 2);
+  const col: Record<string, number> = { "#": m + 4, o: m + 2, P: p + 3, L: p + 5 };
+  righe.forEach((r, j) => [...r].forEach((c, i) => { if (col[c]) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) pixel(z.t, x0 + i + a, y0 + j + b, 1); }));
+  timbro(z.t, righe, x0, y0, col);
+}
+
+// Disegna sul ritratto il gioiello scelto, piccolo per non coprire il personaggio
 export function disegnaAccessorio(z: Scena) {
   const { t, cx, spalla, ty, anca } = z, tipo = z.a.accessorio;
   if (tipo === "nessuno" || tipo === "tatuaggio") return;
-  const m = tono(z, "metallo"), g = tono(z, "pietra"), col = { "#": m + 4, P: g + 4, o: m + 2 };
+  const m = tono(z, "metallo"), g = tono(z, "pietra");
   if (tipo === "collana") {
-    const y = Math.max(spalla + 4, Math.round(ty + z.ry) + 1);
+    const y = Math.max(spalla + 4, Math.round(ty + z.ry) + 1) + (z.s === "batrace" ? 2 : 0);
     for (const l of LATI) linea(z, [cx + l * 6, spalla], [cx + l, y + 1], m + (l < 0 ? 4 : 3));
-    timbro(t, ["###", "#P#", ".o."], cx - 1, y + 1, col);
+    gioiello(z, "pendente", cx, y + 3);
   }
-  if (tipo === "anello") { const [x, y] = z.polsi[1]; timbro(t, ["#P#"], Math.round(x) - 1, Math.round(y) + 3, col); }
+  if (tipo === "anello") { const [x, y] = z.polsi[1]; gioiello(z, "anello", x, y + 3); }
   if (tipo === "orecchino" || tipo === "due_orecchini") for (const l of tipo === "orecchino" ? ([1] as Lato[]) : LATI) {
     const [x, y] = z.orecchini[l < 0 ? 0 : 1] ?? [cx + l * z.rx, ty + 6];
-    timbro(t, ["##", "PP", "oo"], Math.round(x) - (l < 0 ? 1 : 0), Math.round(y), col);
+    gioiello(z, "orecchino", x, y + 1);
   }
-  if (tipo === "spilla") timbro(t, SPILLA, Math.round(cx - z.ls * 0.62) - 2, spalla + 2, { ...col, ".": 0 });
-  if (tipo === "bracciale") { const [x, y] = z.polsi[0], w = Math.round(z.gr - 0.6); for (let i = -w; i <= w; i++) if (t.px[Math.round(y - 3) * t.w + Math.round(x + i)] > 1) { pixel(t, x + i, y - 3, m + 4); pixel(t, x + i, y - 2, m + 2); } pixel(t, x, y - 3, g + 4); pixel(t, x, y - 2, g + 3); }
-  if (tipo === "fibbia") timbro(t, ["#####", "#PPP#", "#PPP#", "ooooo"], cx - 2, anca - 3, col);
+  if (tipo === "spilla") gioiello(z, "spilla", cx - z.ls * 0.62, spalla + 4);
+  if (tipo === "bracciale") { const [x, y] = z.polsi[0], w = Math.round(z.gr - 0.6); for (let i = -w; i <= w; i++) if (t.px[Math.round(y - 3) * t.w + Math.round(x + i)] > 1) { pixel(t, x + i, y - 3, m + 4); pixel(t, x + i, y - 2, m + 2); } pixel(t, x, y - 3, g + 5); pixel(t, x, y - 2, g + 3); }
+  if (tipo === "fibbia") gioiello(z, "fibbia", cx, anca - 1);
   if (tipo === "diadema") {
     for (let x = -Math.round(z.rx) + 1; x <= z.rx - 1; x++) pixel(t, cx + x, ty - 5 - Math.round((x * x) / 70), m + 4);
-    timbro(t, [".#.", "#P#", ".#."], cx - 1, ty - 6, col);
+    gioiello(z, "gemma", cx, ty - 5);
   }
 }
 
@@ -940,6 +965,7 @@ export function disegnaRitratto(specie: Specie, scelte: Aspetto, vento = 0): Tel
   disegnaMotivo(z);
   if (!bestiale(specie)) { disegnaEta(z); disegnaInchiostri(z, true); }
   else if (aspetto.accessorio === "tatuaggio") disegnaInchiostri(z, true);
+  if (specie === "batrace") { disegnaCopricapo(z); disegnaCresta(z); } // gli occhi sporgono sopra bandana e cresta
   disegnaViso(z);
   disegnaCicatrici(z, true);
   disegnaBarba(z);
@@ -947,7 +973,7 @@ export function disegnaRitratto(specie: Specie, scelte: Aspetto, vento = 0): Tel
   disegnaChioma(z);
   coloraChioma(z);
   if (specie === "elfo" && aspetto.testa !== "cappuccio") for (const l of LATI) disegnaOrecchio(z, l);
-  disegnaCopricapo(z);
+  if (specie !== "batrace") disegnaCopricapo(z);
   disegnaSopraTesta(z);
   if (aspetto.accessorio === "diadema" || aspetto.accessorio === "orecchino" || aspetto.accessorio === "due_orecchini") disegnaAccessorio(z);
   contorno(t);
@@ -971,7 +997,6 @@ export function stratiFigura(specie: Specie, scelte: Aspetto): Strati {
   });
   const corpo = strato(() => {
     disegnaGonna(z); disegnaBusto(z); disegnaInchiostri(z, false); disegnaCicatrici(z, false);
-    if (acc === "fibbia" || acc === "spilla" || acc === "collana") disegnaAccessorio(z);
   });
   return { z, corpo, viso: volto(false), visoChiuso: volto(true) };
 }

@@ -41,7 +41,7 @@ const headInject = `
 // (la mappa ha un suo zoom e non ne risente)
 const senzaZoom = '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, shrink-to-fit=no">';
 
-// Aggiunge manifest e service worker a tutte le pagine, non solo alla prima:
+// Aggiunge titolo, manifest e service worker a tutte le pagine, non solo alla prima:
 // senza manifest Chrome non propone l'installazione
 function preparaPagine(cartella) {
   for (const voce of fs.readdirSync(cartella, { withFileTypes: true })) {
@@ -50,7 +50,8 @@ function preparaPagine(cartella) {
     if (!voce.name.endsWith('.html')) continue;
     const pagina = fs.readFileSync(pieno, 'utf-8');
     if (pagina.includes('rel="manifest"')) continue;
-    fs.writeFileSync(pieno, pagina.replace(/<meta name="viewport"[^>]*>/, senzaZoom).replace('</head>', headInject + '\n</head>'));
+    fs.writeFileSync(pieno, pagina.replace(/<meta name="viewport"[^>]*>/, senzaZoom)
+      .replace(/<title[^>]*>\s*<\/title>/, '<title data-rh="true">Alysium</title>').replace('</head>', headInject + '\n</head>'));
   }
 }
 preparaPagine(distDir);

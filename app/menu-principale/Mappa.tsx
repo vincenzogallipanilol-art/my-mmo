@@ -11,7 +11,7 @@ import { precarica, useNuvole } from "@/components/UI/Nuvole";
 import { sottomappaDi } from "@/lib/data/sottomappe";
 import { useAuth } from "@/contexts/AuthContext";
 import { fetchMappaFromSupabase, Luogo } from "@/lib/data/Mappa";
-import { ALYSEUM, MAPPA_IMG, STEMMI, LuogoSpeciale, Regione, luoghiVisibili, regioneAlPunto, regionePerNome } from "@/lib/data/alyseum";
+import { ALYSEUM, COLORE_BIOMA, MAPPA_IMG, STEMMI, LuogoSpeciale, Regione, luoghiVisibili, regioneAlPunto, regionePerNome } from "@/lib/data/alyseum";
 
 const ZOOM_MAX = 5;
 const LARGHEZZA_ELENCO = 96; // elenco dei luoghi, a destra in orizzontale
@@ -27,6 +27,7 @@ export default function Mappa() {
   const [luoghi, setLuoghi] = useState<Luogo[]>([]);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [scelta, setScelta] = useState<Scelta | null>(null);
+  const [legenda, setLegenda] = useState(false); // elenco dei colori dei biomi
 
   // Misure della mappa a zoom 1: riempie l'altezza dell'area visibile
   const base = useMemo(() => {
@@ -237,6 +238,10 @@ export default function Mappa() {
         <Pressable style={[s.tondo, s.indietro]} onPress={scendi} accessibilityLabel="Torna alla Home">
           <Ionicons name="arrow-back" size={22} color={P.TEXT} />
         </Pressable>
+        <Pressable style={[s.tondo, s.apriLegenda]} onPress={() => setLegenda(!legenda)} accessibilityLabel={legenda ? "Chiudi la legenda dei biomi" : "Apri la legenda dei biomi"}>
+          <Ionicons name={legenda ? "close" : "layers-outline"} size={22} color={P.TEXT} />
+        </Pressable>
+        {legenda && <Legenda />}
         <View style={[s.comandi, scelta && (orizzontale ? { right: Math.max(12, larghezzaScheda - LARGHEZZA_ELENCO + 12) } : { bottom: Math.max(12, altezzaScheda - 72) })]}>
           <Pressable style={s.tondo} onPress={() => zoomPulsante(1.6)} accessibilityLabel="Ingrandisci">
             <Ionicons name="add" size={24} color={P.TEXT} />
@@ -270,6 +275,25 @@ export default function Mappa() {
         ))}
       </ScrollView>
       {scelta && <Scheda scelta={scelta} luogo={luoghi.find((l) => l.id === (scelta.luogo?.id ?? scelta.regione.id))} misure={orizzontale ? { ...s.schedaLato, width: larghezzaScheda } : { height: altezzaScheda }} chiudi={chiudi} />}
+    </View>
+  );
+}
+
+// Un bioma con il suo colore sulla mappa
+function Bioma({ nome }: { nome: string }) {
+  return (
+    <View style={s.bioma}>
+      <View style={[s.biomaColore, { backgroundColor: COLORE_BIOMA[nome] ?? P.PANEL }]} />
+      <Text style={s.biomaTxt}>{nome}</Text>
+    </View>
+  );
+}
+
+// Legenda: tutti i biomi con il loro colore
+function Legenda() {
+  return (
+    <View style={s.legenda} pointerEvents="none">
+      {Object.keys(COLORE_BIOMA).map((b) => <Bioma key={b} nome={b} />)}
     </View>
   );
 }
@@ -314,7 +338,12 @@ function Scheda({ scelta, luogo, misure, chiudi }: { scelta: Scelta; luogo?: Luo
         <Riga nome="Fazione" valore={luogo?.fazione} />
         <Riga nome="Elementi" valore={luogo?.elementi.join(", ")} />
         <Riga nome="Meteo" valore={luogo?.meteo} />
-        {!speciale && <Riga nome="Territorio" valore={regione.biomi.join(", ")} />}
+        {!speciale && (
+          <View style={s.riga}>
+            <Text style={s.rigaNome}>Territorio</Text>
+            <View style={s.biomi}>{regione.biomi.map((b) => <Bioma key={b} nome={b} />)}</View>
+          </View>
+        )}
         {!speciale && <Riga nome="Capitale" valore={regione.capitale} />}
         {!speciale && regione.nome === "Iron-Bastion" && ALYSEUM.tribu.map((t) => (
           <Riga key={t.nome} nome={t.nome} valore={t.luoghi.join(", ")} />
@@ -330,6 +359,12 @@ const s = StyleSheet.create({
   presa:      { flex: 1, overflow: "hidden", ...(Platform.OS === "web" ? ({ touchAction: "none", cursor: "grab", userSelect: "none" } as any) : {}) },
   tondo:      { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(5,5,8,0.82)", alignItems: "center", justifyContent: "center" },
   indietro:   { position: "absolute", top: 12, left: 12 },
+  apriLegenda: { position: "absolute", top: 12, left: 64 },
+  legenda:    { position: "absolute", top: 64, left: 12, backgroundColor: "rgba(5,5,8,0.82)", borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, gap: 4 },
+  bioma:      { flexDirection: "row", alignItems: "center", gap: 8 },
+  biomaColore: { width: 14, height: 14, borderRadius: 3, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
+  biomaTxt:   { color: P.TEXT, fontSize: 13, lineHeight: 19 },
+  biomi:      { flex: 1, gap: 2 },
   comandi:    { position: "absolute", right: 12, bottom: 12, gap: 8 },
   qui:        { position: "absolute", width: 64, alignItems: "center" },
   quiTxt:     { color: "#1A1205", backgroundColor: P.GOLD_LT, fontSize: 11, fontWeight: "700", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4, overflow: "hidden" },

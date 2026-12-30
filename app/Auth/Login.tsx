@@ -6,6 +6,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottoneInstalla } from "@/components/UI/BottoneInstalla";
+import { LogoGoogle } from "@/components/UI/IconeMarchio";
 import { supabase, googleAttivo } from "@/lib/supabase";
 import { useOrizzontale } from "@/src/schermo";
 
@@ -172,7 +173,12 @@ export default function Login() {
                   {modalita === "home" && (
                     <>
                       <Pressable style={[s.btnGoogle, basso]} onPress={accediGoogle} disabled={caricando}>
-                        {caricando ? <ActivityIndicator color={GOLD} /> : <Text style={s.btnGoogleTxt}>Continua con Google</Text>}
+                        {caricando ? <ActivityIndicator color={GOLD} /> : (
+                          <View style={s.btnGoogleRiga}>
+                            <LogoGoogle />
+                            <Text style={s.btnGoogleTxt}>Continua con Google</Text>
+                          </View>
+                        )}
                       </Pressable>
                       <View style={s.orRow}>
                         <View style={s.orLine} />
@@ -288,6 +294,7 @@ const s = StyleSheet.create({
   errBox:        { borderWidth: 1, borderColor: "rgba(239,68,68,0.4)", backgroundColor: "rgba(0,0,0,0.85)", padding: 10 },
   errTxt:        { color: "#F87171", fontSize: 12, textAlign: "center" },
   btnGoogle:     { width: "100%", height: 56, borderWidth: 1, borderColor: GOLD + "80", backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
+  btnGoogleRiga: { flexDirection: "row", alignItems: "center", gap: 12 },
   btnGoogleTxt:  { color: "#fff", fontSize: 15, letterSpacing: 1 },
   orRow:         { flexDirection: "row", alignItems: "center", gap: 12 },
   orLine:        { flex: 1, height: 1, backgroundColor: "rgba(255,255,255,0.2)" },

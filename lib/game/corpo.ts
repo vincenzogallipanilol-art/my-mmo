@@ -8,7 +8,7 @@ import {
   type OpzioniForma, type Punto, type Tela, LARGHEZZA, arto, ciocca, contorno, ellisse, luceCurva, pixel, poligono, rampa, rumore, tonoLuce,
 } from "./pixel";
 import {
-  type Lato, type Scena, type Strati, LATI, TAGLI, coloraChioma, disegnaAccessorio, disegnaCicatrici, disegnaInchiostri, disegnaMotivo, iride, linea, manica, quanto, stratiFigura, tono,
+  type Lato, type Scena, type Strati, LATI, TAGLI, coloraChioma, disegnaCicatrici, disegnaInchiostri, gioiello, disegnaMotivo, iride, linea, manica, quanto, stratiFigura, tono,
 } from "./ritratto";
 
 export const SCALA = 1.16;                                  // quanto è più grande del ritratto, a parità di grana
@@ -124,14 +124,15 @@ function piega(a: V, b: V, l1: number, l2: number, verso: number): V {
   return [(a[0] + b[0]) / 2, a[1] + uy * k - uz * h, a[2] + uz * k + uy * h];
 }
 
-// Disegna una gamba con pantaloni, calzatura e il piede della specie
-function gamba(g: Figura, l: Lato) {
+// Disegna una gamba con pantaloni, calzatura e il piede della specie; restituisce il punto dello stinco
+function gamba(g: Figura, l: Lato): Punto {
   const { z } = g, { t, s, anca, piedi, gr, la, a } = z, c = tono(z, "gambe_colore"), sc = tono(z, "piedi_colore", "#6E4526"), m = a.gambe, calz = a.piedi;
   const volpe = s === "simsui" || s === "fennir", pelo: OpzioniForma = { trama: volpe ? 0.2 : 0 }, stretto = tra(1, 0.72, g.p.corsa), q = piede(g.p, piedi - anca, l);
   const xp = l * (la * 0.62 + 0.8) * stretto, H: V = [l * la * 0.52, anca + 1 - g.su(anca), 0], C: V = [xp, piedi - 4.5 - q.su - q.tacco * 0.5, q.avanti];
   const len = Math.abs(C[1] - H[1] + q.su + q.tacco * 0.5) * 0.515, G = piega(H, C, len, len, 1);
   // Punto lungo la gamba: 0 anca, 1 ginocchio, 2 caviglia
   const lungo = (k: number): V => k <= 1 ? [tra(H[0], G[0], k), tra(H[1], G[1], k), tra(H[2], G[2], k)] : [tra(G[0], C[0], k - 1), tra(G[1], C[1], k - 1), tra(G[2], C[2], k - 1)];
+  const stinco = g.pr(lungo(1.35));
   // Riveste la gamba da un punto a un altro passando dal ginocchio
   const veste = (da: number, ad: number, r0: number, r1: number, col: number, o: OpzioniForma = {}) => {
     if (ad > 1) tubo(g, lungo(Math.max(1, da)), da >= 1 ? r0 : tra(r0, r1, 0.5), lungo(ad), r1, col, o);
@@ -143,7 +144,7 @@ function gamba(g: Figura, l: Lato) {
     const b = g.pr([xp, piedi - q.su, q.avanti + 1]), w = 5 * SCALA, h = 5 * SCALA;
     poligono(t, [[b[0] - w * 0.8, b[1] - h], [b[0] + w * 0.8, b[1] - h], [b[0] + w, b[1]], [b[0] - w, b[1]]], rampa(t, "#3B3036"));
     if (m === "brache_corte") veste(0, 0.85, gr + 2.2, gr + 1.8, c);
-    return;
+    return stinco;
   }
   if (s === "aarakocra") {
     const zampa = rampa(t, "#D09A3C");
@@ -151,7 +152,7 @@ function gamba(g: Figura, l: Lato) {
     for (const d of [-5, 0, 5]) ciocca(t, g.pr([xp, piedi - 3 - q.su, q.avanti]), g.pr([xp + d * 0.5, piedi - 3 - q.su, q.avanti + 3]), g.pr([xp + d * 0.8, piedi - q.su, q.avanti + 5 - Math.abs(d) * 0.3]), 2.2 * SCALA, zampa);
     veste(0, 1.1, gr + 2, gr - 0.2, z.pelle, { trama: 0.4 });
     if (m === "brache_corte") veste(0, 0.75, gr + 2.3, gr + 1, c);
-    return;
+    return stinco;
   }
   if (s === "batrace") {
     G[0] += l * 3.4;
@@ -160,7 +161,7 @@ function gamba(g: Figura, l: Lato) {
     tubo(g, [xp, piedi - 2.4 - q.su - q.tacco, q.avanti - 2], 2, [xp + l, piedi - 1.6 - q.su - q.punta, q.avanti + 6], 1.8, z.pelle);
     if (m === "brache_corte") veste(0, 0.8, gr + 1.6, gr + 1.4, c);
     if (m === "pantaloni_larghi") veste(0, 1.3, gr + 1.8, gr + 2, c);
-    return;
+    return stinco;
   }
   veste(0, 2, gr + 0.2, gr - 0.9, z.pelle, pelo);
   tubo(g, tacco, gr - 0.4, punta, gr - 0.7, volpe ? z.pelle2 : z.pelle);
@@ -177,30 +178,41 @@ function gamba(g: Figura, l: Lato) {
     const [ax, ay] = g.pr(lungo(alto - 0.12)), [bx, by] = g.pr(lungo(alto + 0.18)), n = Math.hypot(bx - ax, by - ay) || 1, w = (gr + 1) * SCALA, ox = (-(by - ay) / n) * w, oy = ((bx - ax) / n) * w;
     poligono(t, [[ax - ox, ay - oy], [ax + ox, ay + oy], [bx + ox, by + oy], [bx - ox, by - oy]], sc);
   }
+  return stinco;
 }
 
 // ── Busto ─────────────────────────────────────────────────────
 
-// Prepara una volta sola le misure del vestito, riga per riga
-function righeBusto(s: Strati): { w: Float32Array; fine: number } {
-  const w = new Float32Array(120);
+// Trova il colore che prevale ai lati di una riga: è la stoffa che continua sulla schiena
+function coloreRetro(px: Uint8Array, y: number, w: number): number {
+  const conta = new Map<number, number>(), r = y * LARGHEZZA + 40;
+  for (let x = -Math.ceil(w); x <= w; x++) { const c = px[r + x]; if (c > 1 && Math.abs(x) >= w * 0.45 && Math.abs(x) < w - 0.5) { const b = c - ((c - 2) % 6); conta.set(b, (conta.get(b) ?? 0) + 1); } }
+  return [...conta].sort((a, b) => b[1] - a[1])[0]?.[0] ?? leggi(px, -Math.max(1, w - 2.4), y);
+}
+
+export type Righe = { w: Float32Array; retro: Uint8Array; fine: number };
+
+// Prepara una volta sola le misure del vestito e il colore della schiena, riga per riga
+function righeBusto(s: Strati): Righe {
+  const w = new Float32Array(120), retro = new Uint8Array(120);
   let fine = 0;
-  for (let y = 0; y < 108; y++) { w[y] = larghezza(s.corpo, y); if (w[y]) fine = y; }
-  return { w, fine };
+  for (let y = 0; y < 108; y++) { w[y] = larghezza(s.corpo, y); if (w[y]) { fine = y; retro[y] = coloreRetro(s.corpo, y, w[y]); } }
+  return { w, retro, fine };
 }
 
 // Disegna busto e vesti; davanti usa il ritratto, dietro il colore dei fianchi
-function busto(g: Figura, righe: { w: Float32Array; fine: number }) {
+function busto(g: Figura, righe: Righe) {
   const { z, p, s } = g, { spalla, anca, ls, la, piedi } = z, grasso = quanto(z, "grasso"), giro = Math.sin(p.fase * TAU) * 0.16 * p.corsa;
   const ang = (y: number) => g.ang + giro * tra(1, -0.7, (y - spalla) / (anca - spalla)), lembo = anca + 3, apertura = Math.abs(piede(p, z.piedi - anca, 1).avanti);
   // Sceglie il colore di un punto: i dettagli tengono il loro tono, la stoffa prende la luce
   const colore = (x: number, y: number, davanti: boolean) => {
-    const w = righe.w[Math.round(y)], limite = Math.max(1, w - 2.4), lato = leggi(s.corpo, -limite, y);
+    const w = righe.w[Math.round(y)], limite = Math.max(1, w - 2.4), lato = righe.retro[Math.round(y)];
     if (davanti && y > anca + 4 && Math.abs(x) < w - 3 && !s.corpo[Math.round(y) * LARGHEZZA + 40 + Math.round(x)]) return -1; // spacco della veste
-    const c = davanti ? leggi(s.corpo, Math.max(-limite, Math.min(limite, x)), y) : lato;
+    if (!davanti) { const orlo = leggi(s.corpo, -limite, y); return lato ? (orlo === lato ? 1000 + lato : lato) : -1; }
+    const c = leggi(s.corpo, Math.max(-limite, Math.min(limite, x)), y);
     if (c < 2) return c ? 1001 : -1;
     const tn = (c - 2) % 6, base = c - tn;
-    if (tn === 0 || (davanti && (base !== lato - ((lato - 2) % 6) && w > 4))) return 1000 + c;
+    if (tn === 0 || (base !== lato && w > 4)) return 1000 + c;
     return base;
   };
   const largo = (y: number) => righe.w[Math.round(y)];
@@ -272,6 +284,59 @@ function braccio(g: Figura, l: Lato) {
     const [x, y] = g.pr([a[0] + l, a[1] - 1, a[2]]);
     ellisse(t, x, y, (gr + 1.9) * SCALA, (gr + 0.7) * SCALA, z.ferro);
     if (s === "orco") for (const d of [-2, 3]) ciuffoCorpo(g, [a[0] + l * d, a[1] - 5, a[2]], [a[0] + l * (d + 1), a[1] - 8, a[2]], [a[0] + l * (d + 3), a[1] - 11, a[2]], 2, z.bianco);
+  }
+}
+
+// Disegna su un braccio cicatrici, tatuaggi, bracciale o anello: così si vedono da ogni lato e seguono il movimento
+function segniBraccio(g: Figura, l: Lato) {
+  const { z } = g, [a, q, m] = puntiBraccio(g, l), k = manica(z) === "corta" ? 0.72 : 0.5, tipo = z.a.accessorio;
+  const alto: V = [tra(a[0], q[0], k), tra(a[1], q[1], k) + 2, tra(a[2], q[2], k)], basso: V = [tra(q[0], m[0], 0.28), tra(q[1], m[1], 0.28), tra(q[2], m[2], 0.28)];
+  const punto = g.pr(manica(z) === "corta" ? basso : alto), zona: Scena = { ...z, zone: { braccia: (l < 0 ? [punto, undefined] : [undefined, punto]) as Punto[] } };
+  disegnaInchiostri(zona, false); disegnaCicatrici(zona, false);
+  if (tipo === "bracciale" && l < 0) {
+    // Fascia di metallo attorno al polso, sopra maniche e guanti, con la pietra verso chi guarda
+    const v = (n: number): V => [tra(q[0], m[0], n), tra(q[1], m[1], n), tra(q[2], m[2], n)], [x, y] = g.pr(v(0.74));
+    const [ax, ay] = g.pr(v(0.6)), [bx, by] = g.pr(v(0.86)), n = Math.hypot(bx - ax, by - ay) || 1, w = (z.gr + 0.3) * SCALA, ox = (-(by - ay) / n) * w, oy = ((bx - ax) / n) * w, sx = ((bx - ax) / n) * 2, sy = ((by - ay) / n) * 2;
+    poligono(z.t, [[x - ox - sx, y - oy - sy], [x + ox - sx, y + oy - sy], [x + ox + sx, y + oy + sy], [x - ox + sx, y - oy + sy]], tono(z, "metallo"), { scuro: -0.15 });
+    gioiello(z, "gemma_grande", x, y);
+  }
+  if (tipo === "anello" && l > 0) { const [x, y] = g.pr([m[0], m[1] + 2.5, m[2]]); gioiello(z, "anello_grande", x, y); }
+}
+
+// Disegna cicatrici e tatuaggi su una gamba, dove i vestiti la lasciano scoperta
+function segniGamba(g: Figura, dove: Punto) {
+  const zona: Scena = { ...g.z, zone: { gambe: [dove] } };
+  disegnaInchiostri(zona, false); disegnaCicatrici(zona, false);
+}
+
+// Disegna collana, spilla o fibbia attorno al busto: davanti il gioiello, dietro la sua chiusura
+function gioielliBusto(g: Figura) {
+  const { z } = g, { t, spalla, anca, ls, la, vita } = z, tipo = z.a.accessorio, m = tono(z, "metallo"), giro = z.s === "batrace" ? 2.5 : 0;
+  // Punto sulla superficie del busto a un certo angolo: 0 è il petto, mezzo giro è la schiena
+  const sul = (a: number, y: number, w: number): V => [Math.sin(a) * w, y - g.su(y), Math.cos(a) * Math.min(w, ls) * 0.86 + chinata(g, y)];
+  // Disegna un filo di metallo lungo il busto, solo dove guarda chi gioca
+  const filo = (da: number, ad: number, y: (a: number) => number, w: (a: number) => number) => {
+    let prima: Punto | null = null;
+    for (let i = 0; i <= 40; i++) {
+      const a = tra(da, ad, i / 40), v = sul(a, y(a), w(a)), p = g.dep([Math.sin(a), 0, Math.cos(a)]) > -0.05 ? g.pr(v) : null;
+      if (p && prima) linea({ ...z, t }, prima, p, m + (i % 3 ? 4 : 2));
+      prima = p;
+    }
+  };
+  // Mette un gioiello in un punto del busto se è rivolto verso chi guarda
+  const metti = (nome: string, a: number, y: number, w: number) => { if (g.dep([Math.sin(a), 0, Math.cos(a)]) > 0.12) { const [x, yy] = g.pr(sul(a, y, w)); gioiello({ ...z, t }, nome, x, yy); } };
+  if (tipo === "collana") {
+    const alto = spalla + 1 + giro, davanti = spalla + 7 + giro;
+    filo(-Math.PI, Math.PI, (a) => tra(alto, davanti, Math.max(0, Math.cos(a)) ** 2), (a) => tra(ls * 0.8, ls * 0.62, Math.max(0, Math.cos(a))));
+    metti("pendente_grande", 0, davanti + 2, ls); metti("gemma_grande", Math.PI, spalla + 9, ls);
+  } else if (tipo === "spilla") {
+    // La catenella passa sopra la spalla e arriva dietro
+    filo(-0.65, -Math.PI + 0.65, (a) => spalla + 4 - Math.sin(-a) * 3 + giro * 0.4, () => ls * 0.95);
+    metti("spilla_grande", -0.65, spalla + 5 + giro * 0.4, ls); metti("gemma_grande", -Math.PI + 0.65, spalla + 5, ls);
+  } else if (tipo === "fibbia") {
+    const w = Math.max(la, vita) + 1.6;
+    filo(-Math.PI, Math.PI, () => anca - 1, () => w);
+    metti("fibbia_grande", 0, anca - 1, w); metti("gemma_grande", Math.PI, anca - 1, w);
   }
 }
 
@@ -397,10 +462,11 @@ function sporgenze(g: Figura) {
   if (!bestiale(s) && Math.abs(sn) > 0.35) { const d = quanto(z, "naso_dim"), [x, y] = T([0, ty + 5.6, rx * 0.86 + d * 0.8]); ellisse(t, x, y, (1.4 + d) * k, (1.6 + d) * k, z.pelle); }
 }
 
-// Disegna gli occhi sporgenti dei Batraci
-function occhiRana(g: Figura) {
+// Disegna gli occhi sporgenti dei Batraci: prima della cresta quelli dietro, dopo quelli davanti
+function occhiRana(g: Figura, davanti: boolean) {
   const { z, p } = g, { t, ty } = z, q = (0.75 + quanto(z, "occhi_dim") * 0.5) * SCALA, perProf = [...LATI].sort((a, b) => g.dep([a * 9, 0, 0], g.testa) - g.dep([b * 9, 0, 0], g.testa));
   for (const l of perProf) {
+    if (g.dep([l * 9, 0, 3], g.testa) > 0 !== davanti) continue;
     const [x, y] = g.pr([l * 9, ty - 9, 3], g.testa, 0);
     ellisse(t, x, y, 7 * q, 6.6 * q, z.pelle);
     // Lo sguardo sta a metà tra il davanti e il lato, come nelle rane vere
@@ -408,7 +474,8 @@ function occhiRana(g: Figura) {
     if (vede < 0.05) continue;
     const ex = x + a * 3.6 * q, w = 4.6 * q * Math.max(0.5, vede);
     if (p.chiusi) { for (let k = -Math.round(w); k <= w; k++) pixel(t, ex + k, y + 2, z.pelle); continue; }
-    ellisse(t, ex, y + 0.5, w, 4.4 * q, iride({ ...z, t: g.t }, l));
+    ellisse(t, ex, y + 0.5, w * 1.09, 4.8 * q, z.bianco + 4, { piatto: true });
+    ellisse(t, ex, y + 0.5, w * 0.9, 3.9 * q, iride({ ...z, t: g.t }, l), { bordo: false, scuro: -0.14 });
     if (quanto(z, "opacita", 0) <= 0.6) { const n = Math.round(w * 0.5); for (let k = -n; k <= n; k++) { pixel(t, ex + k, y + 1, 1); if (Math.abs(k) < n) pixel(t, ex + k, y, 1); } pixel(t, ex - n, y - 2, z.bianco + 5); pixel(t, ex - n + 1, y - 2, z.bianco + 5); }
   }
 }
@@ -567,9 +634,11 @@ function copricapo(g: Figura) {
   if (!m || m === "nessuno") return;
   const c = tono(z, "testa_colore");
   if (m === "bandana") {
-    const y = z.s === "batrace" ? ty - 1 : ty - 5;
-    superficie(g, y - 3, y + 1, () => g.testa, () => ({ w: rx + 1.6, d: rx + 1.6, avanti: 0 }), () => c);
-    if (Math.cos(g.testa) < 0.6) for (const d of [0, 3]) ciuffo(g, [0, y - 1, -rx], [3 + d, y + d, -rx - 4], [5 - d, y + 9 + d, -rx - 4], 2.2, c);
+    // Ai Batraci copre tutta la testa fino agli occhi, che le stanno sopra; agli altri cinge la fronte
+    const rana = z.s === "batrace", y = rana ? ty - 2 : ty - 5, tondo = (r: number) => ({ w: r, d: r, avanti: 0 });
+    if (rana) superficie(g, ty - ry - 1, y, () => g.testa, (v) => tondo((rx + 1.2) * Math.sqrt(Math.max(0.05, 1 - ((v - ty) / (ry + 1.2)) ** 2))), () => c);
+    superficie(g, y - (rana ? 2 : 4), y + 1, () => g.testa, () => tondo(rx + 1.6), (_x, v) => (rana && v < y - 0.6 ? 1000 + c + 4 : c));
+    if (Math.cos(g.testa) < 0.8) for (const d of [0, 3]) ciuffo(g, [0, y - 1, -rx], [3 + d, y + d, -rx - 4], [5 - d, y + 10 + d, -rx - 4], 3, c);
   } else if (m === "cappuccio") {
     superficie(g, ty - ry - 5, spalla + 3, () => g.testa, (y) => { const n = (y - ty + 1) / (ry + 5), r = (rx + 4.5) * Math.sqrt(Math.max(0.12, 1 - Math.min(0.9, n * n))); return { w: r, d: r, avanti: -1 }; },
       (_, y, davanti, a) => (davanti && (Math.atan2(Math.sin(a), Math.cos(a)) / 1.08) ** 2 + ((y - ty - 3) / (ry - 1.5)) ** 2 < 1 ? -1 : c));
@@ -583,7 +652,7 @@ function copricapo(g: Figura) {
 
 // ── Composizione ──────────────────────────────────────────────
 
-export type Modello = { s: Strati; righe: { w: Float32Array; fine: number } };
+export type Modello = { s: Strati; righe: Righe };
 
 // Prepara una volta sola ciò che non cambia da un fotogramma all'altro
 export function creaModello(specie: Specie, aspetto: Aspetto): Modello {
@@ -612,16 +681,13 @@ export function disegnaCorpo(m: Modello, ang: number, p: Posa): Tela {
   if (!voltato) schiena();
   const lontano: Lato = sin > 0 ? 1 : -1, vicino = -lontano as Lato, profilo = Math.abs(sin) > 0.3;
   if (!voltato) for (const c of capelli.filter((x) => x.d < -4).sort(perProfondita)) c.f();
-  if (profilo) braccio(g, lontano);
+  if (profilo) { braccio(g, lontano); segniBraccio(g, lontano); }
   const ordine = (l: Lato) => g.dep([l * z.la * 0.5, 0, piede(p, piedi - anca, l).avanti * 0.4]);
-  for (const l of [...LATI].sort((a, b) => ordine(a) - ordine(b))) gamba(g, l);
+  for (const l of [...LATI].sort((a, b) => ordine(a) - ordine(b))) segniGamba(g, gamba(g, l));
   busto(g, m.righe);
-  if (!profilo) braccio(g, lontano);
-  braccio(g, vicino);
-  // Segni e gioielli sulle braccia, solo quando sono rivolte a chi guarda
-  const punti = LATI.map((l) => puntiBraccio(g, l)), zs: Scena = { ...z, cx: CX, gr: z.gr * SCALA, zone: { braccia: punti.map(([a, q]) => g.pr([(a[0] + q[0]) / 2, (a[1] + q[1]) / 2 + 2, (a[2] + q[2]) / 2])) }, polsi: punti.map((q) => g.pr(q[2])) };
-  if (!profilo) { disegnaInchiostri(zs, false); disegnaCicatrici(zs, false); if (z.a.accessorio === "anello" || z.a.accessorio === "bracciale") disegnaAccessorio(zs); }
-  if (voltato) schiena();
+  if (!profilo) { braccio(g, lontano); segniBraccio(g, lontano); }
+  braccio(g, vicino); segniBraccio(g, vicino);
+  if (voltato) { gioielliBusto(g); schiena(); }
 
   // Testa: prima ciò che sta dietro, poi il volto, poi ciò che sta davanti
   {
@@ -633,14 +699,16 @@ export function disegnaCorpo(m: Modello, ang: number, p: Posa): Tela {
     if (dietro) sporgenze(g);
     for (const l of LATI) if (!vicine(l)) orecchini[l < 0 ? 0 : 1] = orecchio(g, l);
     spostata(g, cxTesta, () => volto(g));
-    if (z.s === "batrace") { ellissePancia(g); occhiRana(g); }
+    if (z.s === "batrace") { ellissePancia(g); spostata(g, cxTesta, () => copricapo(g)); occhiRana(g, false); }
     if (!dietro) sporgenze(g);
     spostata(g, cxTesta, () => barba(g));
     if (alte) for (const l of LATI) if (vicine(l)) orecchini[l < 0 ? 0 : 1] = orecchio(g, l);
     for (const c of dopo) c.d === 0 ? spostata(g, cxTesta, c.f) : c.f();
+    if (z.s === "batrace") occhiRana(g, true);
     if (!alte) for (const l of LATI) if (vicine(l)) orecchini[l < 0 ? 0 : 1] = orecchio(g, l);
     if (z.s === "elfo" && z.a.testa !== "cappuccio") for (const l of LATI) if (!vicine(l) && !dietro && g.dep([l * rx, 0, 0], g.testa) > -4) orecchio(g, l);
-    spostata(g, cxTesta, () => copricapo(g));
+    if (z.s !== "batrace") spostata(g, cxTesta, () => copricapo(g));
+    if (!voltato) gioielliBusto(g);
     gioielliTesta(g, orecchini);
   }
 
@@ -668,17 +736,20 @@ function ellissePancia(g: Figura) {
   ellisse(g.t, x, y, 11 * SCALA * Math.max(0.45, Math.cos(g.testa)), 3.6 * SCALA, z.pelle2, { bordo: false });
 }
 
-// Disegna orecchini e diadema con il simbolo del segno
+// Disegna orecchini e diadema del segno: il diadema gira attorno alla testa e ha una pietra anche dietro
 function gioielliTesta(g: Figura, orecchini: V[]) {
-  const { z } = g, { t, ty, rx } = z, tipo = z.a.accessorio, m = tono(z, "metallo"), p = tono(z, "pietra");
+  const { z } = g, { t, ty, rx } = z, tipo = z.a.accessorio, m = tono(z, "metallo");
   if (tipo === "orecchino" || tipo === "due_orecchini") for (const l of tipo === "orecchino" ? ([1] as Lato[]) : LATI) {
     const v = orecchini[l < 0 ? 0 : 1];
     if (!v || g.dep([l * rx, 0, 0], g.testa) < -4) continue;
-    const [x, y] = g.pr(v, g.testa, 0); for (let i = 0; i < 2; i++) { pixel(t, x + i, y, m + 4); pixel(t, x + i, y + 1, p + 4); pixel(t, x + i, y + 2, m + 2); }
+    const [x, y] = g.pr(v, g.testa, 0); gioiello(z, "orecchino_grande", x + l * Math.cos(g.testa), y + 2);
   }
-  if (tipo === "diadema") for (let i = 0; i < 60; i++) {
-    const a = (i / 60) * TAU, v: V = [Math.sin(a) * (rx + 1.4), ty - 5, Math.cos(a) * (rx + 1.4)];
+  if (tipo !== "diadema") return;
+  const y0 = z.a.testa === "bandana" ? ty - 9 : ty - 5, r = rx * Math.sqrt(1 - ((y0 - ty) / z.ry) ** 2) + (z.s === "batrace" ? 1.2 : 2.4);
+  for (let i = 0; i < 90; i++) {
+    const a = (i / 90) * TAU, v: V = [Math.sin(a) * r, y0, Math.cos(a) * r];
     if (g.dep(v, g.testa) < 0) continue;
-    const [x, y] = g.pr(v, g.testa, 0); pixel(t, x, y, m + 4); if (i === 0) { pixel(t, x, y + 1, p + 4); pixel(t, x, y - 1, m + 4); }
+    const [x, y] = g.pr(v, g.testa, 0); pixel(t, x, y, m + 4); pixel(t, x, y + 1, m + 2);
   }
+  for (const [d, nome] of [[r, "gemma_grande"], [-r, "gemma"]] as [number, string][]) if (g.dep([0, 0, d], g.testa) > 2) { const [x, y] = g.pr([0, y0, d], g.testa, 0); gioiello(z, nome, x, y); }
 }

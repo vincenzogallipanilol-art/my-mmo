@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { IconaInstalla } from "@/components/UI/IconeMarchio";
 import { useOrizzontale } from "@/src/schermo";
 
 const GOLD = "#D4AF37";
@@ -76,7 +76,7 @@ export function BottoneInstalla() {
     <View style={[s.angolo, orizzontale && { alignItems: "flex-start" }]} pointerEvents="box-none">
       {!fatta && (
         <Pressable style={[s.btn, pronta && s.btnPronto]} onPress={installa} accessibilityRole="button" accessibilityLabel="Installa l'app">
-          <Ionicons name="download-outline" size={18} color={pronta ? "#120E05" : GOLD} />
+          <IconaInstalla size={18} color={pronta ? "#120E05" : GOLD} />
           <Text style={[s.btnTxt, pronta && { color: "#120E05" }]}>Installa</Text>
         </Pressable>
       )}

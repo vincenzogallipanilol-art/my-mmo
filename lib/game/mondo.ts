@@ -14,6 +14,7 @@ export const CASELLA_PX = 56;                 // pixel disegnati per casella: st
 export const GRANA = CASELLA_PX / TILE_SIZE;  // pixel disegnati per ogni unità del mondo
 export const ZONA = 16;                       // caselle per lato di una zona
 const ZONE_IN_MEMORIA = 160;
+const NEMICI_PER_ZONA = 0.1;                  // probabilità che una zona abbia un nemico: 75% in meno di prima (0.4)
 
 // Un elemento della mappa: tipo, variante e punto d'appoggio in pixel disegnati
 export type Oggetto = { tipo: Tipo; variante: number; x: number; y: number };
@@ -22,13 +23,13 @@ export type Tana = { x: number; y: number; tipo: string };
 export type Zona = { caselle: Uint8Array; oggetti: Oggetto[]; tane: Tana[]; bioma: number };
 
 type Voce = [Tipo, number[], number]; // tipo, varianti, probabilità per casella
-type Natura = { alberi: number[]; rado: number; fitto: number; soglia: number; ostacoli: Voce[]; bassi: Voce[]; monte: number };
+export type Natura = { alberi: number[]; rado: number; fitto: number; soglia: number; ostacoli: Voce[]; bassi: Voce[]; monte: number };
 
 const SOTTOBOSCO: Voce[] = [["tronco", [0, 1, 2], 0.012], ["masso", [0, 1, 2], 0.01], ["roccia", [0, 1, 3], 0.018], ["cespuglio", [0, 1, 2, 3, 4], 0.04], ["ceppo", [0], 0.006]];
 const PRATO: Voce[] = [["erba", [0, 1, 2], 0.3], ["fiori", [0, 1, 2], 0.1], ["felce", [0, 1, 2], 0.05], ["sassi", [0, 1], 0.03], ["funghi", [0], 0.012]];
 
 // Cosa cresce in ogni bioma: alberi radi e a boschetti, ostacoli e piante basse
-const NATURA: Natura[] = [
+export const NATURA: Natura[] = [
   { alberi: [0], rado: 0, fitto: 0, soglia: 1, ostacoli: [], bassi: [], monte: 0 },
   // 1 Deserto caldo: sabbia rossa, rocce, qualche cactus e pochissimo altro
   { alberi: [8], rado: 0.0012, fitto: 0, soglia: 1, ostacoli: [["cactus", [0, 1, 2], 0.01], ["roccia", [4, 5], 0.012], ["masso", [3], 0.006]], bassi: [["sassi", [2], 0.035], ["erba", [3, 4], 0.014]], monte: 2 },
@@ -190,7 +191,7 @@ function creaZona(zc: number, zr: number): Zona {
   // Qualche nemico lontano dalle piazze: draugr nelle terre fredde e nelle paludi, banditi altrove
   sfuma(C0 + ZONA / 2, R0 + ZONA / 2, pesi);
   const bioma = pesi.indexOf(Math.max(...pesi)), freddo = [2, 9, 10, 11, 12].includes(bioma);
-  if (a() < 0.4) for (let prova = 0; prova < 6; prova++) {
+  if (a() < NEMICI_PER_ZONA) for (let prova = 0; prova < 6; prova++) {
     const r = Math.floor(a() * ZONA), c = Math.floor(a() * ZONA);
     if (!libera(r, c) || insediamentoVicino(C0 + c, R0 + r)) continue;
     tane.push({ x: (C0 + c + 0.5) * TILE_SIZE, y: (R0 + r + 0.5) * TILE_SIZE, tipo: freddo ? "draugr" : "bandit" });

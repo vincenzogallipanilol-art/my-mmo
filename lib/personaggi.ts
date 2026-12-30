@@ -1,5 +1,7 @@
 import { supabase } from "./supabase";
-import { EquipSlots, ItemInventario } from "./data/items";
+import { EquipSlots, ItemInventario, fetchItemsFromSupabase } from "./data/items";
+import { fetchRazzeFromSupabase } from "./data/razze";
+import { limitaVitali } from "@/components/Condivisi/Formulario";
 import { equipIniziale } from "./data/vestitiIniziali";
 import type { IdClasse } from "./data/classi";
 import type { Aspetto } from "./data/aspetto";
@@ -110,6 +112,16 @@ const inAttesa    = new Map<string, number>();
 const code        = new Map<string, Promise<unknown>>();
 const ascoltatori = new Map<string, Set<Ascoltatore>>();
 
+// Personaggi letti con HP, mana o vigore oltre il massimo: la prossima scrittura corregge anche il dato salvato
+const daCorreggere = new Set<string>();
+
+// Riporta nei limiti un personaggio arrivato dal server e ricorda se il dato salvato va corretto
+function controlla(pgId: string, dati: Personaggio): Personaggio {
+  const limitato = limitaVitali(dati);
+  if (limitato !== dati) daCorreggere.add(pgId);
+  return limitato;
+}
+
 // Avvisa le schermate che il personaggio è cambiato
 function notifica(pgId: string, p: Personaggio | null) {
   ascoltatori.get(pgId)?.forEach((cb) => cb(p));
@@ -131,8 +143,9 @@ function applicaDalServer(pgId: string, dati: Personaggio, versione: number) {
   if (versione <= (versioni.get(pgId) ?? 0)) return;
   versioni.set(pgId, versione);
   if ((inAttesa.get(pgId) ?? 0) > 0) return;
-  statoLocale.set(pgId, dati);
-  notifica(pgId, dati);
+  const limitato = controlla(pgId, dati);
+  statoLocale.set(pgId, limitato);
+  notifica(pgId, limitato);
 }
 
 // ── Slot attivo ───────────────────────────────────────────────
@@ -151,16 +164,18 @@ export async function setSlotAttivo(uid: string, pgId: string | null): Promise<v
 }
 
 // ── Personaggi ────────────────────────────────────────────────
-// Legge tutti i personaggi dell'utente
+// Legge tutti i personaggi dell'utente; oggetti e razze servono per i massimi reali e l'elemento
 export async function getPersonaggi(uid: string): Promise<Personaggio[]> {
   const { data, error } = await supabase
     .from("mmo_personaggi").select("id, dati, versione").eq("uid", uid).order("creato_il");
   if (error) throw error;
+  if (data?.length) await Promise.all([fetchItemsFromSupabase(), fetchRazzeFromSupabase()]).catch(() => {});
   return (data ?? []).map((r) => {
     if ((inAttesa.get(r.id) ?? 0) > 0) return statoLocale.get(r.id) ?? (r.dati as Personaggio);
     versioni.set(r.id, r.versione);
-    statoLocale.set(r.id, r.dati as Personaggio);
-    return r.dati as Personaggio;
+    const limitato = controlla(r.id, r.dati as Personaggio);
+    statoLocale.set(r.id, limitato);
+    return limitato;
   });
 }
 
@@ -169,7 +184,7 @@ export async function getPersonaggio(uid: string, pgId: string): Promise<Persona
   const { data, error } = await supabase
     .from("mmo_personaggi").select("dati").eq("uid", uid).eq("id", pgId).maybeSingle();
   if (error) throw error;
-  return (data?.dati as Personaggio) ?? null;
+  return data?.dati ? controlla(pgId, data.dati as Personaggio) : null;
 }
 
 // Salva un personaggio intero (creazione)
@@ -181,7 +196,7 @@ export async function salvaPersonaggio(uid: string, personaggio: Personaggio): P
   versioni.set(personaggio.id, 1);
 }
 
-// Aggiorna solo i campi indicati: prima a schermo, poi sul server
+// Aggiorna solo i campi indicati: prima a schermo, poi sul server. HP, mana e vigore non superano mai il massimo
 export async function aggiornaPersonaggio(
   uid: string,
   pgId: string,
@@ -189,7 +204,12 @@ export async function aggiornaPersonaggio(
 ): Promise<void> {
   const locale = statoLocale.get(pgId);
   if (locale) {
-    const nuovo = { ...locale, ...updates };
+    const unito = { ...locale, ...updates };
+    const nuovo = limitaVitali(unito);
+    if (nuovo.hp     !== unito.hp)     updates = { ...updates, hp: nuovo.hp };
+    if (nuovo.mana   !== unito.mana)   updates = { ...updates, mana: nuovo.mana };
+    if (nuovo.vigore !== unito.vigore) updates = { ...updates, vigore: nuovo.vigore };
+    if (daCorreggere.delete(pgId)) updates = { ...updates, hp: nuovo.hp, mana: nuovo.mana, vigore: nuovo.vigore };
     statoLocale.set(pgId, nuovo);
     notifica(pgId, nuovo);
   }

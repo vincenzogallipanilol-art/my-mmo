@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, memo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, memo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Alert, ActivityIndicator,
@@ -11,6 +11,8 @@ import {
   TIPO_BADGE, OBIETTIVO_ICONA,
 } from "@/lib/data/Quest";
 import type { Quest } from "@/lib/data/Quest";
+import { adattaQuest } from "@/lib/data/accoglienza";
+import { checkLevelUp } from "@/components/Condivisi/Formulario";
 import {
   puoAccettareQuest,
   accettaQuestUpdate,
@@ -218,13 +220,15 @@ const QuestCardCompletata = memo(function QuestCardCompletata({ quest }: { quest
 export default function Quest() {
   const { personaggio, aggiornaStat } = useAuth();
   const [tabQ, setTabQ] = useState<TabQ>("disponibili");
-  const [quests, setQuests] = useState<Quest[]>([]);
+  const [questBase, setQuestBase] = useState<Quest[]>([]);
+  // La prima missione cambia persona e città in base alla razza
+  const quests = useMemo(() => adattaQuest(questBase, personaggio?.id_razza ?? ""), [questBase, personaggio?.id_razza]);
   const [caricando, setCaricando] = useState(true);
 
   // Fetch quests da Supabase al mount
   useEffect(() => {
     fetchQuestsFromSupabase().then(q => {
-      setQuests(q);
+      setQuestBase(q);
       setCaricando(false);
     });
   }, []);
@@ -289,7 +293,8 @@ export default function Quest() {
         {
           text: "RISCUOTI",
           onPress: async () => {
-            await aggiornaStat(riscuotiPremioUpdate(pg, quest));
+            const premio = riscuotiPremioUpdate(pg, quest);
+            await aggiornaStat({ ...premio, ...checkLevelUp({ ...pg, ...premio }) });
           },
         },
       ]

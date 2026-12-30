@@ -14,10 +14,12 @@ import {
   getMaestria,
   MAESTRIA_COLORE,
   puoSbloccare,
+  LIVELLO_ELEMENTO,
   calcolaElementoSuggerito,
   sbloccaElementoUpdate,
   type SlotElemento,
 } from "@/lib/data/elementi";
+import { getElementoNascita } from "@/lib/data/razze";
 import { norm, useOrizzontale } from "@/src/schermo";
 import { Griglia } from "@/components/UI/Adattivi";
 
@@ -87,6 +89,7 @@ export default function ElementiTab({ personaggio: p, aggiornaStat }: ElementiTa
   const elem1 = slot1 ? getElementoById(slot1.elemento_id) : null;
   const elem2 = slot2 ? getElementoById(slot2.elemento_id) : null;
 
+  const nascita = getElementoNascita(p.id_razza);
   const sblocco = puoSbloccare(p);
   const suggerito = sblocco ? calcolaElementoSuggerito(p) : null;
 
@@ -104,6 +107,21 @@ export default function ElementiTab({ personaggio: p, aggiornaStat }: ElementiTa
 
   return (
     <View style={{ gap: norm(16) }}>
+
+      {/* ── Elemento della razza e spiegazione dello sblocco ── */}
+      {nascita ? (
+        <View style={[s.nascita, { borderColor: nascita.colore }]}>
+          <Text style={s.elemEmoji}>{nascita.emoji}</Text>
+          <View style={{ flex: 1, gap: norm(2) }}>
+            <Text style={[s.nascitaNome, { color: nascita.colore }]}>
+              {[nascita.nome, nascita.segno].filter(Boolean).join("  ·  ")}
+            </Text>
+            <Text style={s.nascitaTxt}>
+              Elemento di nascita di {p.nome_razza}.{slot1 || sblocco ? "" : ` La magia elementale si sceglie al livello ${LIVELLO_ELEMENTO}.`}
+            </Text>
+          </View>
+        </View>
+      ) : null}
 
       {/* ── Pannello Sblocco Lv 10 ── */}
       {sblocco && (
@@ -207,6 +225,13 @@ export default function ElementiTab({ personaggio: p, aggiornaStat }: ElementiTa
 
 const s = StyleSheet.create({
   sectionLabel: { color: "#555", fontSize: norm(9), fontWeight: "800", letterSpacing: 1.5, marginBottom: norm(6) },
+
+  nascita: {
+    flexDirection: "row", alignItems: "center", gap: norm(12),
+    backgroundColor: PANEL, borderRadius: 10, borderWidth: 1.5, padding: norm(12),
+  },
+  nascitaNome: { fontWeight: "800", fontSize: norm(13) },
+  nascitaTxt:  { color: "#999", fontSize: norm(11), lineHeight: norm(16) },
 
   elemTopRow: { flexDirection: "row", justifyContent: "space-between", gap: norm(12) },
   elemSlot: {

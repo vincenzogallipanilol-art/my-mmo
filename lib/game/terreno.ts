@@ -15,7 +15,7 @@ const NODI = RIQUADRO / PASSO + 3;
 const SUOLO = 0, CHIAZZA = 1, STERRATO = 2, SELCIATO = 3, LASTRE = 4, CORNICE = 5, ACQUA = 6, PONTE = 7;
 
 // Colori di ogni bioma: suolo, chiazze (terra, muschio, dune, ghiaccio) e quante chiazze ci sono
-const COLORI: [string, string, number][] = [
+export const COLORI: [string, string, number][] = [
   ["3c4a4a 5a6660 857f66 a89d78 c6bb92 e0d8b2", "3c4a4a 5a6660 857f66 a89d78 c6bb92 e0d8b2", 0],
   ["4a1c1e 6e2a24 94402c b25638 c97045 e29c62", "5c2422 80382a a55234 c06c40 d4874f ecb070", 0.42],
   ["4c4440 6c6256 8f8470 aa9f86 c0b698 dad2b2", "3d4038 565a4a 737660 8e9076 a6a68a c4c4a6", 0.34],

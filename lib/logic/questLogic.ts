@@ -195,6 +195,9 @@ export function riscuotiPremioUpdate(
     ...(quest.premio_diamanti > 0
       ? { diamanti: (pg.diamanti ?? 0) + quest.premio_diamanti }
       : {}),
+    ...(quest.sblocca_npc && !pg.npc_parlati?.includes(quest.sblocca_npc)
+      ? { npc_parlati: [...(pg.npc_parlati ?? []), quest.sblocca_npc] }
+      : {}),
   };
 }
 

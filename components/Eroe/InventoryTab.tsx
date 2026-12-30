@@ -7,7 +7,7 @@ import {
   TextInput,
 } from "react-native";
 import type { Personaggio } from "@/lib/personaggi";
-import { ITEMS, RARITA_COLOR, SLOT_MAP, getCategoriaIcon } from "@/lib/data/items";
+import { ITEMS, RARITA_COLOR, SLOT_MAP, getIconaItem } from "@/lib/data/items";
 import type { Item } from "@/lib/data/items";
 import { formatBonus, formatNum } from "@/components/Condivisi/Formulario";
 import { norm } from "@/src/schermo";
@@ -234,7 +234,7 @@ export default function InventoryTab({ personaggio: p, onSelectItem }: Inventory
               {/* QTY + emoji */}
               <View style={s.colQty}>
                 <View style={s.iconWrap}>
-                  <Text style={s.iconEmoji}>{getCategoriaIcon(item.categoria)}</Text>
+                  <Text style={s.iconEmoji}>{getIconaItem(item)}</Text>
                   <View style={s.qtyBadge}>
                     <Text style={s.qtyTxt}>×{slot.quantita}</Text>
                   </View>

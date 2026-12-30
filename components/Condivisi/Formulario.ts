@@ -8,6 +8,7 @@
 
 import { ITEMS } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
+import { getBonusClasse } from "@/lib/data/classi";
 import type { Personaggio } from "@/lib/personaggi";
 import type { DimensionValue } from "react-native";
 
@@ -17,11 +18,12 @@ import type { DimensionValue } from "react-native";
 
 /**
  * Calcola la soglia di EXP necessaria per passare al livello successivo.
- * Formula: livello corrente × 100.
+ * Formula: livello × 100 + 20 × (livello - 1)². Livelli 1-6: 100, 220, 380, 580, 820, 1100.
  * Usata in Home.tsx, HeaderRPG.tsx e ovunque si mostri la barra EXP.
  */
 export function calcolaExpMax(livello: number): number {
-  return Math.max(1, livello) * 100;
+  const l = Math.max(1, livello);
+  return l * 100 + 20 * (l - 1) ** 2;
 }
 
 /**
@@ -35,7 +37,7 @@ export function calcolaExpPerc(exp: number, livello: number, expMaxOverride?: nu
 }
 
 /**
- * Controlla se il personaggio ha raggiunto il livello successivo
+ * Controlla se il personaggio ha raggiunto uno o più livelli successivi
  * e restituisce lo stato aggiornato (livello, exp, hp_max, mana_max, vigore_max).
  * Tratta da personaggi.ts → checkLevelUp.
  */
@@ -43,12 +45,18 @@ export function checkLevelUp(p: Personaggio): Partial<Personaggio> {
   const soglia = calcolaExpMax(p.livello);
   if (p.exp < soglia) return { exp: p.exp, livello: p.livello };
 
-  const nuovoLivello = p.livello + 1;
-  const expAvanzata  = p.exp - soglia;
+  // Sale di tutti i livelli coperti dall'exp, così la barra non resta mai oltre il 100%
+  let nuovoLivello = p.livello;
+  let expAvanzata  = p.exp;
+  while (expAvanzata >= calcolaExpMax(nuovoLivello)) {
+    expAvanzata -= calcolaExpMax(nuovoLivello);
+    nuovoLivello++;
+  }
+  const saliti = nuovoLivello - p.livello;
 
-  const nuovoHpMax     = (p.hp_max     ?? 0) + 10;
-  const nuovoManaMax   = (p.mana_max   ?? 0) + 5;
-  const nuovoVigoreMax = (p.vigore_max ?? 0) + 5;
+  const nuovoHpMax     = (p.hp_max     ?? 0) + 10 * saliti;
+  const nuovoManaMax   = (p.mana_max   ?? 0) + 5 * saliti;
+  const nuovoVigoreMax = (p.vigore_max ?? 0) + 5 * saliti;
 
   // Bonus equipaggiamento — per ripristinare al massimo reale (base + equip)
   const bonusEquip = calcolaBonusEquip(p.equip);
@@ -95,21 +103,38 @@ export function calcolaBonusEquip(equip: EquipSlots): {
 }
 
 /**
- * Restituisce le statistiche totali del personaggio (base + bonus equip).
+ * Restituisce le statistiche totali del personaggio (base + bonus equip + bonus classe).
  * Usata ovunque si mostri il valore effettivo delle stat.
  */
 export function calcolaStatTotali(p: Personaggio) {
-  const bonus = calcolaBonusEquip(p.equip);
+  const bonus  = calcolaBonusEquip(p.equip);
+  const classe = getBonusClasse(p.archetipo);
   return {
-    for: (p.for ?? 0) + bonus.for,
-    int: (p.int ?? 0) + bonus.int,
-    vel: (p.vel ?? 0) + bonus.vel,
-    cos: (p.cos ?? 0) + bonus.cos,
-    luk: (p.luk ?? 0) + bonus.luk,
+    for: (p.for ?? 0) + bonus.for + classe.for,
+    int: (p.int ?? 0) + bonus.int + classe.int,
+    vel: (p.vel ?? 0) + bonus.vel + classe.vel,
+    cos: (p.cos ?? 0) + bonus.cos + classe.cos,
+    luk: (p.luk ?? 0) + bonus.luk + classe.luk,
     hp_max:     (p.hp_max     ?? 0) + bonus.hp,
     mana_max:   (p.mana_max   ?? 0) + bonus.mana,
     vigore_max: (p.vigore_max ?? 0) + bonus.vigore,
   };
+}
+
+/**
+ * Tiene HP, mana e vigore tra 0 e il massimo reale (base + equipaggiamento).
+ * Se gli oggetti equipaggiati non sono ancora caricati lascia tutto com'è, per non togliere punti veri.
+ * Usata in lib/personaggi.ts in lettura e in scrittura.
+ */
+export function limitaVitali(p: Personaggio): Personaggio {
+  const equipaggiati = Object.values(p.equip ?? {}).filter(Boolean);
+  if (equipaggiati.length > 0 && ITEMS.length === 0) return p;
+  const tot = calcolaStatTotali({ ...p, equip: p.equip ?? {} } as Personaggio);
+  // Riporta un singolo valore nei limiti
+  const limita = (valore: number, massimo: number) =>
+    typeof valore === "number" && !isNaN(valore) && massimo > 0 ? Math.max(0, Math.min(valore, massimo)) : valore;
+  const hp = limita(p.hp, tot.hp_max), mana = limita(p.mana, tot.mana_max), vigore = limita(p.vigore, tot.vigore_max);
+  return hp === p.hp && mana === p.mana && vigore === p.vigore ? p : { ...p, hp, mana, vigore };
 }
 
 /**
@@ -214,6 +239,23 @@ export function compareDice(
     else winsDef++;
   }
   return { winsAtk, winsDef };
+}
+
+/**
+ * Dice quali dadi vince il giocatore (quelli verdi), confrontandoli uno a uno con quelli del nemico.
+ * Come in compareDice il pareggio va a chi si difende: "inDifesa" è true quando attacca il nemico.
+ * Usata in Battaglia.tsx per colorare i dadi e per il tris.
+ */
+export function dadiVinti(miei: number[], nemici: number[], inDifesa: boolean): boolean[] {
+  return miei.map((d, i) => d > nemici[i] || (inDifesa && d === nemici[i]));
+}
+
+/**
+ * Tris verde: tre dadi vinti e tutti uguali tra loro. Il nemico muore subito e il duello è vinto.
+ * Usata in Battaglia.tsx → attacca() e difendi().
+ */
+export function trisVincente(miei: number[], nemici: number[], inDifesa: boolean): boolean {
+  return miei.every((d) => d === miei[0]) && dadiVinti(miei, nemici, inDifesa).every(Boolean);
 }
 
 // ─────────────────────────────────────────────────────────────

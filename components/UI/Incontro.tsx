@@ -8,6 +8,7 @@ import { getCreaturaByNome } from "@/lib/data/Creature";
 import { getLuogoById } from "@/lib/data/Mappa";
 import type { NpcRecord } from "@/lib/data/Npc";
 import { OBIETTIVO_ICONA, QUESTS } from "@/lib/data/Quest";
+import { adattaQuest } from "@/lib/data/accoglienza";
 import type { Soggetto } from "@/lib/game/engine";
 import { giocatoreDiProfilo, soggettoDiFronte, type PrimoPiano } from "@/lib/game/primoPiano";
 import { accettaDaNpc, chiudiQuest, iniziaDialogo, probabilitaPersuasione, questDellNpc, type QuestNpc } from "@/lib/logic/incontri";
@@ -47,11 +48,12 @@ function DialogoNpc({ npc, personaggio, aggiorna, fine }: { npc: NpcRecord } & P
   const [aperta, setAperta] = useState<string | null>(null); // missione di cui si legge il racconto
   const [inCorso, setInCorso] = useState(false);             // true mentre si salva: evita i doppi tocchi
   const luogo = getLuogoById(npc.luogo_id);
-  const missioni = questDellNpc(personaggio, npc, QUESTS);
+  const quests = adattaQuest(QUESTS, personaggio.id_razza); // la prima missione dipende da dove si nasce
+  const missioni = questDellNpc(personaggio, npc, quests);
 
   // Appena si parla con lui, sblocca le sue missioni
   useEffect(() => {
-    const u = iniziaDialogo(personaggio, npc, QUESTS);
+    const u = iniziaDialogo(personaggio, npc, quests);
     if (u) aggiorna(u).catch((e) => console.error("Dialogo non salvato:", e));
   }, []);
 
@@ -60,7 +62,7 @@ function DialogoNpc({ npc, personaggio, aggiorna, fine }: { npc: NpcRecord } & P
     if (inCorso) return;
     setInCorso(true);
     try {
-      await aggiorna(m.stato === "nuova" ? accettaDaNpc(personaggio, npc, m.quest, QUESTS) : chiudiQuest(personaggio, m));
+      await aggiorna(m.stato === "nuova" ? accettaDaNpc(personaggio, npc, m.quest, quests) : chiudiQuest(personaggio, m));
       setBattuta(m.stato === "nuova" ? "Conto su di te. Torna quando hai finito." : "Ottimo lavoro. Ecco quello che ti spetta.");
       setAperta(null);
     } catch (e) {
