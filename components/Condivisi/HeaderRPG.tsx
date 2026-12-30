@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
 import { eliminaPersonaggio } from "@/lib/personaggi";
 import { leggiRaccolta } from "@/lib/supabase";
@@ -28,9 +29,13 @@ const PLAT       = "#E0E0E6";
 const BORDER     = "rgba(230,161,92,0.2)";
 const DIM        = "#62627A";
 
+// Spazio sopra la barra: di più nell'app installata su iPhone, dove l'ora del telefono copre la pagina
+const SPAZIO_SOPRA = Platform.OS === "web" && (globalThis.navigator as any)?.standalone ? norm(22) : norm(5);
+
 // Barra in alto con impostazioni, esperienza e profilo
 export default function HeaderRPG() {
   const orizzontale = useOrizzontale();
+  const insets = useSafeAreaInsets();
   const { personaggio: p, signOut, setSlotAttivo } = useAuth();
 
   const [showSettings, setShowSettings] = useState(false);
@@ -152,44 +157,48 @@ export default function HeaderRPG() {
   };
 
   return (
-    <View style={[s.safeArea, orizzontale && s.safeAreaOrizzontale]}>
+    <View style={[s.safeArea, { paddingTop: Math.max(insets.top, SPAZIO_SOPRA) }]}>
 
-      {/* RIGA SUPERIORE: pulsanti impostazioni e profilo */}
-      <View style={[s.topControlsRow, orizzontale && { height: norm(40) }]}>
+      {/* RIGA UNICA: menu a sinistra, livello ed esperienza al centro, personaggio a destra */}
+      <View style={s.riga}>
         {/* SINISTRA: Impostazioni */}
         <TouchableOpacity
-          style={s.stripLeft}
-          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+          hitSlop={{ top: 8, bottom: 8, left: 12, right: 8 }}
           onPress={() => setShowSettings(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Menu di gioco"
         >
           <View style={s.iconCircle}>
             <Ionicons name="options-outline" size={norm(18)} color={GOLD} />
           </View>
         </TouchableOpacity>
 
-        {/* DESTRA: Nome e avatar personaggio */}
-        <TouchableOpacity style={s.stripRight} onPress={() => setShowInfoPG(true)} activeOpacity={0.8}>
-          <View style={s.avatarContainer}>
-            <Text style={s.charName} numberOfLines={1}>{p.nome ?? "Eroe"}</Text>
-            <View style={s.avatarCircle}>
-              <Text style={s.avatarEmoji}>{getAvatarEmoji()}</Text>
+        {/* CENTRO: livello ed esperienza sopra la barra, nome sotto */}
+        <View style={s.centro}>
+          <Text style={s.lvLabel} numberOfLines={1}>
+            LIV. {livelloAttuale}
+            <Text style={s.expNumber}>{"   "}{p.exp} / {expMax} XP</Text>
+          </Text>
+          <View style={s.expTrack}>
+            <View style={[s.expFill, { width: `${expPerc}%` as `${number}%` }]}>
+              <View style={s.expGlow} />
             </View>
           </View>
-        </TouchableOpacity>
-      </View>
+          <Text style={s.charName} numberOfLines={1}>{p.nome ?? "Eroe"}</Text>
+        </View>
 
-      {/* RIGA INFERIORE: barra EXP orizzontale — usa calcolaExpPerc da Formulario */}
-      <View style={[s.bottomProgressRow, orizzontale && s.progressoOrizzontale]} pointerEvents={orizzontale ? "none" : "auto"}>
-        <View style={s.progressHeader}>
-          <Text style={s.lvLabel}>LIV. {livelloAttuale}</Text>
-          <Text style={s.expNumber}>{p.exp} / {expMax} XP ({Math.round(expPerc)}%)</Text>
-        </View>
-        <View style={s.expTrack}>
-          <View style={[s.expFill, { width: `${expPerc}%` as `${number}%` }]}>
-            <View style={s.expGlow} />
+        {/* DESTRA: Avatar personaggio */}
+        <TouchableOpacity
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 12 }}
+          onPress={() => setShowInfoPG(true)}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Scheda del personaggio"
+        >
+          <View style={s.avatarCircle}>
+            <Text style={s.avatarEmoji}>{getAvatarEmoji()}</Text>
           </View>
-          <View style={s.trackSplitter} />
-        </View>
+        </TouchableOpacity>
       </View>
 
       {/* ════ MODAL IMPOSTAZIONI ════ */}
@@ -577,43 +586,29 @@ const s = StyleSheet.create({
     borderBottomColor: "rgba(255,255,255,0.04)",
     zIndex: 999,
     elevation: 999,
-    paddingTop: Platform.OS === "ios" ? norm(35) : norm(22),
-    paddingBottom: norm(10),
+    paddingBottom: norm(5),
   },
-  safeAreaOrizzontale:  { paddingTop: norm(2), paddingBottom: norm(2) },
-  progressoOrizzontale: { position: "absolute", top: 0, bottom: 0, left: norm(56), right: norm(180), width: "auto", marginTop: 0, justifyContent: "center" },
-  topControlsRow: {
-    height: norm(44),
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: norm(16),
-  },
-  stripLeft:  { justifyContent: "center", alignItems: "flex-start" },
+  riga:   { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: norm(12), gap: norm(14) },
+  centro: { flex: 1, maxWidth: norm(320), alignItems: "center", gap: norm(3) },
   iconCircle: {
-    width: norm(32), height: norm(32), borderRadius: 16,
+    width: norm(32), height: norm(32), borderRadius: norm(16),
     backgroundColor: "#161622", alignItems: "center", justifyContent: "center",
     borderWidth: 1, borderColor: "rgba(255,255,255,0.05)",
   },
-  stripRight:      { justifyContent: "center", alignItems: "flex-end" },
-  avatarContainer: { flexDirection: "row", alignItems: "center", gap: 8 },
-  charName:        { color: PLAT, fontSize: norm(11), fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5, maxWidth: norm(110) },
-  avatarCircle:    { width: norm(32), height: norm(32), borderRadius: 16, backgroundColor: "#161622", borderWidth: 1, borderColor: GOLD, alignItems: "center", justifyContent: "center" },
-  avatarEmoji:     { fontSize: norm(14) },
-  bottomProgressRow: { marginTop: norm(10), paddingHorizontal: norm(16), width: "100%", alignItems: "center" },
-  progressHeader:    { flexDirection: "row", width: "100%", justifyContent: "space-between", alignItems: "center", marginBottom: 4 },
-  lvLabel:           { color: GOLD, fontSize: norm(10), fontWeight: "900", letterSpacing: 1 },
-  expNumber:         { color: DIM, fontSize: norm(9), fontWeight: "700", letterSpacing: 0.3 },
+  avatarCircle: { width: norm(32), height: norm(32), borderRadius: norm(16), backgroundColor: "#161622", borderWidth: 1, borderColor: GOLD, alignItems: "center", justifyContent: "center" },
+  avatarEmoji:  { fontSize: norm(14) },
+  lvLabel:      { color: GOLD, fontSize: norm(11), lineHeight: norm(13), fontWeight: "900", letterSpacing: 0.8, textAlign: "center" },
+  expNumber:    { color: PLAT, fontSize: norm(10), fontWeight: "700", letterSpacing: 0.3 },
+  charName:     { color: "#9A9AB0", fontSize: norm(9), lineHeight: norm(11), fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "center" },
   expTrack: {
-    width: "100%", height: 7, backgroundColor: "#090A0E", borderRadius: 4, overflow: "hidden",
-    borderWidth: 1, borderColor: "rgba(255,255,255,0.04)", position: "relative",
+    width: "100%", height: norm(6), backgroundColor: "#090A0E", borderRadius: norm(3), overflow: "hidden",
+    borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
   },
   expFill: {
     height: "100%", backgroundColor: GOLD,
     shadowColor: GOLD, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 4,
   },
-  expGlow:       { width: "100%", height: "50%", backgroundColor: "rgba(255,255,255,0.25)", position: "absolute", top: 0 },
-  trackSplitter: { position: "absolute", width: "100%", height: "100%", borderLeftWidth: 1, borderRightWidth: 1, borderColor: "rgba(0,0,0,0.3)", transform: [{ scaleX: 0.25 }] },
+  expGlow: { width: "100%", height: "50%", backgroundColor: "rgba(255,255,255,0.25)", position: "absolute", top: 0 },
 });
 
 const si = StyleSheet.create({
