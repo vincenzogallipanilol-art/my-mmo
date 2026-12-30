@@ -25,6 +25,14 @@ export class GameEngine {
   // Mette l'eroe nel punto di partenza (in caselle), o nella prima casella libera lì attorno
   constructor(partenza: { x: number; y: number }) {
     this.player = new Player(partenza.x * TILE_SIZE, partenza.y * TILE_SIZE);
+    this.porta(partenza);
+  }
+
+  // Sposta l'eroe in un punto del mondo (in caselle), o nella prima casella libera lì attorno
+  porta(partenza: { x: number; y: number }) {
+    this.player.x = partenza.x * TILE_SIZE;
+    this.player.y = partenza.y * TILE_SIZE;
+    this.player.vx = this.player.vy = 0;
     for (let giro = 0; this.checkTileCollision(this.player.x, this.player.y) && giro < 4000; giro++) {
       const angolo = giro * 0.7, raggio = giro * 0.06;
       this.player.x = (Math.floor(partenza.x + Math.cos(angolo) * raggio) + 0.5) * TILE_SIZE;
