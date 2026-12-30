@@ -11,17 +11,19 @@ const base = require('../app.json').expo.experiments?.baseUrl ?? '';
 const indexPath = path.join(distDir, 'index.html');
 
 const headInject = `
-  <link rel="manifest" href="${base}/manifest.json">
-  <meta name="theme-color" content="#D4AF37">
+  <link rel="manifest" href="${base}/manifest.webmanifest">
+  <meta name="theme-color" content="#0A0A0A">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Mythalia">
-  <link rel="apple-touch-icon" href="${base}/icons/icon-512.png">
+  <link rel="icon" type="image/png" href="${base}/icons/app-192.png">
+  <link rel="apple-touch-icon" href="${base}/icons/app-192.png">
   <script>
     // Conserva l'invito di installazione di Chrome per il pulsante "Installa l'app"
     window.addEventListener('beforeinstallprompt', function(e) {
       window.__invitoInstallazione = e;
+      window.dispatchEvent(new Event('invito-installazione'));
     });
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
@@ -51,18 +53,9 @@ console.log('✓ Manifest e service worker in tutte le pagine');
 const iconsDir = path.join(distDir, 'icons');
 fs.mkdirSync(iconsDir, { recursive: true });
 
-fs.copyFileSync(
-  path.join(assetsDir, 'icon-192.png'),
-  path.join(iconsDir, 'icon-192.png')
-);
-fs.copyFileSync(
-  path.join(assetsDir, 'icon-512.png'),
-  path.join(iconsDir, 'icon-512.png')
-);
-fs.copyFileSync(
-  path.join(assetsDir, 'icon-maskable-512.png'),
-  path.join(iconsDir, 'icon-maskable-512.png')
-);
+for (const nome of ['app-192.png', 'app-512.png']) {
+  fs.copyFileSync(path.join(assetsDir, 'icona', nome), path.join(iconsDir, nome));
+}
 console.log('✓ Icons copied to dist/icons/');
 
 // 3. Write manifest.json
@@ -76,37 +69,25 @@ const manifest = {
   scope: `${base}/`,
   display: 'standalone',
   background_color: '#0A0A0A',
-  theme_color: '#D4AF37',
+  theme_color: '#0A0A0A',
   orientation: 'portrait',
-  icons: [
-    {
-      src: `${base}/icons/icon-192.png`,
-      sizes: '192x192',
+  icons: ['any', 'maskable'].flatMap((purpose) =>
+    [192, 512].map((n) => ({
+      src: `${base}/icons/app-${n}.png`,
+      sizes: `${n}x${n}`,
       type: 'image/png',
-      purpose: 'any'
-    },
-    {
-      src: `${base}/icons/icon-512.png`,
-      sizes: '512x512',
-      type: 'image/png',
-      purpose: 'any'
-    },
-    {
-      src: `${base}/icons/icon-maskable-512.png`,
-      sizes: '512x512',
-      type: 'image/png',
-      purpose: 'maskable'
-    }
-  ]
+      purpose
+    }))
+  )
 };
-fs.writeFileSync(
-  path.join(distDir, 'manifest.json'),
-  JSON.stringify(manifest, null, 2)
-);
-console.log('✓ manifest.json created');
+// manifest.json resta per chi ha ancora in memoria una pagina vecchia
+for (const nome of ['manifest.webmanifest', 'manifest.json']) {
+  fs.writeFileSync(path.join(distDir, nome), JSON.stringify(manifest, null, 2));
+}
+console.log('✓ Manifest creato');
 
 // 4. Write service worker
-const sw = `const CACHE = 'mythalia-v3';
+const sw = `const CACHE = 'mythalia-v4';
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['${base}/'])));
@@ -123,9 +104,14 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).catch(() => caches.match('${base}/')));
-  }
+  const u = new URL(e.request.url);
+  // Solo i file del gioco: Supabase va sempre in rete
+  if (e.request.method !== 'GET' || u.origin !== location.origin || !u.pathname.startsWith('${base}/')) return;
+  e.respondWith(
+    fetch(e.request)
+      .then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); } return r; })
+      .catch(() => caches.match(e.request).then(r => r || (e.request.mode === 'navigate' ? caches.match('${base}/') : Response.error())))
+  );
 });
 `;
 fs.writeFileSync(path.join(distDir, 'sw.js'), sw);

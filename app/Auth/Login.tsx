@@ -252,8 +252,6 @@ export default function Login() {
                   )}
                 </View>
 
-                {/* Installazione sul telefono */}
-                <BottoneInstalla />
 
                 {/* Versione app */}
                 <Text style={s.ver}>Mythalia  v1.0</Text>
@@ -263,6 +261,8 @@ export default function Login() {
           </View>
         </ImageBackground>
       </Animated.View>
+      {/* Installazione, in alto a destra */}
+      <BottoneInstalla />
     </KeyboardAvoidingView>
   );
 }

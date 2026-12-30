@@ -143,8 +143,6 @@ export default function SelezionePersonaggio() {
                     </TouchableOpacity>
                   );
                 })}
-                {/* Installazione sul telefono */}
-                <BottoneInstalla />
               </ScrollView>
 
               {/* Pulsante logout in fondo */}
@@ -156,6 +154,8 @@ export default function SelezionePersonaggio() {
           </View>
         </ImageBackground>
       </Animated.View>
+      {/* Installazione, in alto a destra */}
+      <BottoneInstalla />
     </View>
   );
 }
