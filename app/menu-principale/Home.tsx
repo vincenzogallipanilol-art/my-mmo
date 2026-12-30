@@ -5,6 +5,7 @@ import { P } from "@/src/theme";
 import { precarica } from "@/components/UI/Nuvole";
 import { MAPPA_IMG } from "@/lib/data/alyseum";
 import { CanvasWrapper, type Comandi, type Fotografie } from "@/components/Condivisi/CanvasWrapper";
+import { useAltezzaBarra } from "@/components/Condivisi/HeaderRPG";
 import { UpBar } from "@/components/UI/UpBar";
 import { AvvisiDrop, MAX_AVVISI, type Avviso } from "@/components/UI/AvvisiDrop";
 import { Bussola } from "@/components/UI/Bussola";
@@ -50,6 +51,7 @@ export default function Home() {
   const { personaggio, aggiornaStat } = useAuth();
   const aSchermo = usePathname() === "/menu-principale/Home";
   useSistemaGioco();
+  const sottoBarra = useAltezzaBarra(); // la barra in alto sta sopra il mondo: le altre informazioni partono da qui
 
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [tappe, setTappe] = useState(0);                          // raccolte di dati già arrivate
@@ -148,22 +150,6 @@ export default function Home() {
     return () => ascolto.remove();
   }, [aSchermo]);
 
-  // Tornando dalla mappa esegue il teletrasporto richiesto, solo verso un luogo già visitato
-  useEffect(() => {
-    const meta = aSchermo && p ? prendiTeletrasporto() : null;
-    if (!meta || !visitatiRef.current.includes(meta.chiave)) return;
-    const arrivo = { x: meta.x * UNITA, y: meta.y * UNITA };
-    esploratore.azzera();
-    setStendardi([]);
-    candidatoRef.current = null;
-    doveRef.current = { loc_attuale: luogoAlPunto(arrivo.x, arrivo.y) ?? doveRef.current?.loc_attuale ?? p!.loc_attuale, posizione: { x: meta.x, y: meta.y } };
-    setLuogoQui(doveRef.current.loc_attuale);
-    daSpostare.current = true;
-    if (comandiRef.current) comandiRef.current.teletrasporta(arrivo);
-    else setPartenzaForzata(arrivo);
-    salva.current();
-  }, [aSchermo]);
-
   // Tornando dalla battaglia: il nemico sconfitto sparisce, da quello rimasto in piedi ci si allontana
   useEffect(() => {
     const scontro = scontroRef.current;
@@ -204,6 +190,22 @@ export default function Home() {
     setPartenzaForzata(null);
     setLuogoQui(null);
   }, [p?.id]);
+
+  // Tornando dalla mappa esegue il teletrasporto richiesto, solo verso un luogo già visitato
+  useEffect(() => {
+    const meta = aSchermo && p ? prendiTeletrasporto() : null;
+    if (!meta || !visitatiRef.current.includes(meta.chiave)) return;
+    const arrivo = { x: meta.x * UNITA, y: meta.y * UNITA };
+    esploratore.azzera();
+    setStendardi([]);
+    candidatoRef.current = null;
+    doveRef.current = { loc_attuale: luogoAlPunto(arrivo.x, arrivo.y) ?? doveRef.current?.loc_attuale ?? p!.loc_attuale, posizione: { x: meta.x, y: meta.y } };
+    setLuogoQui(doveRef.current.loc_attuale);
+    daSpostare.current = true;
+    if (comandiRef.current) comandiRef.current.teletrasporta(arrivo);
+    else setPartenzaForzata(arrivo);
+    salva.current();
+  }, [aSchermo, p?.id]);
 
   // Segue l'eroe sulla mappa: quando entra in un altro territorio cambiano luogo in alto e drop
   function segui({ x, y }: { x: number; y: number }) {
@@ -265,17 +267,19 @@ export default function Home() {
   return (
     <View style={s.canvasContainer}>
       <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenzaForzata ?? partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto}
-        fermo={!!incontro} comandi={comandiRef} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
+        fermo={!!incontro || !aSchermo} esausto={(p.hp ?? 0) <= 0} comandi={comandiRef} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
       {caricamento}
 
       {/* Faccia a faccia con un NPC o un nemico */}
       {incontro && <Incontro soggetto={incontro.soggetto} foto={incontro.foto} personaggio={p} aggiorna={aggiornaStat} fine={chiudiIncontro} />}
       
+      {/* Informazioni sotto la barra in alto: lasciano passare il tocco, così la leva si apre anche lì */}
+      <View style={[s.informazioni, { top: sottoBarra }]} pointerEvents="none">
       {/* In alto a sinistra quello che si trova, in alto a destra la bussola */}
       <AvvisiDrop avvisi={avvisi} togli={togliAvviso} />
       <Bussola rotta={rottaRef} />
       {/* Nome del luogo in cui si entra */}
-      {stendardi[0] && !incontro && <Stendardo key={stendardi[0].n} insegna={stendardi[0]} fine={() => setStendardi((s) => s.slice(1))} />}
+      {stendardi[0] && !incontro && mondoPronto === p.id && <Stendardo key={stendardi[0].n} insegna={stendardi[0]} fine={() => setStendardi((s) => s.slice(1))} />}
 
       <UpBar 
         personaggio={{ ...p, loc_attuale: luogoQui ?? p.loc_attuale, argento: (p.argento ?? 0) + raccolto.argento, oro: (p.oro ?? 0) + raccolto.oro }} 
@@ -284,6 +288,7 @@ export default function Home() {
         vigPerc={calcolaPercVitale(p.vigore ?? 0, statTotali.vigore_max)} 
         manaPerc={calcolaPercVitale(p.mana ?? 0, statTotali.mana_max)} 
       />
+      </View>
     </View>
   );
 }
@@ -291,4 +296,5 @@ export default function Home() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0b0b0e" },
   canvasContainer: { flex: 1 },
+  informazioni: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 11 },
 });

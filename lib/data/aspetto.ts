@@ -53,7 +53,7 @@ function forme(testo: string): Voce[] {
 const PELLE = tinte("Porcellana #F9E0CC,Avorio #F2CBA6,Rosata #E8B08A,Pesca #EBB58F,Sabbia #DDB083,Dorata #D99A66,Miele #C98B52,Olivastra #BF8552,Abbronzata #C48550,Rame #B06A40,Bronzo #9A6240,Nocciola #86543A,Cacao #744A34,Ebano #64402E,Notte #4A2F26,Cenere #A89A94");
 const CHIOME = tinte("Corvino #2E2A36,Nero blu #26304A,Bruno #4A3228,Castano #6B4428,Nocciola #8A5C36,Rame #A84A22,Rosso fuoco #C2371F,Mogano #6E2A24,Fragola #C9785A,Miele #B57A35,Biondo #C9973F,Grano #DDB968,Platino #D9CFB8,Argento #9A9FAB,Bianco #ECEAE6,Blu #3560A8,Turchese #2F9C9C,Verde #3F8A4C,Viola #7A4AA8,Rosa #CC6B94");
 const OCCHI = tinte("Azzurri #3F8FD9,Ghiaccio #9CCBE6,Blu notte #2E4C9C,Turchesi #2FB0A8,Verdi #46A35A,Smeraldo #1F8A5C,Oliva #8A8F3A,Ambra #D9962B,Oro #EBC23A,Nocciola #8A5630,Castani #5E3820,Neri #35303A,Grigi #8C95A0,Viola #9155C4,Magenta #C9489A,Rossi #C93A34,Arancio #E0702A,Bianchi #DDE2E8");
-const STOFFE = tinte("Lino #CFC0A0,Canapa #A99468,Cuoio #7A4E2C,Bruno #5A3D28,Terra #8A6242,Ruggine #A0522D,Mattone #8E4434,Cremisi #8C2B30,Vinaccia #5E2A3C,Porpora #573766,Lavanda #7E6F98,Notte #2F4468,Denim #4A6A8C,Carta da zucchero #7F9BB0,Petrolio #2F6268,Salvia #7C8C68,Bosco #46582F,Muschio #66702F,Senape #B08A32,Cenere #55525C,Fumo #85838A,Carbone #35323A");
+const STOFFE = tinte("Lino #CFC0A0,Canapa #A99468,Cuoio #7A4E2C,Bruno #5A3D28,Terra #8A6242,Ruggine #A0522D,Mattone #8E4434,Cremisi #8C2B30,Vinaccia #5E2A3C,Porpora #573766,Lavanda #7E6F98,Notte #2F4468,Denim #4A6A8C,Carta da zucchero #7F9BB0,Petrolio #0E6A82,Salvia #7C8C68,Bosco #46582F,Muschio #66702F,Senape #B08A32,Cenere #55525C,Fumo #85838A,Carbone #35323A");
 const METALLI = tinte("Oro #D9A835,Oro rosa #D08A70,Ottone #B08D3C,Rame #B5613A,Bronzo #A8683A,Argento #A9B2BF,Platino #D5DBE0,Ferro #6C7480,Ossidiana #4A4458,Osso #DCCFAE,Giada #4F9A70,Legno #7A5230");
 const PIETRE = tinte("Rubino #C22F3E,Ambra #E0952B,Topazio #E8C840,Smeraldo #2F9C55,Giada #7ABF92,Acquamarina #58C4C4,Zaffiro #2F62C9,Ametista #8B4CC4,Quarzo rosa #E09AB4,Perla #EDE8E0,Onice #302C38");
 const INCHIOSTRI = tinte("Nero #2A2530,Blu #2C4C8C,Rosso #9C2A2E,Verde #2F6B40,Viola #5E3490,Bianco #E8E4DC,Oro metallico #E0B040,Argento metallico #C2CAD4,Rame metallico #C8744A,Azzurro luminoso #4FD8FF,Verde luminoso #6CFF8A,Viola luminoso #C77CFF,Rosso luminoso #FF5A4A,Oro luminoso #FFE066");
@@ -288,6 +288,22 @@ export function aspettoIniziale(specie: Specie, sesso = "maschio"): Aspetto {
   const a: Aspetto = {};
   for (const o of tutteLeOpzioni(specie)) a[o.chiave] = scelte[o.chiave] ?? o.iniziale ?? o.voci![0].id;
   return a;
+}
+
+// Cursori che di solito restano bassi, perché ai valori alti coprono il volto
+const RARI = ["rughe", "lentiggini", "pori", "opacita", "grigio"];
+// Voci facoltative che nella scelta casuale compaiono solo ogni tanto
+const FACOLTATIVE = ["occhio_destro", "tatuaggio", "pittura", "meches", "punte", "cicatrice_viso", "cicatrice_corpo", "soprac_colore", "barba_colore"];
+
+// Crea un aspetto casuale per la specie, sempre valido e completo
+export function aspettoCasuale(specie: Specie): Aspetto {
+  const a: Aspetto = {};
+  for (const o of tutteLeOpzioni(specie)) {
+    if (o.voci) a[o.chiave] = FACOLTATIVE.includes(o.chiave) && Math.random() < 0.7 ? o.voci[0].id : o.voci[Math.floor(Math.random() * o.voci.length)].id;
+    else a[o.chiave] = RARI.includes(o.chiave) ? (Math.random() < 0.75 ? 0 : Math.round(Math.random() * 50)) : Math.round(10 + Math.random() * 80);
+  }
+  if (a.accessorio === "nessuno") a.accessorio = "collana";
+  return aspettoCompleto(specie, a);
 }
 
 // Completa un aspetto salvato: aggiunge le voci mancanti e corregge quelle che non esistono più

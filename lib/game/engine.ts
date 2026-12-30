@@ -2,7 +2,7 @@ import { Player } from './player';
 import { Enemy } from './enemy';
 import { abitantiVicino, type Abitante } from './abitanti';
 import { casella, TILE_SIZE, zona, ZONA } from './mondo';
-import { MAP_COLS, MAP_ROWS } from './rilievo';
+import { insediamentoVicino, MAP_COLS, MAP_ROWS } from './rilievo';
 
 export { TILE_SIZE, MAP_COLS, MAP_ROWS };
 
@@ -10,6 +10,8 @@ const RAGGIO_NEMICI = 2; // zone attorno all'eroe in cui i nemici sono presenti
 const SOTTILE = 3;       // mezzo spessore di un ostacolo sottile, in unità del mondo
 const INGOMBRO = 25;     // distanza minima tra due corpi, in unità del mondo: non ci si passa attraverso
 const A_PORTATA = 62;    // distanza entro cui si può interagire
+const ASSALTO = 34;      // distanza a cui un nemico che insegue ferma l'eroe
+const TREGUA_AVVIO = 240, TREGUA_INCONTRO = 480; // aggiornamenti (60 al secondo) in cui nessuno insegue: all'apertura e dopo un incontro
 const ARRETRA = 90;      // quanto ci si allontana dopo una fuga
 
 export type Soggetto = Enemy | Abitante;
@@ -21,6 +23,7 @@ export class GameEngine {
   abitanti: Abitante[] = [];
   private branchi = new Map<string, Enemy[]>();
   private zonaEroe = '';
+  private tregua = TREGUA_AVVIO;
 
   // Mette l'eroe nel punto di partenza (in caselle), o nella prima casella libera lì attorno
   constructor(partenza: { x: number; y: number }) {
@@ -78,6 +81,17 @@ export class GameEngine {
     return scelto;
   }
 
+  // Restituisce il nemico che ha raggiunto l'eroe e lo costringe all'incontro
+  assalitore(): Enemy | null {
+    if (this.tregua > 0) return null;
+    return this.enemies.find((e) => e.insegue && Math.hypot(e.x - this.player.x, e.y - this.player.y) < ASSALTO) ?? null;
+  }
+
+  // Lascia respirare l'eroe: per un po' nessun nemico lo insegue
+  daiTregua(durata: number = TREGUA_INCONTRO) {
+    this.tregua = Math.max(this.tregua, durata);
+  }
+
   // Toglie dal mondo un nemico sconfitto o convinto ad andarsene
   togli(nemico: Soggetto) {
     for (const [k, branco] of this.branchi) this.branchi.set(k, branco.filter((e) => e !== nemico));
@@ -128,6 +142,9 @@ export class GameEngine {
     this.chiamaNemici();
     // Anche i nemici si fermano davanti all'eroe e agli NPC
     const corpi = [this.player, ...this.abitanti];
-    this.enemies.forEach((enemy) => enemy.update((x, y, w, h) => this.checkTileCollision(x, y, w, h) || this.addosso(x, y, enemy.x, enemy.y, corpi)));
+    if (this.tregua > 0) this.tregua--;
+    // Nei centri abitati e durante la tregua l'eroe non viene inseguito
+    const preda = this.tregua > 0 || insediamentoVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE) ? null : this.player;
+    this.enemies.forEach((enemy) => enemy.update((x, y, w, h) => this.checkTileCollision(x, y, w, h) || this.addosso(x, y, enemy.x, enemy.y, corpi), preda));
   }
 }

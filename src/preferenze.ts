@@ -39,8 +39,3 @@ export function creaPreferenza<T extends string>(chiave: string, valide: readonl
 
   return { leggi, scrivi, usa };
 }
-
-export type PosizioneController = "auto" | "sinistra" | "centro" | "destra";
-
-// Dove sta il controller di movimento; "auto" finché il giocatore non sceglie
-export const posizioneController = creaPreferenza<PosizioneController>("controller", ["auto", "sinistra", "centro", "destra"], "auto");

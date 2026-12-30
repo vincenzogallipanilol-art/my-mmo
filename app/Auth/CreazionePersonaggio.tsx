@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TextInput,
-  TouchableOpacity, ActivityIndicator, Alert, Platform, useWindowDimensions,
+  TouchableOpacity, ActivityIndicator, Alert, Image, PanResponder, Platform, useWindowDimensions,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -10,11 +10,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RAZZE, Razza, fetchRazzeFromSupabase } from "@/lib/data/razze";
 import { fetchAbilitaFromSupabase, getAbilitaNome } from "@/lib/data/abilita";
 import {
-  Aspetto, Categoria, EMBLEMI, Opzione, SPECIE, Specie, aspettoIniziale, bestiale, cambiaAspetto, opzioniAspetto,
+  Aspetto, Categoria, Opzione, SPECIE, Specie, aspettoCasuale, aspettoIniziale, bestiale, cambiaAspetto, opzioniAspetto,
 } from "@/lib/data/aspetto";
-import { CLASSI, IdClasse, leggiBonusClasse } from "@/lib/data/classi";
+import { CLASSI, IdClasse, getBonusClasse, leggiBonusClasse } from "@/lib/data/classi";
+import { accessorioPng } from "@/lib/game/accessorio";
 import { nuovoPersonaggioBase } from "@/lib/personaggi";
 import { useAuth } from "@/contexts/AuthContext";
+import { altezzaTesta } from "@/lib/game/ritratto";
 import { RitrattoPersonaggio } from "@/components/UI/RitrattoPersonaggio";
 import { Cursore } from "@/components/UI/Cursore";
 import { P } from "@/src/theme";
@@ -22,13 +24,17 @@ import { useOrizzontale } from "@/src/schermo";
 
 type Scheda = "razza" | "classe" | Categoria | "nome";
 
-const SCHEDE: Scheda[] = ["razza", "classe", "corpo", "volto", "capelli", "segni", "vestiti", "zodiaco", "nome"];
+const RIGHE_SCHEDE: Scheda[][] = [["razza", "classe", "corpo", "volto", "capelli"], ["segni", "vestiti", "zodiaco", "nome"]];
+const SCHEDE: Scheda[] = RIGHE_SCHEDE.flat();
+const ZOOM_MASSIMO = 3.4, PASSO_ZOOM = 0.6;
+// Ingrandimento e altezza inquadrata all'apertura di ogni scheda; senza altezza si guarda il volto
+const INQUADRATURE: Partial<Record<Scheda, { zoom: number; fuoco?: number }>> = { volto: { zoom: 2.2 }, capelli: { zoom: 2.2 }, vestiti: { zoom: 1.2, fuoco: 0.7 }, zodiaco: { zoom: 1.6, fuoco: 0.52 } };
 
 // Dà il nome alla scheda; per le razze bestiali "Capelli" diventa piume, pelliccia o pelle
 function nomeScheda(scheda: Scheda, specie: Specie): string {
   if (scheda === "capelli" && bestiale(specie)) return specie === "aarakocra" ? "Piume" : specie === "batrace" ? "Pelle" : "Pelliccia";
-  if (scheda === "capelli" && specie === "yuanti") return "Squame e capelli";
-  if (scheda === "segni") return bestiale(specie) ? "Cicatrici" : "Cicatrici e tatuaggi";
+  if (scheda === "capelli" && specie === "yuanti") return "Squame, capelli";
+  if (scheda === "segni") return bestiale(specie) ? "Cicatrici" : "Cicatrici, tatuaggi";
   return scheda[0].toUpperCase() + scheda.slice(1);
 }
 
@@ -49,13 +55,13 @@ function leggiBonus(formula: string): string {
 }
 
 // Riquadro verticale di una razza nella griglia
-function CartaRazza({ razza, aspetto, scelta, onPress }: { razza: Razza; aspetto: Aspetto; scelta: boolean; onPress: () => void }) {
+function CartaRazza({ razza, aspetto, scelta, bassa, onPress }: { razza: Razza; aspetto: Aspetto; scelta: boolean; bassa: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
-      style={[s.carta, scelta && s.cartaScelta]} onPress={onPress} activeOpacity={0.8}
+      style={[s.carta, bassa && { paddingVertical: 1 }, scelta && s.cartaScelta]} onPress={onPress} activeOpacity={0.8}
       accessibilityRole="button" accessibilityState={{ selected: scelta }}
     >
-      <RitrattoPersonaggio specie={SPECIE[razza.id]} aspetto={aspetto} altezza={68} nome={razza.nome} />
+      <RitrattoPersonaggio specie={SPECIE[razza.id]} aspetto={aspetto} altezza={bassa ? 42 : 68} nome={razza.nome} />
       <Text style={[s.cartaNome, scelta && { color: P.GOLD_LT }]} numberOfLines={1}>{razza.nome}</Text>
     </TouchableOpacity>
   );
@@ -156,18 +162,54 @@ function RigaOpzione({ opzione, valore, onCambia }: { opzione: Opzione; valore?:
   );
 }
 
-// Mostra ingrandito il simbolo del segno zodiacale della razza
-function Emblema({ specie, segno }: { specie: Specie; segno: string }) {
+// Riquadro con l'accessorio del segno ingrandito: cambia insieme a tipo, materiale e pietra
+function RiquadroAccessorio({ specie, segno, aspetto, opzioni }: { specie: Specie; segno: string; aspetto: Aspetto; opzioni: Opzione[] }) {
+  const uri = useMemo(() => accessorioPng(specie, aspetto, Platform.OS === "web" ? 1 : 4), [specie, aspetto]);
+  // Legge il nome della scelta fatta per una voce, se la voce ha effetto
+  const scelta = (chiave: string) => opzioni.find((o) => o.chiave === chiave)?.voci?.find((v) => v.id === aspetto[chiave])?.nome;
   return (
-    <View style={s.emblema}>
-      <View accessibilityLabel={`Segno: ${segno}`}>
-        {EMBLEMI[specie].map((riga, y) => (
-          <View key={y} style={{ flexDirection: "row" }}>
-            {[...riga].map((c, x) => <View key={x} style={[s.punto, c === "#" && { backgroundColor: P.GOLD }]} />)}
-          </View>
-        ))}
+    <View style={s.accessorio}>
+      <View style={s.accessorioCornice}>
+        <Image
+          source={{ uri }} resizeMode="contain" fadeDuration={0} accessibilityLabel={`Accessorio del segno ${segno}: ${scelta("accessorio")}`}
+          style={[{ width: 144, height: 144 }, Platform.OS === "web" ? ({ imageRendering: "pixelated" } as object) : null]}
+        />
       </View>
-      <Text style={s.classeNome}>{segno}</Text>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={s.classeNome}>{segno}</Text>
+        <Text style={s.accessorioTipo}>{scelta("accessorio")}</Text>
+        {["metallo", "pietra", "segno_zona", "segno_colore"].map(scelta).filter(Boolean).map((nome) => <Text key={nome} style={s.abilita}>{nome}</Text>)}
+      </View>
+    </View>
+  );
+}
+
+// Riepilogo prima di confermare: per ogni statistica i punti della razza, quelli della classe e il totale
+function RiepilogoBonus({ razza, classe }: { razza: Razza; classe: IdClasse | null }) {
+  const c = getBonusClasse(classe), scelta = CLASSI.find((x) => x.id === classe);
+  const righe: [string, number, number][] = [
+    ["Forza", razza.for, c.for], ["Intelligenza", razza.int, c.int], ["Velocità", razza.vel, c.vel], ["Costituzione", razza.cos, c.cos], ["Fortuna", razza.luk, c.luk],
+    ["HP", razza.hp, 0], ["Vigore", razza.vigore, 0], ["Mana", razza.mana, 0],
+  ];
+  return (
+    <View style={s.riepilogo}>
+      <Text style={s.gruppoNome}>Riepilogo bonus</Text>
+      <View style={s.voceRiepilogo}>
+        <Text style={[s.statNome, { flex: 1.5 }]}>Statistica</Text>
+        <Text style={s.colonnaTesta} numberOfLines={1}>{razza.nome}</Text>
+        <Text style={s.colonnaTesta} numberOfLines={1}>{scelta?.nome ?? "Classe"}</Text>
+        <Text style={s.colonnaTesta}>Totale</Text>
+      </View>
+      {righe.map(([nome, base, extra]) => (
+        <View key={nome} style={s.voceRiepilogo}>
+          <Text style={[s.abilita, { flex: 1.5 }]}>{nome}</Text>
+          <Text style={s.colonnaValore}>{base}</Text>
+          <Text style={[s.colonnaValore, extra > 0 && { color: "#5DBB7B" }]}>{extra > 0 ? `+${extra}` : "–"}</Text>
+          <Text style={[s.colonnaValore, s.colonnaTotale]}>{base + extra}</Text>
+        </View>
+      ))}
+      {razza.bonus ? <Text style={s.bonus}>▲ {leggiBonus(razza.bonus)}</Text> : null}
+      {razza.malus ? <Text style={s.malus}>▼ {leggiBonus(razza.malus)}</Text> : null}
     </View>
   );
 }
@@ -227,16 +269,20 @@ export default function CreazionePersonaggio() {
   const indice = SCHEDE.indexOf(scheda);
   const ultima = scheda === "nome";
   const bloccato = !razza?.completa || salvando || (scheda === "classe" && !classe) || (ultima && (!nomeValido || nomeUsato || !classe));
-  const primoPiano = scheda === "volto" || scheda === "capelli";
 
-  // Tiene visibile la scheda aperta nella barra che scorre
-  const barra = useRef<ScrollView>(null);
-  const posizioni = useRef<Partial<Record<Scheda, number>>>({});
-  useEffect(() => { barra.current?.scrollTo({ x: Math.max(0, (posizioni.current[scheda] ?? 0) - 90), animated: true }); }, [scheda]);
+  // Inquadratura del ritratto: ogni scheda parte dalla sua, poi si regola con i pulsanti e trascinando
+  const [zoom, setZoom] = useState(1);
+  const [fuoco, setFuoco] = useState<number | undefined>(undefined);
+  useEffect(() => { setZoom(INQUADRATURE[scheda]?.zoom ?? 1); setFuoco(INQUADRATURE[scheda]?.fuoco); }, [scheda]);
+  // Avvicina o allontana l'anteprima, restando nei limiti
+  const ingrandisci = (passo: number) => setZoom((z) => Math.max(1, Math.min(ZOOM_MASSIMO, Math.round((z + passo) * 10) / 10)));
 
   // Applica una scelta all'aspetto della razza attuale
   const cambia = (chiave: string, valore: string | number) =>
     setAspetti((prima) => ({ ...prima, [razza.id]: cambiaAspetto(specie, prima[razza.id], chiave, valore) }));
+
+  // Sceglie a caso tutto l'aspetto; razza, classe e nome restano quelli scelti
+  const casuale = () => setAspetti((prima) => ({ ...prima, [razza.id]: aspettoCasuale(specie) }));
 
   // Torna alla scheda precedente oppure alla scelta dello slot
   const indietro = () => {
@@ -259,6 +305,21 @@ export default function CreazionePersonaggio() {
     }
   };
 
+  // In orizzontale il ritratto occupa tutta la colonna di sinistra, sotto il titolo; sulla razza lascia posto alla descrizione
+  const altezzaRitratto = orizzontale
+    ? Math.max(120, Math.min(520, height - insets.top - insets.bottom - 86))
+    : scheda === "razza" ? Math.max(130, Math.min(260, height * 0.25)) : Math.max(170, Math.min(360, height * 0.36));
+
+  // Trascinando in verticale si sposta la parte inquadrata quando l'anteprima è ingrandita
+  const vista = useRef({ zoom: 1, alta: 1, fuoco: 0.4, partenza: 0.4 });
+  vista.current = { ...vista.current, zoom, alta: altezzaRitratto * zoom, fuoco: fuoco ?? altezzaTesta(specie, aspetto) };
+  const trascina = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, g) => vista.current.zoom > 1 && Math.abs(g.dy) > 4,
+    onPanResponderGrant: () => { vista.current.partenza = vista.current.fuoco; },
+    onPanResponderMove: (_e, g) => setFuoco(Math.max(0.1, Math.min(0.95, vista.current.partenza - g.dy / vista.current.alta))),
+    onPanResponderTerminationRequest: () => false,
+  })).current;
+
   if (!razza) {
     return (
       <View style={[s.schermo, s.centro]}>
@@ -273,11 +334,6 @@ export default function CreazionePersonaggio() {
       </View>
     );
   }
-
-  // In orizzontale il ritratto occupa tutta la colonna di sinistra, sotto il titolo
-  const altezzaRitratto = orizzontale
-    ? Math.max(120, Math.min(520, height - insets.top - insets.bottom - 86))
-    : Math.max(170, Math.min(360, height * 0.36));
 
   return (
     <View style={[s.schermo, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -298,7 +354,20 @@ export default function CreazionePersonaggio() {
         {/* Ritratto grande */}
         <LinearGradient colors={["#1B1510", "#0C0A0C", P.BG]} style={s.cornice}>
           <View style={s.pedana} />
-          <RitrattoPersonaggio specie={specie} aspetto={aspetto} altezza={altezzaRitratto} nome={razza.nome} animato volto={primoPiano} />
+          <View {...trascina.panHandlers} style={[s.inquadratura, Platform.OS === "web" ? ({ touchAction: "none", cursor: zoom > 1 ? "grab" : "auto" } as object) : null]}>
+            <RitrattoPersonaggio specie={specie} aspetto={aspetto} altezza={altezzaRitratto} nome={razza.nome} animato zoom={zoom} fuoco={fuoco} />
+          </View>
+          <TouchableOpacity style={[s.strumento, { left: 8, top: 8 }]} onPress={casuale} accessibilityRole="button" accessibilityLabel="Aspetto casuale">
+            <Ionicons name="dice-outline" size={24} color={P.GOLD_LT} />
+          </TouchableOpacity>
+          <View style={s.strumentiZoom}>
+            <TouchableOpacity style={[s.strumento, s.fisso, zoom >= ZOOM_MASSIMO && s.spento]} disabled={zoom >= ZOOM_MASSIMO} onPress={() => ingrandisci(PASSO_ZOOM)} accessibilityRole="button" accessibilityLabel="Ingrandisci anteprima">
+              <Ionicons name="add" size={24} color={P.GOLD_LT} />
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.strumento, s.fisso, zoom <= 1 && s.spento]} disabled={zoom <= 1} onPress={() => ingrandisci(-PASSO_ZOOM)} accessibilityRole="button" accessibilityLabel="Riduci anteprima">
+              <Ionicons name="remove" size={24} color={P.GOLD_LT} />
+            </TouchableOpacity>
+          </View>
         </LinearGradient>
 
         </View>
@@ -306,26 +375,28 @@ export default function CreazionePersonaggio() {
         <View style={s.latoScelte}>
         {/* Schede */}
         <View style={s.barra}>
-          <ScrollView ref={barra} horizontal showsHorizontalScrollIndicator={false}>
-            {SCHEDE.map((x) => (
-              <TouchableOpacity
-                key={x} style={[s.scheda, scheda === x && s.schedaAttiva]} onPress={() => setScheda(x)}
-                onLayout={(e) => { posizioni.current[x] = e.nativeEvent.layout.x; }}
-                accessibilityRole="tab" accessibilityState={{ selected: scheda === x }}
-              >
-                <Text style={[s.schedaTesto, scheda === x && { color: P.GOLD_LT }]}>{nomeScheda(x, specie)}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          {RIGHE_SCHEDE.map((riga, n) => (
+            <View key={n} style={{ flexDirection: "row" }}>
+              {riga.map((x) => (
+                <TouchableOpacity
+                  key={x} style={[s.scheda, orizzontale && { minHeight: 32 }, scheda === x && s.schedaAttiva]} onPress={() => setScheda(x)}
+                  accessibilityRole="tab" accessibilityState={{ selected: scheda === x }}
+                >
+                  <Text style={[s.schedaTesto, scheda === x && { color: P.GOLD_LT }]} numberOfLines={1}>{nomeScheda(x, specie)}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ))}
         </View>
 
         {/* Contenuto della scheda */}
+        <View style={{ flex: 1 }}>
         <ScrollView key={scheda} style={{ flex: 1 }} contentContainerStyle={s.contenuto} keyboardShouldPersistTaps="handled">
           {scheda === "razza" ? (
             <>
               <View style={s.griglia}>
                 {razze.map((r) => (
-                  <CartaRazza key={r.id} razza={r} aspetto={aspetti[r.id]} scelta={r.id === razza.id} onPress={() => setIdRazza(r.id)} />
+                  <CartaRazza key={r.id} razza={r} aspetto={aspetti[r.id]} scelta={r.id === razza.id} bassa={height < 700} onPress={() => setIdRazza(r.id)} />
                 ))}
               </View>
               <InfoRazza razza={razza} />
@@ -345,15 +416,18 @@ export default function CreazionePersonaggio() {
               <Text style={s.aiuto}>{nome.length}/20, da 2 caratteri: lettere, numeri e spazi</Text>
               {nomeUsato ? <Text style={s.malus}>Hai già un personaggio con questo nome: scegline un altro.</Text> : null}
               {classe ? null : <Text style={s.malus}>Scegli prima la classe.</Text>}
+              <RiepilogoBonus razza={razza} classe={classe} />
             </>
           ) : (
             <>
-              {scheda === "zodiaco" ? <Emblema specie={specie} segno={razza.segno} /> : null}
+              {scheda === "zodiaco" ? <RiquadroAccessorio specie={specie} segno={razza.segno} aspetto={aspetto} opzioni={opzioni} /> : null}
               {scheda === "segni" ? <Text style={s.aiuto}>I segni sul corpo si vedono dove il vestito lascia scoperta la pelle.</Text> : null}
               <ElencoOpzioni opzioni={opzioni.filter((o) => o.categoria === scheda)} aspetto={aspetto} onCambia={cambia} />
             </>
           )}
         </ScrollView>
+        <LinearGradient colors={["rgba(0,0,0,0)", P.BG]} style={s.sfumatura} pointerEvents="none" />
+        </View>
 
         {/* Avanti o crea */}
         <TouchableOpacity
@@ -383,10 +457,11 @@ const s = StyleSheet.create({
   cornice:         { alignItems: "center", justifyContent: "flex-end", borderWidth: 1, borderColor: P.GOLD, borderRadius: 4, paddingBottom: 4, overflow: "hidden" },
   pedana:          { position: "absolute", bottom: 2, width: 190, height: 26, borderRadius: 95, backgroundColor: "rgba(201,168,76,0.14)" },
   barra:           { marginTop: 8, borderBottomWidth: 1, borderBottomColor: P.BORDER },
-  scheda:          { minHeight: 44, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderBottomColor: "transparent" },
+  scheda:          { flexGrow: 1, minHeight: 38, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderBottomColor: "transparent" },
   schedaAttiva:    { borderBottomColor: P.GOLD },
   schedaTesto:     { color: TENUE, fontSize: 13, fontWeight: "600" },
-  contenuto:       { paddingVertical: 12, gap: 14 },
+  contenuto:       { paddingTop: 12, paddingBottom: 30, gap: 14 },
+  sfumatura:       { position: "absolute", left: 0, right: 0, bottom: 0, height: 24 },
   griglia:         { flexDirection: "row", flexWrap: "wrap" },
   carta:           { width: "16.666%", alignItems: "center", paddingVertical: 4, borderWidth: 1, borderColor: "transparent", borderRadius: 4 },
   cartaScelta:     { borderColor: P.GOLD, backgroundColor: "rgba(201,168,76,0.08)" },
@@ -417,8 +492,19 @@ const s = StyleSheet.create({
   classe:          { flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderWidth: 1, borderColor: P.BORDER, borderRadius: 4, backgroundColor: P.PANEL },
   classeScelta:    { borderColor: P.GOLD, backgroundColor: "rgba(201,168,76,0.08)" },
   classeNome:      { color: P.TEXT, fontSize: 17, fontWeight: "600" },
-  emblema:         { flexDirection: "row", alignItems: "center", gap: 14 },
-  punto:           { width: 6, height: 6 },
+  accessorio:      { flexDirection: "row", alignItems: "center", gap: 16 },
+  accessorioCornice: { padding: 10, borderWidth: 1, borderColor: P.GOLD, borderRadius: 4, backgroundColor: "#1B1510" },
+  accessorioTipo:  { color: P.GOLD_LT, fontSize: 15 },
+  inquadratura:    { alignItems: "center", overflow: "hidden", alignSelf: "stretch" },
+  strumento:       { position: "absolute", width: 44, height: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: P.GOLD, borderRadius: 4, backgroundColor: "rgba(12,10,12,0.75)" },
+  fisso:           { position: "relative" },
+  spento:          { opacity: 0.35 },
+  strumentiZoom:   { position: "absolute", right: 8, top: 8, gap: 6 },
+  riepilogo:       { gap: 6, padding: 12, borderWidth: 1, borderColor: P.BORDER, borderRadius: 4, backgroundColor: P.PANEL },
+  voceRiepilogo:   { flexDirection: "row", alignItems: "center" },
+  colonnaTesta:    { flex: 1, color: TENUE, fontSize: 11, textAlign: "right" },
+  colonnaValore:   { flex: 1, color: P.TEXT, fontSize: 14, textAlign: "right" },
+  colonnaTotale:   { color: P.GOLD_LT, fontWeight: "700" },
   campo:           { backgroundColor: P.PANEL, borderWidth: 1, borderColor: P.GOLD, borderRadius: 4, color: P.TEXT, fontSize: 18, padding: 14 },
   aiuto:           { color: TENUE, fontSize: 12 },
   avanti:          { backgroundColor: P.GOLD, borderRadius: 4, minHeight: 50, alignItems: "center", justifyContent: "center", marginTop: 8 },
