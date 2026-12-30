@@ -241,6 +241,23 @@ export function compareDice(
   return { winsAtk, winsDef };
 }
 
+/**
+ * Dice quali dadi vince il giocatore (quelli verdi), confrontandoli uno a uno con quelli del nemico.
+ * Come in compareDice il pareggio va a chi si difende: "inDifesa" è true quando attacca il nemico.
+ * Usata in Battaglia.tsx per colorare i dadi e per il tris.
+ */
+export function dadiVinti(miei: number[], nemici: number[], inDifesa: boolean): boolean[] {
+  return miei.map((d, i) => d > nemici[i] || (inDifesa && d === nemici[i]));
+}
+
+/**
+ * Tris verde: tre dadi vinti e tutti uguali tra loro. Il nemico muore subito e il duello è vinto.
+ * Usata in Battaglia.tsx → attacca() e difendi().
+ */
+export function trisVincente(miei: number[], nemici: number[], inDifesa: boolean): boolean {
+  return miei.every((d) => d === miei[0]) && dadiVinti(miei, nemici, inDifesa).every(Boolean);
+}
+
 // ─────────────────────────────────────────────────────────────
 // 6. COMBATTIMENTO — DANNO
 // ─────────────────────────────────────────────────────────────

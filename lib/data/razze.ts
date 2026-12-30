@@ -141,3 +141,8 @@ export function getElementoNascita(idRazza: string): { nome: string; segno: stri
   const el = ELEMENTI_BASE.find((e) => e.nome === (ELEMENTI_RAZZA[razza.elemento] ?? razza.elemento));
   return { nome: razza.elemento, segno: razza.segno, emoji: el?.emoji ?? "✨", colore: el?.colore ?? "#D4AF37" };
 }
+
+// Cerca una razza dal suo nome
+export function getRazzaByNome(nome: string): Razza | undefined {
+  return RAZZE.find((r) => r.nome === nome);
+}
