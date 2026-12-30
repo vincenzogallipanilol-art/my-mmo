@@ -534,7 +534,7 @@ export default function Store() {
             {acquistatiNpc[npcSel.id] && (
               <Text style={s.npcAcquistatoMsg}>✓ Acquisto già effettuato oggi. Torna domani!</Text>
             )}
-            <ScrollView style={{ maxHeight: orizzontale ? undefined : norm(260), width: "100%" }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: norm(orizzontale ? 175 : 260), width: "100%" }} showsVerticalScrollIndicator={false}>
               {itemsNegozio.length === 0 ? (
                 <Text style={[s.modalSub, { marginTop: norm(8) }]}>Nessun articolo disponibile per il tuo livello.</Text>
               ) : itemsNegozio.map((item) => {
@@ -1043,7 +1043,7 @@ const s = StyleSheet.create({
   bancaBox:         { backgroundColor: "rgba(0,0,0,0.4)", borderRadius: norm(10), borderWidth: 1, borderColor: BORDER, padding: norm(12), gap: norm(8) },
   bancaBoxTitle:    { color: GOLD, fontSize: norm(11), fontWeight: "800", letterSpacing: 0.5 },
   bancaInputRow:    { flexDirection: "row", alignItems: "center", gap: norm(8) },
-  bancaInput:       { flex: 1, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: norm(8), borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: norm(12), paddingVertical: norm(8), paddingHorizontal: norm(10) },
+  bancaInput:       { flex: 1, minWidth: 0, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: norm(8), borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: norm(12), paddingVertical: norm(8), paddingHorizontal: norm(10) },
   bancaArrow:       { width: norm(24), alignItems: "center" },
   bancaArrowTxt:    { color: GOLD, fontSize: norm(14), fontWeight: "900" },
   bancaResult:      { flex: 1, backgroundColor: GOLD + "15", borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "40", paddingVertical: norm(8), paddingHorizontal: norm(10), alignItems: "center" },
