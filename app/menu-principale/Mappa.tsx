@@ -7,6 +7,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { P } from "@/src/theme";
 import { useOrizzontale } from "@/src/schermo";
+import { precarica, useNuvole } from "@/components/UI/Nuvole";
+import { sottomappaDi } from "@/lib/data/sottomappe";
 import { useAuth } from "@/contexts/AuthContext";
 import { fetchMappaFromSupabase, Luogo } from "@/lib/data/Mappa";
 import { ALYSEUM, MAPPA_IMG, STEMMI, LuogoSpeciale, Regione, luoghiVisibili, regioneAlPunto, regionePerNome } from "@/lib/data/alyseum";
@@ -21,6 +23,7 @@ type Scelta = { regione: Regione; luogo?: LuogoSpeciale };
 export default function Mappa() {
   const orizzontale = useOrizzontale();
   const { personaggio } = useAuth();
+  const viaggia = useNuvole();
   const [luoghi, setLuoghi] = useState<Luogo[]>([]);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [scelta, setScelta] = useState<Scelta | null>(null);
@@ -57,6 +60,12 @@ export default function Mappa() {
   // Carica i dati dei luoghi da Supabase
   useEffect(() => { fetchMappaFromSupabase().then((l) => setLuoghi([...l])); }, []);
 
+  // Scarica in anticipo la sottomappa della regione aperta nella scheda
+  useEffect(() => {
+    const sotto = sottomappaDi(scelta?.regione.nome);
+    if (sotto) precarica(sotto.immagine);
+  }, [scelta?.regione.nome]);
+
   // Appena l'area è misurata, o cambia ruotando, centra la mappa su ciò che è scelto o sulla regione del personaggio
   useEffect(() => {
     if (!area.w) return;
@@ -72,12 +81,12 @@ export default function Mappa() {
   }
 
   // Porta un punto della mappa al centro dello schermo
-  function vaiA(r: { x: number; y: number }, z: number, animata = true) {
+  function vaiA(r: { x: number; y: number }, z: number, animata = true, durata = 350) {
     const vista = area.h - coperta.value;
     const vistaX = area.w - copertaX.value;
     const x = limita(vistaX / 2 - r.x * base.k * z, vistaX, base.w * z);
     const y = limita(vista / 2 - r.y * base.k * z, vista, base.h * z);
-    const d = { duration: animata ? 350 : 0 };
+    const d = { duration: animata ? durata : 0 };
     zoom.value = withTiming(z, d);
     tx.value = withTiming(x, d);
     ty.value = withTiming(y, d);
@@ -111,6 +120,30 @@ export default function Mappa() {
     if (regione) apri({ regione }); else chiudi();
   }
 
+  // Doppio tocco: cade tra le nuvole dentro la regione; se la sottomappa non c'è ancora, ingrandisce la zona
+  function entra(x: number, y: number) {
+    const regione = regioneAlPunto(x, y);
+    if (!regione) return;
+    const sotto = sottomappaDi(regione.nome);
+    if (!sotto) {
+      apri({ regione });
+      vaiA(regione, Math.max(zoom.value, 2.5));
+      return;
+    }
+    const zPrima = zoom.value;
+    chiudi();
+    vaiA(regione, Math.max(zPrima, 3), true, 950);
+    viaggia("giu", () => {
+      router.push({ pathname: "/menu-principale/Sottomappa", params: { regione: regione.nome } });
+      vaiA(regione, zPrima, false);
+    }, sotto.immagine);
+  }
+
+  // Scende tra le nuvole fino alla Home
+  function scendi() {
+    viaggia("giu", () => router.replace("/menu-principale/Home"));
+  }
+
   // Cambia lo zoom tenendo fermo il punto indicato
   function applicaZoom(z: number, fx: number, fy: number, zPrima: number, xPrima: number, yPrima: number) {
     "worklet";
@@ -141,6 +174,12 @@ export default function Mappa() {
     runOnJS(tocca)((e.x - tx.value) / k, (e.y - ty.value) / k, 18 / k);
   });
 
+  // Due tocchi consecutivi: entrano nella regione. Quello singolo aspetta di sapere se ne arriva un secondo
+  const doppio = Gesture.Tap().numberOfTaps(2).maxDelay(280).maxDistance(24).onEnd((e) => {
+    const k = base.k * zoom.value;
+    runOnJS(entra)((e.x - tx.value) / k, (e.y - ty.value) / k);
+  });
+
   // Pulsanti + e −: zoom sul centro dello schermo
   function zoomPulsante(f: number) {
     applicaZoom(zoom.value * f, area.w / 2, area.h / 2, zoom.value, tx.value, ty.value);
@@ -160,7 +199,7 @@ export default function Mappa() {
         style={s.area}
         onLayout={(e: LayoutChangeEvent) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
-        <GestureDetector gesture={Gesture.Simultaneous(trascina, pizzica, tocco)}>
+        <GestureDetector gesture={Gesture.Simultaneous(trascina, pizzica, Gesture.Exclusive(doppio, tocco))}>
           <View style={s.presa} testID="mappa-area">
             {area.w > 0 && (
               <Animated.View style={[{ width: base.w, height: base.h, transformOrigin: "0 0" } as any, stileMappa]}>
@@ -194,7 +233,7 @@ export default function Mappa() {
         </GestureDetector>
 
         {/* Comandi sopra la mappa */}
-        <Pressable style={[s.tondo, s.indietro]} onPress={() => router.replace("/menu-principale/Home")} accessibilityLabel="Torna alla Home">
+        <Pressable style={[s.tondo, s.indietro]} onPress={scendi} accessibilityLabel="Torna alla Home">
           <Ionicons name="arrow-back" size={22} color={P.TEXT} />
         </Pressable>
         <View style={[s.comandi, scelta && (orizzontale ? { right: Math.max(12, larghezzaScheda - LARGHEZZA_ELENCO + 12) } : { bottom: Math.max(12, altezzaScheda - 72) })]}>

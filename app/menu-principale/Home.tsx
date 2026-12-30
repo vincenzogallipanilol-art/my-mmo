@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, Animated, Text, Easing } from 'react-native';
 import { router } from "expo-router";
 import { P } from "@/src/theme";
+import { precarica, useNuvole } from "@/components/UI/Nuvole";
+import { MAPPA_IMG } from "@/lib/data/alyseum";
 import { CanvasWrapper } from "@/components/Condivisi/CanvasWrapper";
 import { UpBar } from "@/components/UI/UpBar";
 import { useAuth } from "@/contexts/AuthContext";
@@ -16,6 +18,7 @@ const { GOLD } = P;
 // Schermata principale: mondo di gioco e stato dell'eroe
 export default function Home() {
   const { personaggio } = useAuth();
+  const viaggia = useNuvole();
   useSistemaGioco();
 
   const [itemsLoaded, setItemsLoaded] = useState(false);
@@ -32,6 +35,7 @@ export default function Home() {
         fetchNpcsFromSupabase(),
       ]);
       setItemsLoaded(true);
+      precarica(MAPPA_IMG);
     })();
   }, []);
 
@@ -57,6 +61,11 @@ export default function Home() {
     ]).start(({ finished }) => { if (finished) setNotifica({ visibile: false, testo: '' }); });
   }
 
+  // Sale tra le nuvole fino alla mappa del mondo
+  function apriMappa() {
+    viaggia("su", () => router.push("/menu-principale/Mappa"), MAPPA_IMG);
+  }
+
   if (!p || !itemsLoaded) return <View style={s.container} />;
 
   return (
@@ -74,7 +83,7 @@ export default function Home() {
         personaggio={p} 
         luogo={luogo} 
         isSafeZone={luogo?.safe_zone ?? false} 
-        setShowMappa={() => router.push("/menu-principale/Mappa")} 
+        setShowMappa={apriMappa} 
         setShowInfo={setShowInfo} 
         statTotali={null} 
         hpPerc={0} 

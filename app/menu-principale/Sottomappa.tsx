@@ -1,0 +1,241 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Image, LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { Extrapolation, interpolate, runOnJS, SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { P } from "@/src/theme";
+import { useOrizzontale } from "@/src/schermo";
+import { useNuvole } from "@/components/UI/Nuvole";
+import { MAPPA_IMG, STEMMI } from "@/lib/data/alyseum";
+import { Insediamento, Sottomappa as Dati, sottomappaDi, Tribu } from "@/lib/data/sottomappe";
+
+const ZOOM_MAX = 5;
+const ZOOM_ARRIVO = 1.25; // zoom a cui si ferma la caduta tra le nuvole
+
+// Schermata sottomappa: apre la regione richiesta, o torna alla mappa se non è ancora disegnata
+export default function Sottomappa() {
+  const { regione } = useLocalSearchParams<{ regione?: string }>();
+  const dati = sottomappaDi(regione);
+  if (!regione || !dati) return <Redirect href="/menu-principale/Mappa" />;
+  return <Esplora key={regione} regione={regione} dati={dati} />;
+}
+
+// Regione esplorabile vista dall'alto, con villaggi, borghi e tribù
+function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
+  const orizzontale = useOrizzontale();
+  const viaggia = useNuvole();
+  const [area, setArea] = useState({ w: 0, h: 0 });
+  const [scelto, setScelto] = useState<Insediamento | null>(null);
+
+  // Misure a zoom 1: l'immagine quadrata riempie tutta l'area
+  const lato = Math.max(area.w, area.h);
+  const k = lato / dati.lato;
+
+  // Centro dei luoghi della regione, punto di partenza della vista
+  const centro = useMemo(() => {
+    const xs = dati.insediamenti.map((i) => i.x), ys = dati.insediamenti.map((i) => i.y);
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  }, [dati]);
+
+  const arrivato = useRef(false);
+  const zoom = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const zoom0 = useSharedValue(1);
+  const tx0 = useSharedValue(0);
+  const ty0 = useSharedValue(0);
+
+  // Appena l'area è misurata, o cambia ruotando, rimette la vista sul punto scelto o sul centro
+  useEffect(() => {
+    if (!area.w) return;
+    vaiA(scelto ?? centro, zoom.value, false);
+    // Solo all'arrivo: continua a scendere mentre le nuvole si aprono
+    if (!arrivato.current) { arrivato.current = true; vaiA(centro, ZOOM_ARRIVO, true, 1500); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [area.w, area.h]);
+
+  // Tiene uno spostamento dentro i bordi dell'immagine
+  function limita(v: number, vista: number, contenuto: number) {
+    "worklet";
+    return Math.min(0, Math.max(vista - contenuto, v));
+  }
+
+  // Porta un punto della regione al centro dello schermo
+  function vaiA(punto: { x: number; y: number }, z: number, animata = true, durata = 350) {
+    const d = { duration: animata ? durata : 0 };
+    zoom.value = withTiming(z, d);
+    tx.value = withTiming(limita(area.w / 2 - (punto.x - dati.x) * k * z, area.w, lato * z), d);
+    ty.value = withTiming(limita(area.h / 2 - (punto.y - dati.y) * k * z, area.h, lato * z), d);
+  }
+
+  // Seleziona l'insediamento più vicino al tocco; lontano da tutti chiude la scheda
+  function tocca(x: number, y: number, raggio: number) {
+    let vicino: Insediamento | null = null, minimo = raggio;
+    for (const i of dati.insediamenti) {
+      const d = Math.hypot(i.x - x, i.y - y);
+      if (d < minimo) { minimo = d; vicino = i; }
+    }
+    setScelto(vicino);
+    if (vicino) vaiA(vicino, Math.max(zoom.value, 2));
+  }
+
+  // Cambia lo zoom tenendo fermo il punto indicato
+  function applicaZoom(z: number, fx: number, fy: number, zPrima: number, xPrima: number, yPrima: number) {
+    "worklet";
+    const nuovo = Math.min(ZOOM_MAX, Math.max(1, z));
+    const f = nuovo / zPrima;
+    zoom.value = nuovo;
+    tx.value = limita(fx - (fx - xPrima) * f, area.w, lato * nuovo);
+    ty.value = limita(fy - (fy - yPrima) * f, area.h, lato * nuovo);
+  }
+
+  // Trascinamento con un dito
+  const trascina = Gesture.Pan()
+    .maxPointers(1)
+    .onStart(() => { tx0.value = tx.value; ty0.value = ty.value; })
+    .onUpdate((e) => {
+      tx.value = limita(tx0.value + e.translationX, area.w, lato * zoom.value);
+      ty.value = limita(ty0.value + e.translationY, area.h, lato * zoom.value);
+    });
+
+  // Zoom con due dita
+  const pizzica = Gesture.Pinch()
+    .onStart(() => { zoom0.value = zoom.value; tx0.value = tx.value; ty0.value = ty.value; })
+    .onUpdate((e) => applicaZoom(zoom0.value * e.scale, e.focalX, e.focalY, zoom0.value, tx0.value, ty0.value));
+
+  // Tocco singolo: converte il punto dello schermo in coordinate della mappa
+  const tocco = Gesture.Tap().maxDistance(8).onEnd((e) => {
+    const kz = k * zoom.value;
+    runOnJS(tocca)((e.x - tx.value) / kz + dati.x, (e.y - ty.value) / kz + dati.y, 26 / kz);
+  });
+
+  // Pulsanti + e −: zoom sul centro dello schermo
+  function zoomPulsante(f: number) {
+    applicaZoom(zoom.value * f, area.w / 2, area.h / 2, zoom.value, tx.value, ty.value);
+  }
+
+  // Risale tra le nuvole fino alla mappa del mondo
+  function risali() {
+    viaggia("su", () => router.replace("/menu-principale/Mappa"), MAPPA_IMG);
+  }
+
+  const stileMappa = useAnimatedStyle(() => ({
+    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: zoom.value }],
+  }));
+
+  const tribu = scelto && dati.tribu.find((t) => t.nome === scelto.tribu);
+
+  return (
+    <View
+      style={s.area}
+      onLayout={(e: LayoutChangeEvent) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+    >
+      <GestureDetector gesture={Gesture.Simultaneous(trascina, pizzica, tocco)}>
+        <View style={s.presa} testID="sottomappa-area">
+          {area.w > 0 && (
+            <Animated.View style={[{ width: lato, height: lato, transformOrigin: "0 0" } as any, stileMappa]}>
+              <Image source={dati.immagine} style={{ width: lato, height: lato }} resizeMode="stretch" />
+              {dati.tribu.map((t) => <NomeTribu key={t.nome} tribu={t} x={(t.x - dati.x) * k} y={(t.y - dati.y) * k} zoom={zoom} />)}
+              {dati.insediamenti.map((i) => (
+                <Segno key={i.nome} luogo={i} x={(i.x - dati.x) * k} y={(i.y - dati.y) * k} zoom={zoom} attivo={scelto?.nome === i.nome} />
+              ))}
+            </Animated.View>
+          )}
+        </View>
+      </GestureDetector>
+
+      {/* Comandi sopra la mappa */}
+      <Pressable style={[s.tondo, s.indietro]} onPress={risali} accessibilityLabel="Torna alla mappa del mondo">
+        <Ionicons name="arrow-back" size={22} color={P.TEXT} />
+      </Pressable>
+      <View style={s.titolo} pointerEvents="none">
+        <Image source={STEMMI[regione]} style={s.stemma} resizeMode="contain" />
+        <Text style={s.titoloTxt}>{regione}</Text>
+      </View>
+      <View style={[s.comandi, scelto && !orizzontale && s.comandiAlti]}>
+        <Pressable style={s.tondo} onPress={() => zoomPulsante(1.6)} accessibilityLabel="Ingrandisci">
+          <Ionicons name="add" size={24} color={P.TEXT} />
+        </Pressable>
+        <Pressable style={s.tondo} onPress={() => zoomPulsante(1 / 1.6)} accessibilityLabel="Rimpicciolisci">
+          <Ionicons name="remove" size={24} color={P.TEXT} />
+        </Pressable>
+      </View>
+
+      {/* Scheda dell'insediamento scelto */}
+      {scelto && (
+        <View style={[s.scheda, orizzontale && s.schedaLato]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.nome}>{scelto.nome}</Text>
+            <Text style={s.tipo}>{scelto.tipo}, tribù {scelto.tribu}</Text>
+            {tribu && <Text style={s.descr}>{tribu.descrizione}</Text>}
+          </View>
+          <Pressable style={s.chiudi} onPress={() => setScelto(null)} accessibilityLabel="Chiudi la scheda">
+            <Ionicons name="close" size={22} color={P.TEXT} />
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// Nome di una tribù: si legge da lontano e svanisce avvicinandosi ai villaggi
+function NomeTribu({ tribu, x, y, zoom }: { tribu: Tribu; x: number; y: number; zoom: SharedValue<number> }) {
+  const stile = useAnimatedStyle(() => ({
+    opacity: interpolate(zoom.value, [1.3, 1.7], [1, 0], Extrapolation.CLAMP),
+    transform: [{ scale: 1 / zoom.value }],
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[s.tribu, { left: x - 50, top: y - 16 }, stile]}>
+      <Text style={s.tribuTxt}>{tribu.nome}</Text>
+    </Animated.View>
+  );
+}
+
+// Segno e nome di un insediamento: le città si leggono sempre, gli altri avvicinandosi
+function Segno({ luogo, x, y, zoom, attivo }: { luogo: Insediamento; x: number; y: number; zoom: SharedValue<number>; attivo: boolean }) {
+  const capitale = luogo.tipo === "Capitale";
+  const stile = useAnimatedStyle(() => ({ transform: [{ scale: 1 / zoom.value }] }));
+  const stileNome = useAnimatedStyle(() => ({
+    opacity: capitale || attivo ? 1 : interpolate(zoom.value, [1.4, 1.8], [0, 1], Extrapolation.CLAMP),
+  }));
+  return (
+    <Animated.View pointerEvents="none" style={[s.segno, { left: x - 60, top: y - 10 }, stile]}>
+      <View style={s.puntoArea}>
+        {capitale
+          ? <Ionicons name="star" size={18} color={attivo ? P.TEXT : P.GOLD_LT} style={s.stella} />
+          : <View style={[s.punto, luogo.tipo === "Città" && s.puntoCitta, attivo && { backgroundColor: P.TEXT }]} />}
+      </View>
+      <Animated.View style={[s.targa, attivo && { backgroundColor: P.GOLD_LT }, stileNome]}>
+        <Text style={[s.targaTxt, attivo && { color: "#1A1205" }]} numberOfLines={1}>{luogo.nome}</Text>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+const s = StyleSheet.create({
+  area:        { flex: 1, overflow: "hidden", backgroundColor: "#16304A" },
+  presa:       { flex: 1, overflow: "hidden", ...(Platform.OS === "web" ? ({ touchAction: "none", cursor: "grab", userSelect: "none" } as any) : {}) },
+  tondo:       { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(5,5,8,0.82)", alignItems: "center", justifyContent: "center" },
+  indietro:    { position: "absolute", top: 12, left: 12 },
+  titolo:      { position: "absolute", top: 12, left: 64, height: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 8, paddingRight: 16, borderRadius: 22, backgroundColor: "rgba(5,5,8,0.82)" },
+  stemma:      { width: 32, height: 32 },
+  titoloTxt:   { color: P.GOLD_LT, fontSize: 17, fontWeight: "700" },
+  comandi:     { position: "absolute", right: 12, bottom: 12, gap: 8 },
+  comandiAlti: { bottom: 136 },
+  tribu:       { position: "absolute", width: 100, height: 32, alignItems: "center", justifyContent: "center" },
+  tribuTxt:    { color: P.TEXT, fontSize: 12, lineHeight: 14, fontWeight: "700", textAlign: "center", textShadowColor: "#000", textShadowRadius: 5, textShadowOffset: { width: 0, height: 1 } },
+  segno:       { position: "absolute", width: 120, height: 20, alignItems: "center" },
+  puntoArea:   { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
+  punto:       { width: 9, height: 9, borderRadius: 5, backgroundColor: P.GOLD_LT, borderWidth: 1.5, borderColor: "#1A1205" },
+  puntoCitta:  { width: 13, height: 13, borderRadius: 7 },
+  stella:      { textShadowColor: "#000", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  targa:       { position: "absolute", top: 20, backgroundColor: "rgba(5,5,8,0.78)", borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  targaTxt:    { color: P.TEXT, fontSize: 11, fontWeight: "600" },
+  scheda:      { position: "absolute", left: 0, right: 0, bottom: 0, minHeight: 124, flexDirection: "row", paddingLeft: 16, paddingRight: 8, paddingTop: 12, paddingBottom: 16, backgroundColor: P.PANEL, borderTopWidth: 1, borderTopColor: P.GOLD },
+  schedaLato:  { left: 12, right: "auto", bottom: 12, width: 300, minHeight: 0, borderWidth: 1, borderColor: P.GOLD, borderRadius: 12 },
+  nome:        { color: P.GOLD_LT, fontSize: 20, fontWeight: "700" },
+  tipo:        { color: P.TEXT, fontSize: 13 },
+  descr:       { color: "#9A9186", fontSize: 13, lineHeight: 19, marginTop: 4 },
+  chiudi:      { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+});
