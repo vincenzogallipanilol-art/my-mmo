@@ -76,7 +76,7 @@ export function sfuma(x: number, y: number, pesi: Float32Array) {
 
 const LATO = 128; // caselle per riquadro
 type Tratto = { x0: number; y0: number; x1: number; y1: number; l: number };
-type Insediamento = { x: number; y: number; raggio: number };
+export type Insediamento = { x: number; y: number; raggio: number; nome: string };
 
 // Mette un elemento in tutti i riquadri toccati dal suo ingombro
 function archivia<T>(archivio: Map<number, T[]>, e: T, x0: number, y0: number, x1: number, y1: number) {
@@ -103,7 +103,7 @@ const RAGGI = [2.6, 3.5, 4.6]; // metà lato della piazza: villaggio, città, ca
 const PIAZZE = new Map<number, Insediamento[]>();
 export const INSEDIAMENTI: Insediamento[] = [];
 for (let i = 0; i < dati.insediamenti.length; i += 3) {
-  const e = { x: Math.round(dati.insediamenti[i] * UNITA), y: Math.round(dati.insediamenti[i + 1] * UNITA), raggio: RAGGI[dati.insediamenti[i + 2]] };
+  const e = { x: Math.round(dati.insediamenti[i] * UNITA), y: Math.round(dati.insediamenti[i + 1] * UNITA), raggio: RAGGI[dati.insediamenti[i + 2]], nome: dati.nomi[i / 3] };
   INSEDIAMENTI.push(e);
   archivia(PIAZZE, e, e.x - 24, e.y - 24, e.x + 24, e.y + 24);
 }

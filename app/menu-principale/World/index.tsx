@@ -79,6 +79,7 @@ const ATTIVITA: WorldActivity[] = [
   },
 ];
 
+// Schermata Attività: si apre dalle Missioni e porta a tutte le attività del mondo
 export default function World() {
   return (
     <View style={s.container}>
@@ -86,8 +87,8 @@ export default function World() {
 
       {/* Intestazione della schermata con titolo e sottotitolo */}
       <Intestazione style={s.header}>
-        <Text style={s.title}>🌍 Il Mondo</Text>
-        <Text style={s.subtitle}>Scegli la tua prossima destinazione</Text>
+        <Text style={s.title}>🌍 Attività</Text>
+        <Text style={s.subtitle}>Arene, lavoro, raccolta, forgia, finanza e gilde</Text>
       </Intestazione>
 
       {/* Lista scrollabile delle attività */}

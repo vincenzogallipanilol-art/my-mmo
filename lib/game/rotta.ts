@@ -1,0 +1,77 @@
+// ─────────────────────────────────────────────────────────────
+// ROTTA — calcoli della bussola: dove guarda l'eroe, verso quale territorio va e cosa ha attorno
+// Le posizioni sono in caselle; i gradi partono da Nord (0) e girano in senso orario
+// ─────────────────────────────────────────────────────────────
+
+import { ALYSEUM, luoghiVisibili, regioneAlPunto, type Regione } from "../data/alyseum";
+import { INSEDIAMENTI, MAP_COLS, MAP_ROWS, UNITA } from "./rilievo";
+import { TILE_SIZE } from "./mondo";
+
+export type Rotta = { x: number; y: number; dirX: number; dirY: number; nemici: { x: number; y: number }[] };
+export type Segno = { chiave: string; tipo: "insediamento" | "speciale" | "nemico"; nome?: string; gradi: number; passi: number };
+
+const CASELLE_PER_PASSO = 2;   // come nei drop: un passo sono due caselle
+const RAGGIO_LUOGHI = 640;     // caselle entro cui un luogo compare sulla bussola
+const RAGGIO_NEMICI = 14;      // caselle entro cui compare un nemico
+const MAX_LUOGHI = 4;          // borghi segnati insieme, i più vicini; capitali e luoghi speciali si vedono sempre
+const CAPITALE = Math.max(...INSEDIAMENTI.map((e) => e.raggio));
+const TRATTO = 8;              // unità della mappa tra un controllo e l'altro lungo la rotta
+const DAVANTI = 25;            // gradi entro cui un luogo è considerato davanti
+
+// Gradi della bussola di una direzione: 0 Nord, 90 Est, 180 Sud, 270 Ovest
+export function gradiDi(dx: number, dy: number): number {
+  return ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+}
+
+// Differenza più breve tra due direzioni, da -180 a 180
+export function scarto(da: number, a: number): number {
+  return ((a - da + 540) % 360) - 180;
+}
+
+const caselle = new Map<number, Regione | null>();
+
+// Trova la regione di un punto, a passi larghi; ricorda i risultati perché il calcolo è pesante
+function regioneCirca(x: number, y: number): Regione | null {
+  const c = Math.floor(x / TRATTO), r = Math.floor(y / TRATTO), k = r * 1000 + c;
+  let regione = caselle.get(k);
+  if (regione === undefined) caselle.set(k, (regione = regioneAlPunto((c + 0.5) * TRATTO, (r + 0.5) * TRATTO)));
+  return regione;
+}
+
+// Primo territorio diverso da quello attuale che si incontra andando dritti; null se c'è solo mare
+export function territorioDavanti(x: number, y: number, gradi: number): string | null {
+  const a = (gradi * Math.PI) / 180, dx = Math.sin(a) * TRATTO, dy = -Math.cos(a) * TRATTO;
+  let ax = x / UNITA, ay = y / UNITA;
+  const qui = regioneAlPunto(ax, ay)?.nome;
+  while (ax >= 0 && ay >= 0 && ax < MAP_COLS / UNITA && ay < MAP_ROWS / UNITA) {
+    const nome = regioneCirca(ax, ay)?.nome;
+    if (nome && nome !== qui) return nome;
+    ax += dx; ay += dy;
+  }
+  return null;
+}
+
+// Luoghi e nemici attorno all'eroe, dal più vicino; quelli che appaiono solo in certi giorni restano nascosti negli altri
+export function segniVicini({ x, y, nemici }: Rotta): Segno[] {
+  const speciali = new Set(ALYSEUM.luoghi.map((l) => l.nome)), visibili = new Set(luoghiVisibili().map((l) => l.nome));
+  const luoghi = INSEDIAMENTI
+    .map((e) => ({ e, d: Math.hypot(e.x - x, e.y - y) }))
+    .filter(({ e, d }) => d < RAGGIO_LUOGHI && (!speciali.has(e.nome) || visibili.has(e.nome)))
+    .sort((a, b) => a.d - b.d).filter(({ e }, i) => i < MAX_LUOGHI || e.raggio === CAPITALE)
+    .map(({ e, d }): Segno => ({
+      chiave: `${e.nome} ${e.x}`, tipo: speciali.has(e.nome) ? "speciale" : "insediamento", nome: e.nome,
+      gradi: gradiDi(e.x - x, e.y - y), passi: d <= e.raggio + 1 ? 0 : Math.max(1, Math.round((d - e.raggio) / CASELLE_PER_PASSO)),
+    }));
+  const vicini = nemici
+    .map((n, i) => ({ i, dx: n.x / TILE_SIZE - x, dy: n.y / TILE_SIZE - y }))
+    .filter(({ dx, dy }) => Math.hypot(dx, dy) < RAGGIO_NEMICI)
+    .map(({ i, dx, dy }): Segno => ({ chiave: `nemico ${i}`, tipo: "nemico", gradi: gradiDi(dx, dy), passi: Math.round(Math.hypot(dx, dy) / CASELLE_PER_PASSO) }));
+  return [...luoghi, ...vicini];
+}
+
+// Luogo da scrivere sotto la bussola: quello in cui si è, poi il più vicino davanti, altrimenti il più vicino in assoluto
+export function luogoDaMostrare(segni: Segno[], gradi: number): Segno | null {
+  const luoghi = segni.filter((s) => s.tipo !== "nemico");
+  if (luoghi[0]?.passi === 0) return luoghi[0];
+  return luoghi.find((s) => Math.abs(scarto(gradi, s.gradi)) <= DAVANTI) ?? luoghi[0] ?? null;
+}

@@ -4,6 +4,7 @@ import {
   Alert, ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   QUESTS, fetchQuestsFromSupabase, getQuestDisponibili,
@@ -311,6 +312,11 @@ export default function Quest() {
         <Text style={s.headerSub}>
           {listaAttive.length} attive · {listaCompletate.length} completate
         </Text>
+        {/* Porta ad arene, lavoro, farming, forgia, finanza e gilde */}
+        <TouchableOpacity style={s.attivitaBtn} onPress={() => router.push("/menu-principale/World")} accessibilityRole="button" accessibilityLabel="Attività del mondo">
+          <Text style={s.attivitaTxt}>🌍 Attività</Text>
+          <Ionicons name="chevron-forward" size={norm(14)} color={GOLD_LT} />
+        </TouchableOpacity>
       </Intestazione>
 
       {/* Tab */}
@@ -422,6 +428,10 @@ const s = StyleSheet.create({
   header:      { paddingHorizontal: norm(16), paddingTop: norm(14), paddingBottom: norm(10) },
   headerTitle: { color: GOLD_LT, fontSize: norm(18), fontWeight: "900", letterSpacing: 1 },
   headerSub:   { color: DIM2, fontSize: norm(11), marginTop: norm(2) },
+
+  // Pulsante attività
+  attivitaBtn: { position: "absolute", right: norm(16), top: 0, bottom: 0, marginVertical: "auto", height: norm(34), flexDirection: "row", alignItems: "center", gap: norm(4), paddingHorizontal: norm(12), borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "55", backgroundColor: GOLD + "18" },
+  attivitaTxt: { color: GOLD_LT, fontSize: norm(12), fontWeight: "800" },
 
   // Tab
   tabRow:          { flexDirection: "row", paddingHorizontal: norm(16), gap: norm(6), marginBottom: norm(10) },
