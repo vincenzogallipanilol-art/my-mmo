@@ -1,39 +1,32 @@
 import { Player } from './player';
 import { Enemy } from './enemy';
+import { creaMondo, MAP_COLS, MAP_ROWS, TILE_SIZE, type Oggetto } from './mondo';
 
-export const TILE_SIZE = 32;
-export const MAP_COLS = 40;
-export const MAP_ROWS = 40;
+export { TILE_SIZE, MAP_COLS, MAP_ROWS };
 export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
 export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
+
+const DISTANZA_NEMICI = 9; // caselle minime tra l'eroe e i nemici alla partenza
 
 // Motore del mondo: mappa a caselle, eroe, nemici e collisioni
 export class GameEngine {
   player: Player;
   enemies: Enemy[];
   map: number[][];
-  
-  // Crea la mappa casuale, mette l'eroe al centro e sparge i nemici
+  oggetti: Oggetto[];
+
+  // Crea la mappa, mette l'eroe al centro della piazza e sparge i nemici sulle caselle libere
   constructor() {
-    this.map = [];
-    for (let r = 0; r < MAP_ROWS; r++) {
-      const row = [];
-      for (let c = 0; c < MAP_COLS; c++) {
-        row.push((r === 0 || r === MAP_ROWS - 1 || c === 0 || c === MAP_COLS - 1 || Math.random() < 0.08) ? 1 : 0);
-      }
-      this.map.push(row);
-    }
-
-    // Libera le caselle attorno al centro: l'eroe non deve nascere dentro un ostacolo
-    for (let r = MAP_ROWS / 2 - 2; r < MAP_ROWS / 2 + 2; r++) {
-      for (let c = MAP_COLS / 2 - 2; c < MAP_COLS / 2 + 2; c++) this.map[r][c] = 0;
-    }
-
+    const { map, oggetti, libere } = creaMondo();
+    this.map = map;
+    this.oggetti = oggetti;
     this.player = new Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
     this.enemies = [];
-    for (let i = 0; i < 7; i++) {
-      this.enemies.push(new Enemy(Math.random() * (WORLD_WIDTH - 200) + 100, Math.random() * (WORLD_HEIGHT - 200) + 100, 'bandit'));
-      this.enemies.push(new Enemy(Math.random() * (WORLD_WIDTH - 200) + 100, Math.random() * (WORLD_HEIGHT - 200) + 100, 'draugr'));
+
+    const lontane = libere.filter(([r, c]) => Math.hypot(r - MAP_ROWS / 2, c - MAP_COLS / 2) > DISTANZA_NEMICI);
+    for (let i = 0; i < 14; i++) {
+      const [r, c] = lontane[Math.floor(Math.random() * lontane.length)];
+      this.enemies.push(new Enemy((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, i % 2 ? 'draugr' : 'bandit'));
     }
   }
 
