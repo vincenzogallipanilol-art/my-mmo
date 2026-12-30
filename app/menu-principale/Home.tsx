@@ -16,7 +16,7 @@ import { ritrattoPng } from "@/lib/game/ritratto";
 
 const { GOLD } = P;
 
-const ORO_PER_PASSO = 10;       // monete trovate ogni due caselle percorse
+const ORO_PER_PASSO = 1;        // monete trovate ogni due caselle percorse (provvisorio, in attesa dei drop)
 const ATTESA_SALVATAGGIO = 1500; // millisecondi: l'oro raccolto si salva a gruppi, non a ogni passo
 
 // Schermata principale: mondo di gioco e stato dell'eroe
