@@ -27,6 +27,9 @@ export type Razza = {
   apparizione_npc: number; // percentuale_Apparizione_NPC
   // Campi esclusivi creature NPC (npc_true === true)
   emoji: string;           // Emoji_Razza
+  segno: string;           // segno_zodiacale (solo razze giocabili)
+  regione: string;         // regione_razza   (solo razze giocabili)
+  completa: boolean;       // false = statistiche non ancora decise: si vede ma non si può creare
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -58,6 +61,8 @@ let _razzeCaricate = false;
  *   statistiche.VIG             → vigore
  *   statistiche.MNA             → mana
  *   abilita (array)             → abilita[0..2]
+ *   segno_zodiacale             → segno
+ *   regione_razza               → regione
  */
 // Carica i dati da Supabase una sola volta e li tiene in memoria
 export const fetchRazzeFromSupabase = async (): Promise<Razza[]> => {
@@ -101,6 +106,9 @@ export const fetchRazzeFromSupabase = async (): Promise<Razza[]> => {
         malus:           d.malus_razza  ?? "",
         // emoji non presente in Supabase — fallback generico
         emoji:           d.emoji_razza ?? "👾",
+        segno:           d.segno_zodiacale ?? "",
+        regione:         d.regione_razza   ?? "",
+        completa:        d.statistiche != null,
       });
     });
 
@@ -117,6 +125,7 @@ export const fetchRazzeFromSupabase = async (): Promise<Razza[]> => {
 // UTILITY
 // ─────────────────────────────────────────────────────────────
 
+// Cerca una razza dal suo ID
 export function getRazzaById(id: string): Razza | undefined {
   return RAZZE.find((r) => r.id === id);
 }

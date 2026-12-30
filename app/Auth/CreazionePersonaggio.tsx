@@ -1,219 +1,310 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TextInput,
-  TouchableOpacity, Platform, ActivityIndicator, Alert,
+  TouchableOpacity, ActivityIndicator, Alert, Platform, useWindowDimensions,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RAZZE, Razza, fetchRazzeFromSupabase } from "@/lib/data/razze";
+import { fetchAbilitaFromSupabase, getAbilitaNome } from "@/lib/data/abilita";
+import {
+  Aspetto, Categoria, ChiaveAspetto, Opzione, SPECIE, aspettoIniziale, cambiaAspetto, opzioniAspetto,
+} from "@/lib/data/aspetto";
 import { nuovoPersonaggioBase } from "@/lib/personaggi";
 import { useAuth } from "@/contexts/AuthContext";
+import { RitrattoPersonaggio } from "@/components/UI/RitrattoPersonaggio";
+import { P } from "@/src/theme";
 
-const BG = "#0A0A0A";
-const GOLD = "#D4AF37";
-const PANEL = "#111111";
-const BORDER = "rgba(212,175,55,0.3)";
-const TEXT = "#F5F5F5";
-const DIM = "#888";
-const CONFIRM_GREEN = "#2ECC71"; // Verde per la conferma
+type Scheda = "razza" | Categoria | "nome";
 
-const STAT_COLORS: Record<string, string> = {
-  for: "#E74C3C", int: "#3498DB", vel: "#2ECC71", cos: "#95A5A6", luk: "#F1C40F",
-};
+const SCHEDE: { id: Scheda; nome: string }[] = [
+  { id: "razza", nome: "Razza" }, { id: "corpo", nome: "Corpo" }, { id: "volto", nome: "Volto" },
+  { id: "capelli", nome: "Capelli" }, { id: "abito", nome: "Abito" }, { id: "segno", nome: "Segno" }, { id: "nome", nome: "Nome" },
+];
 
-function StatBar({ label, value, color }: { label: string; value: number; color: string }) {
-  const pct = Math.min(value / 10, 1);
+const LARGHEZZA_MAX = 480;
+const TENUE = "#9A9183"; // testo secondario leggibile sul nero
+
+// Mostra un messaggio di errore; sul web Alert di React Native non fa nulla
+function avvisa(testo: string) {
+  if (Platform.OS === "web") window.alert(testo);
+  else Alert.alert("Errore", testo);
+}
+
+// Rende leggibile un bonus scritto come "DANNO_FISICO|+|15"
+function leggiBonus(formula: string): string {
+  const [stat, segno, valore] = formula.split("|");
+  if (!valore) return formula;
+  return `${stat.replace(/_/g, " ").toLowerCase()} ${segno}${valore}`;
+}
+
+// Riquadro verticale di una razza nella griglia
+function CartaRazza({ razza, aspetto, scelta, onPress }: { razza: Razza; aspetto: Aspetto; scelta: boolean; onPress: () => void }) {
   return (
-    <View style={s.statRow}>
-      <Text style={s.statLabel}>{label}</Text>
-      <View style={s.statTrack}>
-        <View style={[s.statFill, { width: `${pct * 100}%` as `${number}%`, backgroundColor: color }]} />
-      </View>
-      <Text style={s.statVal}>{value}</Text>
-    </View>
+    <TouchableOpacity
+      style={[s.carta, scelta && s.cartaScelta]} onPress={onPress} activeOpacity={0.8}
+      accessibilityRole="button" accessibilityState={{ selected: scelta }}
+    >
+      <RitrattoPersonaggio specie={SPECIE[razza.id]} aspetto={aspetto} altezza={68} nome={razza.nome} />
+      <Text style={[s.cartaNome, scelta && { color: P.GOLD_LT }]} numberOfLines={1}>{razza.nome}</Text>
+    </TouchableOpacity>
   );
 }
 
-// Props aggiornate per gestire la conferma
-function RazzaCard({ 
-  razza, 
-  selected, 
-  onSelect, 
-  onConfirm 
-}: { 
-  razza: Razza; 
-  selected: boolean; 
-  onSelect: () => void;
-  onConfirm: () => void;
-}) {
+// Descrizione, statistiche e abilità della razza scelta
+function InfoRazza({ razza }: { razza: Razza }) {
+  const stat: [string, number][] = [["FOR", razza.for], ["INT", razza.int], ["VEL", razza.vel], ["COS", razza.cos], ["LUK", razza.luk]];
+  const riserve: [string, number][] = [["HP", razza.hp], ["VIG", razza.vigore], ["MANA", razza.mana]];
   return (
-    <View style={[s.card, selected && s.cardSelected]}>
-      <Text style={s.cardTitle}>{razza.nome}</Text>
-      <View style={s.statsGrid}>
-        <StatBar label="FOR" value={razza.for} color={STAT_COLORS.for} />
-        <StatBar label="INT" value={razza.int} color={STAT_COLORS.int} />
-        <StatBar label="VEL" value={razza.vel} color={STAT_COLORS.vel} />
-        <StatBar label="COS" value={razza.cos} color={STAT_COLORS.cos} />
-        <StatBar label="LUK" value={razza.luk} color={STAT_COLORS.luk} />
-      </View>
-      <View style={s.cardMeta}>
-        <View style={s.row}>
-          <Text style={s.metaLabel}>❤️ HP</Text><Text style={s.metaVal}>{razza.hp}</Text>
-          <Text style={s.metaLabel}>  ⚡ VIG</Text><Text style={s.metaVal}>{razza.vigore}</Text>
-          <Text style={s.metaLabel}>  💧 MANA</Text><Text style={s.metaVal}>{razza.mana}</Text>
-        </View>
-        <Text style={s.abilitaText}>✨ {razza.abilita.join(" · ")}</Text>
-        <Text style={s.bonusText}>▲ {razza.bonus}</Text>
-        <Text style={s.malusText}>▼ {razza.malus}</Text>
-      </View>
-
-      {/* Pulsante Dinamico */}
-      <TouchableOpacity 
-        style={[s.btn, selected ? s.btnConfirm : null]} 
-        onPress={selected ? onConfirm : onSelect}
-      >
-        <Text style={s.btnText}>{selected ? "CONFERMA" : "Scegli questa Razza"}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-export default function CreazionePersonaggio() {
-  const { slot } = useLocalSearchParams<{ slot?: string }>();
-  const insets = useSafeAreaInsets();
-  const { creaPersonaggio, utente } = useAuth();
-
-  const [step, setStep] = useState<"razza" | "nome">("razza");
-  const [razzaScelta, setRazzaScelta] = useState<Razza | null>(null);
-  const [nome, setNome] = useState("");
-  const [salvando, setSalvando] = useState(false);
-  const [razzeLoaded, setRazzeLoaded] = useState(RAZZE.length > 0);
-
-  // Carica le razze da Supabase (no-op se già caricate)
-  useEffect(() => {
-    if (razzeLoaded) return;
-    fetchRazzeFromSupabase().then(() => setRazzeLoaded(true));
-  }, []);
-
-  const topPad = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
-  const botPad = Platform.OS === "web" ? 34 : insets.bottom;
-
-  function validaNome(t: string) {
-    return /^[A-Za-zÀ-ÿ0-9 ]{2,20}$/.test(t.trim());
-  }
-
-  async function handleCrea() {
-    if (!utente || !razzaScelta || !validaNome(nome)) return;
-    setSalvando(true);
-    try {
-      const pg = nuovoPersonaggioBase(utente.uid, nome.trim(), razzaScelta);
-      await creaPersonaggio(pg);
-      router.replace("/menu-principale/Home");
-    } catch (e: unknown) {
-      Alert.alert("Errore", e instanceof Error ? e.message : "Errore creazione personaggio.");
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  return (
-    <View style={[s.container, { paddingTop: topPad }]}>
-      {step === "razza" ? (
+    <View style={s.info}>
+      <Text style={s.descrizione}>{razza.descrizione}</Text>
+      {razza.completa ? (
         <>
-          <View style={s.header}>
-            <Text style={s.title}>Scegli la tua Razza</Text>
-            <Text style={s.subtitle}>
-              {slot ? `Slot ${slot} — ` : ""}La razza determina le tue statistiche base
-            </Text>
-          </View>
-          <ScrollView style={s.scroll} contentContainerStyle={{ paddingBottom: botPad + 24 }}>
-            {!razzeLoaded ? (
-              <View style={{ alignItems: "center", marginTop: 60 }}>
-                <ActivityIndicator size="large" color={GOLD} />
-                <Text style={{ color: DIM, marginTop: 12, fontSize: 13 }}>Caricamento razze…</Text>
+          <View style={s.righeStat}>
+            {[...stat, ...riserve].map(([nome, valore]) => (
+              <View key={nome} style={s.stat}>
+                <Text style={s.statValore}>{valore}</Text>
+                <Text style={s.statNome}>{nome}</Text>
               </View>
-            ) : RAZZE.filter(r => r.tipo === "Personaggio").map((r) => (
-              <RazzaCard
-                key={r.id}
-                razza={r}
-                selected={razzaScelta?.id === r.id}
-                onSelect={() => setRazzaScelta(r)}
-                onConfirm={() => setStep("nome")}
-              />
             ))}
-          </ScrollView>
+          </View>
+          <Text style={s.abilita}>{razza.abilita.filter(Boolean).map(getAbilitaNome).join("  ·  ")}</Text>
+          {razza.bonus ? <Text style={s.bonus}>▲ {leggiBonus(razza.bonus)}</Text> : null}
+          {razza.malus ? <Text style={s.malus}>▼ {leggiBonus(razza.malus)}</Text> : null}
         </>
       ) : (
-        <View style={[s.nomeContainer, { paddingBottom: botPad + 24 }]}>
-          <TouchableOpacity onPress={() => { setStep("razza"); setRazzaScelta(null); }} style={s.backBtn}>
-            <Text style={s.backText}>← Cambia Razza</Text>
-          </TouchableOpacity>
-          <Text style={s.title}>Nome Personaggio</Text>
-          <View style={s.razzaBadge}>
-            <Text style={s.razzaBadgeText}>Razza: {razzaScelta?.nome}</Text>
-          </View>
-          <TextInput
-            style={s.input}
-            placeholder="Il tuo nome nell'avventura..."
-            placeholderTextColor={DIM}
-            value={nome}
-            onChangeText={(t) => setNome(t.replace(/[^A-Za-zÀ-ÿ0-9 ]/g, "").slice(0, 20))}
-            maxLength={20}
-            autoFocus
-          />
-          <Text style={s.hint}>{nome.length}/20 caratteri — solo lettere, numeri e spazi</Text>
-          <TouchableOpacity
-            style={[s.continueBtn, (!validaNome(nome) || salvando) && s.disabled]}
-            onPress={handleCrea}
-            disabled={!validaNome(nome) || salvando}
-          >
-            {salvando
-              ? <ActivityIndicator color={BG} />
-              : <Text style={s.continueBtnText}>⚔️ Inizia l'Avventura</Text>
-            }
-          </TouchableOpacity>
-        </View>
+        <Text style={s.abilita}>Statistiche in arrivo: questa razza non si può ancora giocare.</Text>
       )}
     </View>
   );
 }
 
+// Riga di personalizzazione: frecce per scorrere le voci e campioni per i colori
+function RigaOpzione({ opzione, valore, onCambia }: { opzione: Opzione; valore?: string; onCambia: (id: string) => void }) {
+  const { voci, nome } = opzione;
+  const i = Math.max(0, voci.findIndex((v) => v.id === valore));
+
+  // Passa alla voce precedente o successiva, ricominciando da capo
+  const scorri = (passo: number) => onCambia(voci[(i + passo + voci.length) % voci.length].id);
+
+  return (
+    <View style={s.riga}>
+      <View style={s.rigaTesta}>
+        <Text style={s.rigaNome}>{nome}</Text>
+        <View style={s.selettore}>
+          <TouchableOpacity style={s.freccia} onPress={() => scorri(-1)} accessibilityLabel={`${nome}: precedente`}>
+            <Text style={s.frecciaTesto}>‹</Text>
+          </TouchableOpacity>
+          <Text style={s.rigaValore} numberOfLines={1}>{voci[i].nome}</Text>
+          <TouchableOpacity style={s.freccia} onPress={() => scorri(1)} accessibilityLabel={`${nome}: successivo`}>
+            <Text style={s.frecciaTesto}>›</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+      {voci[0].colore ? (
+        <View style={s.campioni}>
+          {voci.map((v, n) => (
+            <TouchableOpacity key={v.id} style={[s.campione, n === i && s.campioneScelto]} onPress={() => onCambia(v.id)} accessibilityLabel={`${nome}: ${v.nome}`}>
+              <View style={[s.campioneColore, { backgroundColor: v.colore }]} />
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+// Menu di creazione: razza, aspetto e nome, con il ritratto sempre visibile
+export default function CreazionePersonaggio() {
+  const { slot } = useLocalSearchParams<{ slot?: string }>();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const { creaPersonaggio, utente } = useAuth();
+
+  const [scheda, setScheda] = useState<Scheda>("razza");
+  const [razze, setRazze] = useState<Razza[]>([]);
+  const [caricate, setCaricate] = useState(false);
+  const [idRazza, setIdRazza] = useState("Razza_01");
+  // L'aspetto è ricordato per ogni razza, così cambiando razza non si perdono le scelte
+  const [aspetti, setAspetti] = useState<Record<string, Aspetto>>(() =>
+    Object.fromEntries(Object.entries(SPECIE).map(([id, specie]) => [id, aspettoIniziale(specie)])));
+  const [nome, setNome] = useState("");
+  const [salvando, setSalvando] = useState(false);
+
+  // Carica razze e abilità, poi ordina le razze come nel menu
+  const carica = async () => {
+    setCaricate(false);
+    await Promise.all([fetchRazzeFromSupabase(), fetchAbilitaFromSupabase()]);
+    setRazze(Object.keys(SPECIE).flatMap((id) => RAZZE.find((r) => r.id === id) ?? []));
+    setCaricate(true);
+  };
+  useEffect(() => { carica(); }, []);
+
+  const razza = razze.find((r) => r.id === idRazza) ?? razze[0];
+  const specie = SPECIE[razza?.id ?? idRazza];
+  const aspetto = aspetti[razza?.id ?? idRazza];
+  const opzioni = useMemo(() => opzioniAspetto(specie, aspetto), [specie, aspetto]);
+
+  const nomeValido = /^[A-Za-zÀ-ÿ0-9 ]{2,20}$/.test(nome.trim());
+  const indice = SCHEDE.findIndex((x) => x.id === scheda);
+  const ultima = scheda === "nome";
+  const bloccato = !razza?.completa || salvando || (ultima && !nomeValido);
+
+  // Applica una scelta all'aspetto della razza attuale
+  const cambia = (chiave: ChiaveAspetto, valore: string) =>
+    setAspetti((prima) => ({ ...prima, [razza.id]: cambiaAspetto(specie, prima[razza.id], chiave, valore) }));
+
+  // Torna alla scheda precedente oppure alla scelta dello slot
+  const indietro = () => {
+    if (indice > 0) setScheda(SCHEDE[indice - 1].id);
+    else if (router.canGoBack()) router.back();
+    else router.replace("/Auth/SelezionePersonaggio");
+  };
+
+  // Salva il personaggio con razza, aspetto e nome, poi entra nel gioco
+  const crea = async () => {
+    if (!utente || !razza?.completa || !nomeValido) return;
+    setSalvando(true);
+    try {
+      await creaPersonaggio(nuovoPersonaggioBase(utente.uid, nome.trim(), razza, aspetto));
+      router.replace("/menu-principale/Home");
+    } catch (e: unknown) {
+      avvisa(e instanceof Error ? e.message : "Errore creazione personaggio.");
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  if (!razza) {
+    return (
+      <View style={[s.schermo, s.centro]}>
+        {caricate ? (
+          <>
+            <Text style={s.descrizione}>Impossibile caricare le razze.</Text>
+            <TouchableOpacity style={[s.avanti, { paddingHorizontal: 32, marginTop: 16 }]} onPress={carica}>
+              <Text style={s.avantiTesto}>RIPROVA</Text>
+            </TouchableOpacity>
+          </>
+        ) : <ActivityIndicator size="large" color={P.GOLD} />}
+      </View>
+    );
+  }
+
+  const altezzaRitratto = Math.max(170, Math.min(360, height * 0.36));
+
+  return (
+    <View style={[s.schermo, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10 }]}>
+      <View style={s.colonna}>
+        {/* Titolo */}
+        <View style={s.testata}>
+          <TouchableOpacity onPress={indietro} style={s.indietro} accessibilityLabel="Indietro">
+            <Text style={s.frecciaTesto}>‹</Text>
+          </TouchableOpacity>
+          <View style={{ flex: 1, alignItems: "center" }}>
+            <Text style={s.titolo}>{razza.nome}</Text>
+            <Text style={s.sottotitolo}>{[razza.regione, razza.segno, razza.elemento].filter(Boolean).join("  ·  ")}</Text>
+          </View>
+          <Text style={s.slot}>{slot ? `Slot ${slot}` : ""}</Text>
+        </View>
+
+        {/* Ritratto grande */}
+        <LinearGradient colors={["#1B1510", "#0C0A0C", P.BG]} style={s.cornice}>
+          <View style={s.pedana} />
+          <RitrattoPersonaggio specie={specie} aspetto={aspetto} altezza={altezzaRitratto} nome={razza.nome} />
+        </LinearGradient>
+
+        {/* Schede */}
+        <View style={s.schede}>
+          {SCHEDE.map((x) => (
+            <TouchableOpacity key={x.id} style={[s.scheda, scheda === x.id && s.schedaAttiva]} onPress={() => setScheda(x.id)} accessibilityRole="tab" accessibilityState={{ selected: scheda === x.id }}>
+              <Text style={[s.schedaTesto, scheda === x.id && { color: P.GOLD_LT }]} numberOfLines={1}>{x.nome}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Contenuto della scheda */}
+        <ScrollView key={scheda} style={{ flex: 1 }} contentContainerStyle={s.contenuto} keyboardShouldPersistTaps="handled">
+          {scheda === "razza" ? (
+            <>
+              <View style={s.griglia}>
+                {razze.map((r) => (
+                  <CartaRazza key={r.id} razza={r} aspetto={aspetti[r.id]} scelta={r.id === razza.id} onPress={() => setIdRazza(r.id)} />
+                ))}
+              </View>
+              <InfoRazza razza={razza} />
+            </>
+          ) : scheda === "nome" ? (
+            <>
+              <TextInput
+                style={s.campo}
+                placeholder="Il tuo nome nell'avventura"
+                placeholderTextColor={TENUE}
+                value={nome}
+                onChangeText={(t) => setNome(t.replace(/[^A-Za-zÀ-ÿ0-9 ]/g, "").slice(0, 20))}
+                maxLength={20}
+              />
+              <Text style={s.aiuto}>{nome.length}/20, da 2 caratteri: lettere, numeri e spazi</Text>
+            </>
+          ) : opzioni.filter((o) => o.categoria === scheda).map((o) => (
+            <RigaOpzione key={o.chiave} opzione={o} valore={aspetto[o.chiave]} onCambia={(v) => cambia(o.chiave, v)} />
+          ))}
+        </ScrollView>
+
+        {/* Avanti o crea */}
+        <TouchableOpacity
+          style={[s.avanti, bloccato && { opacity: 0.4 }]} disabled={bloccato}
+          onPress={ultima ? crea : () => setScheda(SCHEDE[indice + 1].id)}
+        >
+          {salvando ? <ActivityIndicator color={P.BG} /> : <Text style={s.avantiTesto}>{ultima ? "INIZIA L'AVVENTURA" : "AVANTI"}</Text>}
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  container:       { flex: 1, backgroundColor: BG },
-  header:          { paddingHorizontal: 20, paddingVertical: 16, alignItems: "center" },
-  title:           { color: GOLD, fontSize: 24, fontWeight: "700", textAlign: "center" },
-  subtitle:        { color: DIM, fontSize: 13, marginTop: 4, textAlign: "center" },
-  scroll:          { flex: 1, paddingHorizontal: 16 },
-  card:            { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, marginBottom: 16, padding: 16 },
-  cardSelected:    { borderColor: GOLD, borderWidth: 2 },
-  cardTitle:       { color: GOLD, fontSize: 20, fontWeight: "700", marginBottom: 12 },
-  statsGrid:       { gap: 4, marginBottom: 12 },
-  statRow:         { flexDirection: "row", alignItems: "center", gap: 8 },
-  statLabel:       { color: DIM, fontSize: 11, fontWeight: "700", width: 28 },
-  statTrack:       { flex: 1, height: 6, backgroundColor: "#222", borderRadius: 3, overflow: "hidden" },
-  statFill:        { height: 6, borderRadius: 3 },
-  statVal:         { color: TEXT, fontSize: 12, fontWeight: "600", width: 20, textAlign: "right" },
-  cardMeta:        { gap: 4, marginBottom: 12 },
-  row:             { flexDirection: "row", flexWrap: "wrap" },
-  metaLabel:       { color: DIM, fontSize: 12 },
-  metaVal:         { color: TEXT, fontSize: 12, fontWeight: "600" },
-  abilitaText:     { color: "#A8D8A8", fontSize: 12, marginTop: 4 },
-  bonusText:       { color: "#4ECDC4", fontSize: 12 },
-  malusText:       { color: "#E74C3C", fontSize: 12 },
-
-  // Stili pulsante card
-  btn:             { backgroundColor: BORDER, borderRadius: 8, paddingVertical: 12, alignItems: "center" },
-  btnConfirm:      { backgroundColor: CONFIRM_GREEN },
-  btnText:         { color: TEXT, fontWeight: "800", fontSize: 14, letterSpacing: 1 },
-
-  continueBtn:     { backgroundColor: GOLD, borderRadius: 12, paddingVertical: 16, alignItems: "center", marginVertical: 16 },
-  continueBtnText: { color: BG, fontSize: 16, fontWeight: "800" },
-  disabled:        { opacity: 0.4 },
-  nomeContainer:   { flex: 1, paddingHorizontal: 24, paddingTop: 24, gap: 16 },
-  backBtn:         { alignSelf: "flex-start" },
-  backText:        { color: GOLD, fontSize: 14 },
-  razzaBadge:      { backgroundColor: PANEL, borderRadius: 8, padding: 12, borderWidth: 1, borderColor: BORDER, alignSelf: "flex-start" },
-  razzaBadgeText:  { color: GOLD, fontWeight: "700" },
-  input:           { backgroundColor: PANEL, borderRadius: 12, borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: 18, padding: 16 },
-  hint:            { color: DIM, fontSize: 12 },
+  schermo:         { flex: 1, backgroundColor: P.BG, alignItems: "center" },
+  centro:          { justifyContent: "center" },
+  colonna:         { flex: 1, width: "100%", maxWidth: LARGHEZZA_MAX, paddingHorizontal: 14 },
+  testata:         { flexDirection: "row", alignItems: "center", marginBottom: 8 },
+  indietro:        { width: 48, height: 44, justifyContent: "center" },
+  slot:            { width: 48, color: TENUE, fontSize: 12, textAlign: "right" },
+  titolo:          { color: P.GOLD_LT, fontSize: 24, fontWeight: "300", letterSpacing: 4, textTransform: "uppercase" },
+  sottotitolo:     { color: TENUE, fontSize: 12, marginTop: 2 },
+  cornice:         { alignItems: "center", justifyContent: "flex-end", borderWidth: 1, borderColor: P.GOLD, borderRadius: 4, paddingBottom: 4, overflow: "hidden" },
+  pedana:          { position: "absolute", bottom: 2, width: 190, height: 26, borderRadius: 95, backgroundColor: "rgba(201,168,76,0.14)" },
+  schede:          { flexDirection: "row", marginTop: 8, borderBottomWidth: 1, borderBottomColor: P.BORDER },
+  scheda:          { flexGrow: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderBottomColor: "transparent" },
+  schedaAttiva:    { borderBottomColor: P.GOLD },
+  schedaTesto:     { color: TENUE, fontSize: 12, fontWeight: "600" },
+  contenuto:       { paddingVertical: 12, gap: 14 },
+  griglia:         { flexDirection: "row", flexWrap: "wrap" },
+  carta:           { width: "16.666%", alignItems: "center", paddingVertical: 4, borderWidth: 1, borderColor: "transparent", borderRadius: 4 },
+  cartaScelta:     { borderColor: P.GOLD, backgroundColor: "rgba(201,168,76,0.08)" },
+  cartaNome:       { color: P.TEXT, fontSize: 11, marginTop: 2 },
+  info:            { gap: 8 },
+  descrizione:     { color: P.TEXT, fontSize: 14, lineHeight: 20 },
+  righeStat:       { flexDirection: "row", justifyContent: "space-between" },
+  stat:            { alignItems: "center", minWidth: 34 },
+  statValore:      { color: P.GOLD_LT, fontSize: 17, fontWeight: "700" },
+  statNome:        { color: TENUE, fontSize: 11 },
+  abilita:         { color: P.TEXT, fontSize: 13 },
+  bonus:           { color: "#5DBB7B", fontSize: 13 },
+  malus:           { color: "#E2705F", fontSize: 13 },
+  riga:            { gap: 8 },
+  rigaTesta:       { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  rigaNome:        { color: P.TEXT, fontSize: 14, flexShrink: 1 },
+  selettore:       { flexDirection: "row", alignItems: "center" },
+  freccia:         { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  frecciaTesto:    { color: P.GOLD, fontSize: 30, lineHeight: 34 },
+  rigaValore:      { color: P.GOLD_LT, fontSize: 14, width: 124, textAlign: "center" },
+  campioni:        { flexDirection: "row", gap: 6 },
+  campione:        { width: 44, height: 44, padding: 5, borderWidth: 1, borderColor: "transparent", borderRadius: 4 },
+  campioneScelto:  { borderColor: P.GOLD_LT },
+  campioneColore:  { flex: 1, borderRadius: 2 },
+  campo:           { backgroundColor: P.PANEL, borderWidth: 1, borderColor: P.GOLD, borderRadius: 4, color: P.TEXT, fontSize: 18, padding: 14 },
+  aiuto:           { color: TENUE, fontSize: 12 },
+  avanti:          { backgroundColor: P.GOLD, borderRadius: 4, minHeight: 50, alignItems: "center", justifyContent: "center", marginTop: 8 },
+  avantiTesto:     { color: P.BG, fontSize: 15, fontWeight: "800", letterSpacing: 1 },
 });
