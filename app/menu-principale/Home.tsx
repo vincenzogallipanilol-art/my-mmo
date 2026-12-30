@@ -369,7 +369,7 @@ export default function Home() {
         <Bussola rotta={rottaRef} meta={metaScelta(obiettivo)} />
         <Sociale pgId={p.id} idRazza={p.id_razza} rotta={rottaRef} attivo={aSchermo} />
         {/* Segno e obiettivo, sotto le barre vitali; di lato in orizzontale */}
-        <View style={[s.colonna, { top: SOPRA_AVVISI + altezzaAvvisi(orizzontale) + norm(74) }, orizzontale && s.colonnaLarga]} pointerEvents="box-none">
+        <View style={[s.colonna, { top: SOPRA_AVVISI + altezzaAvvisi(orizzontale) + norm(57) }, orizzontale && s.colonnaLarga]} pointerEvents="box-none">
           <PannelloSegno personaggio={p} />
           {obiettivo && <Tracciatore obiettivo={obiettivo} rotta={rottaRef} guida={guida} cambiaGuida={() => setGuida(!guida)}
             salta={() => aggiornaStat({ tutorial: FINITO }).catch((e) => console.error("Tutorial non salvato:", e))}

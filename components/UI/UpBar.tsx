@@ -33,7 +33,7 @@ export function UpBar({ personaggio, statTotali, hpPerc, vigPerc, manaPerc }: an
 
 const styles = StyleSheet.create({
   container: { position: 'absolute', top: 0, left: 0, right: 0, padding: norm(10), zIndex: 10 },
-  statsWrap: { position: 'absolute', top: SOPRA_AVVISI + altezzaAvvisi(false), left: norm(10), gap: norm(4) },
+  statsWrap: { position: 'absolute', top: SOPRA_AVVISI + altezzaAvvisi(false), left: norm(10), gap: norm(3) },
   statsOrizzontale: { top: SOPRA_AVVISI + altezzaAvvisi(true) },
   valuteOrizzontale: { top: norm(8), right: LARGHEZZA_BUSSOLA + norm(18) },
   valute: { position: 'absolute', top: ALTEZZA_BUSSOLA + norm(14), right: norm(10), gap: norm(5), alignItems: 'flex-end' },
