@@ -8,7 +8,7 @@ const INCLINAZIONE = (32 * Math.PI) / 180;  // quanto la visuale è inclinata in
 const COS = Math.cos(INCLINAZIONE), SEN = Math.sin(INCLINAZIONE);
 const LONTANANZA = 1.05;                    // distanza dell'occhio, in altezze di schermo: più è piccola più la prospettiva è forte
 const ALTEZZA_EROE = 0.58;                  // punto dello schermo in cui stanno i piedi dell'eroe
-const FOGLIO = 2048;                        // lato dell'immagine che raccoglie tutte le figure
+const FOGLIO = 4096, FOGLIO_ALTO = 3072;    // misure dell'immagine che raccoglie tutte le figure
 const RIQUADRI_IN_MEMORIA = 110;
 const DATI = 8;                             // numeri per ogni vertice delle figure: x, y, profondità, u, v, opacità, fruscio, foschia
 
@@ -66,7 +66,7 @@ void main() {
   vec2 q = v;
   q.x += a.y * sin(tempo * 2.6 + floor(v.y / 3.0) * 0.55 + floor(v.x / 5.0) * 0.4);
   vec2 i = floor(q + 0.5);
-  vec4 c = texture2D(foto, (i + clamp((q - i) * s, -0.5, 0.5)) / ${FOGLIO}.0);
+  vec4 c = texture2D(foto, (i + clamp((q - i) * s, -0.5, 0.5)) / vec2(${FOGLIO}.0, ${FOGLIO_ALTO}.0));
   c.rgb = mix(c.rgb, velo * c.a, a.z);
   gl_FragColor = c * a.x;
 }`;
@@ -101,7 +101,7 @@ export function creaPittore(canvas: HTMLCanvasElement) {
     for (const filtro of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filtro, gl.LINEAR);
   };
   gl.bindTexture(gl.TEXTURE_2D, foglio);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOGLIO, FOGLIO, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOGLIO, FOGLIO_ALTO, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   morbida();
 
   // Legge gli indirizzi delle variabili dei programmi
@@ -109,23 +109,21 @@ export function creaPittore(canvas: HTMLCanvasElement) {
   const uSuolo = u(suolo, ["origine", "schermo", "zoom", "occhio", "mondo", "tempo", "velo"]), uFigure = u(figure, ["schermo", "tempo", "velo"]);
   const aAngolo = gl.getAttribLocation(suolo, "angolo"), aPosto = gl.getAttribLocation(figure, "posto"), aDove = gl.getAttribLocation(figure, "dove"), aAltro = gl.getAttribLocation(figure, "altro");
 
-  // ── Figure: tutte su un unico foglio, sistemate a scaffali di altezza simile ──
-  const scaffali: { y: number; h: number; x: number }[] = [];
-  let finito = 0;
+  // ── Figure: tutte su un unico foglio, incastrate dove c'è il punto più alto libero ──
+  const COLONNA = 16, livelli = new Uint16Array(FOGLIO / COLONNA); // fin dove è occupata ogni colonna del foglio
 
   // Riserva sul foglio lo spazio per una figura
   function spazio(w: number, h: number): Posto {
-    const alto = Math.ceil((h + 6) / 32) * 32;
-    let s = scaffali.find((q) => q.h === alto && q.x + w + 6 <= FOGLIO);
-    if (!s) {
-      if (finito + alto > FOGLIO) { console.error("Grafica: foglio delle figure pieno"); return { x: 0, y: 0, w: 1, h: 1 }; }
-      s = { y: finito, h: alto, x: 0 };
-      scaffali.push(s);
-      finito += alto;
+    const n = Math.ceil((w + 6) / COLONNA);
+    let migliore = 0, y = Infinity;
+    for (let c = 0; c + n <= livelli.length; c++) {
+      let q = 0;
+      for (let i = 0; i < n && q < y; i++) q = Math.max(q, livelli[c + i]);
+      if (q < y) { y = q; migliore = c; }
     }
-    const p = { x: s.x + 3, y: s.y + 3, w, h };
-    s.x += w + 6;
-    return p;
+    if (y + h + 6 > FOGLIO_ALTO) { console.error("Grafica: foglio delle figure pieno"); return { x: 0, y: 0, w: 1, h: 1 }; }
+    livelli.fill(y + h + 6, migliore, migliore + n);
+    return { x: migliore * COLONNA + 3, y: y + 3, w, h };
   }
 
   // Copia una figura (pixel o tela) nel suo posto sul foglio

@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────
 // RILIEVO — legge la mappa di Alyseum e dice com'è fatto il mondo in ogni punto:
-// terra o acqua, bioma, quota, fiumi, sentieri e piazze. Le misure sono in caselle
+// terra o acqua, bioma, quota, fiumi, strade, sentieri e piazze. Le misure sono in caselle
 // I dati (lib/data/rilievo.json) nascono dalla mappa Azgaar con prepara_rilievo.py
 // ─────────────────────────────────────────────────────────────
 
@@ -76,7 +76,8 @@ export function sfuma(x: number, y: number, pesi: Float32Array) {
 
 const LATO = 128; // caselle per riquadro
 type Tratto = { x0: number; y0: number; x1: number; y1: number; l: number };
-export type Insediamento = { x: number; y: number; raggio: number; nome: string };
+// grandezza: 0 villaggio, 1 città, 2 capitale; tratti: somma di 1 mura, 2 cittadella, 4 porto, 8 tempio, 16 mercato
+export type Insediamento = { x: number; y: number; raggio: number; nome: string; grandezza: number; tratti: number };
 
 // Mette un elemento in tutti i riquadri toccati dal suo ingombro
 function archivia<T>(archivio: Map<number, T[]>, e: T, x0: number, y0: number, x1: number, y1: number) {
@@ -99,13 +100,16 @@ function linee(elenco: { l: number; p: number[] }[]): Map<number, Tratto[]> {
 const FIUMI = linee(dati.fiumi);
 const SECCHE = linee(dati.secche.map((p) => ({ l: 7, p })));
 
+const STRADE = linee(dati.strade);
+
+const VICINO = 44;              // caselle entro cui si sente un insediamento: comprende le sue case
 const RAGGI = [2.6, 3.5, 4.6]; // metà lato della piazza: villaggio, città, capitale
 const PIAZZE = new Map<number, Insediamento[]>();
 export const INSEDIAMENTI: Insediamento[] = [];
 for (let i = 0; i < dati.insediamenti.length; i += 3) {
-  const e = { x: Math.round(dati.insediamenti[i] * UNITA), y: Math.round(dati.insediamenti[i + 1] * UNITA), raggio: RAGGI[dati.insediamenti[i + 2]], nome: dati.nomi[i / 3] };
+  const e = { x: Math.round(dati.insediamenti[i] * UNITA), y: Math.round(dati.insediamenti[i + 1] * UNITA), raggio: RAGGI[dati.insediamenti[i + 2]], nome: dati.nomi[i / 3], grandezza: dati.insediamenti[i + 2], tratti: dati.tratti[i / 3] };
   INSEDIAMENTI.push(e);
-  archivia(PIAZZE, e, e.x - 24, e.y - 24, e.x + 24, e.y + 24);
+  archivia(PIAZZE, e, e.x - VICINO, e.y - VICINO, e.x + VICINO, e.y + VICINO);
 }
 
 // Trova gli elementi del riquadro in cui cade un punto
@@ -114,17 +118,17 @@ function vicini<T>(archivio: Map<number, T[]>, x: number, y: number): T[] | unde
 }
 
 // Quanto un punto è dentro una linea, da 1 al centro a valori negativi fuori
-function dentroLinea(archivio: Map<number, Tratto[]>, x: number, y: number): { q: number; l: number } {
+function dentroLinea(archivio: Map<number, Tratto[]>, x: number, y: number): { q: number; l: number; t: Tratto | null } {
   const tratti = vicini(archivio, x, y);
-  let q = -9, l = 0;
-  if (!tratti) return { q, l };
+  let q = -9, l = 0, tratto: Tratto | null = null;
+  if (!tratti) return { q, l, t: tratto };
   const px = x + (macchie(x, y, 12, 207) - 0.5) * 10, py = y + (macchie(x, y, 12, 208) - 0.5) * 10;
   for (const t of tratti) {
     const dx = t.x1 - t.x0, dy = t.y1 - t.y0, k = Math.max(0, Math.min(1, ((px - t.x0) * dx + (py - t.y0) * dy) / (dx * dx + dy * dy || 1)));
     const v = 1 - Math.hypot(px - t.x0 - dx * k, py - t.y0 - dy * k) / t.l;
-    if (v > q) { q = v; l = t.l; }
+    if (v > q) { q = v; l = t.l; tratto = t; }
   }
-  return { q, l };
+  return { q, l, t: tratto };
 }
 
 // Profondità dell'acqua: sotto zero è asciutto, fino a BASSO si cammina con i piedi nell'acqua
@@ -144,9 +148,9 @@ export function profondita(x: number, y: number): number {
   return p;
 }
 
-// Trova l'insediamento la cui piazza o i cui sentieri arrivano in un punto
+// Trova l'insediamento più vicino a un punto, se le sue case o i suoi sentieri possono arrivarci
 export function insediamentoVicino(x: number, y: number): Insediamento | null {
-  let migliore: Insediamento | null = null, d = 24;
+  let migliore: Insediamento | null = null, d = VICINO;
   for (const e of vicini(PIAZZE, x, y) ?? []) {
     const q = Math.max(Math.abs(e.x - x), Math.abs(e.y - y));
     if (q < d) { d = q; migliore = e; }
@@ -168,4 +172,17 @@ export function nelSentiero(e: Insediamento | null, x: number, y: number): numbe
   const orizzontale = largo(Math.abs(dx)) - Math.abs(dy - Math.sin(dx * 0.42 + seme) * Math.min(2.2, Math.max(0, Math.abs(dx) - e.raggio) * 0.5));
   const verticale = largo(Math.abs(dy)) - Math.abs(dx - Math.sin(dy * 0.38 + seme) * Math.min(2.4, Math.max(0, Math.abs(dy) - e.raggio) * 0.5));
   return Math.max(orizzontale, verticale);
+}
+
+// Strada in un punto: d è positivo sulla carreggiata (in caselle dal bordo), l la sua mezza larghezza, dx e dy il verso
+export function stradaQui(x: number, y: number): { d: number; l: number; dx: number; dy: number } {
+  const { q, l, t } = dentroLinea(STRADE, x, y);
+  if (!t) return { d: -9, l: 0, dx: 1, dy: 0 };
+  const lungo = Math.hypot(t.x1 - t.x0, t.y1 - t.y0) || 1;
+  return { d: q * l, l, dx: (t.x1 - t.x0) / lungo, dy: (t.y1 - t.y0) / lungo };
+}
+
+// Quanto un punto è dentro una strada: positivo sulla carreggiata, negativo fuori
+export function nellaStrada(x: number, y: number): number {
+  return stradaQui(x, y).d;
 }
