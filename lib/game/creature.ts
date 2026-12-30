@@ -164,9 +164,9 @@ function serpente(o: { col: string; ventre: string; teste?: number; busto?: Spec
   if (o.busto) {
     // Il torso umano spunta dalle spire
     const r = disegnaRitratto(o.busto, { sesso: "femmina", stile: "lunghi", tinta: o.chioma ?? "corvino", busto: "gilet", busto_colore: "petrolio", busto_dettagli: "senape", sopracciglia: "arrabbiate", accessorio: "diadema" });
-    const dx = Math.round(CX - r.w / 2), dy = TERRA - 122, base = t.colori.length;
+    const dx = Math.round(CX - r.w / 2), dy = TERRA - 111, base = t.colori.length;
     t.colori.push(...r.colori);
-    for (let y = 0; y < 74; y++) for (let x = 0; x < r.w; x++) if (r.px[y * r.w + x]) pixel(t, x + dx, y + dy, base + r.px[y * r.w + x]);
+    for (let y = 0; y < 86; y++) for (let x = 0; x < r.w; x++) if (r.px[y * r.w + x]) pixel(t, x + dx, y + dy, base + r.px[y * r.w + x]);
     ellisse(t, CX, TERRA - 26, 20, 8.5, c, trama);
   } else if ((o.teste ?? 1) > 1) { collo(CX + 32, 46); collo(CX - 30, 48); collo(CX, 26); } else collo(CX - 6, 40);
   contorno(t);
