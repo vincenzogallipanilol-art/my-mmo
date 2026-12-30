@@ -32,7 +32,7 @@ import { BORGO } from "@/lib/data/questRazza";
 import { popoloDi } from "@/lib/data/popoli";
 import { disegnoScia, segnoDi, stelleAccese } from "@/lib/data/zodiaco";
 import { aggiornaProgressoLuogo } from "@/lib/logic/questLogic";
-import { obiettivoAttuale } from "@/lib/logic/traccia";
+import { metaScelta, obiettivoAttuale } from "@/lib/logic/traccia";
 import { FINITO, PASSI_DA_FARE, inTutorial, puntoTutorial } from "@/lib/logic/tutorial";
 import { expConBonus } from "@/lib/logic/zodiaco";
 import { SPECIE } from "@/lib/data/aspetto";
@@ -366,7 +366,7 @@ export default function Home() {
 
       {/* Parti che si toccano: bussola con legenda, chat e giocatori vicini */}
       <View style={[s.informazioni, { top: sottoBarra }, (incontro || foto) && s.nascosto]} pointerEvents="box-none">
-        <Bussola rotta={rottaRef} />
+        <Bussola rotta={rottaRef} meta={metaScelta(obiettivo)} />
         <Sociale pgId={p.id} idRazza={p.id_razza} rotta={rottaRef} attivo={aSchermo} />
         {/* Segno e obiettivo, sotto le barre vitali; di lato in orizzontale */}
         <View style={[s.colonna, { top: SOPRA_AVVISI + altezzaAvvisi(orizzontale) + norm(74) }, orizzontale && s.colonnaLarga]} pointerEvents="box-none">

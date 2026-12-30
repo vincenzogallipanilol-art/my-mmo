@@ -9,14 +9,14 @@ import { useOrizzontale } from "@/src/schermo";
 import { useNuvole } from "@/components/UI/Nuvole";
 import { useAuth } from "@/contexts/AuthContext";
 import { PulsanteTraccia } from "@/components/UI/PulsanteTraccia";
-import { postoBorgo } from "@/lib/game/posti";
+import { postoBorgo, puntoCalpestabile } from "@/lib/game/posti";
 import { piazzaDelLuogo } from "@/lib/game/mondo";
 import { UNITA } from "@/lib/game/rilievo";
 import { chiediTeletrasporto, esiste, luoghiVisitati, type Meta } from "@/lib/game/luoghi";
 import { ConfermaViaggio } from "@/components/UI/ConfermaViaggio";
 import { calcolaViaggio, doveSiTrova } from "@/lib/logic/viaggio";
 import { getLuogoById } from "@/lib/data/Mappa";
-import { MAPPA_IMG, STEMMI, luoghiVisibili, regionePerNome } from "@/lib/data/alyseum";
+import { MAPPA_IMG, STEMMI, luoghiVisibili, regioneAlPunto, regionePerNome } from "@/lib/data/alyseum";
 import { Insediamento, Sottomappa as Dati, sottomappaDi, Tribu } from "@/lib/data/sottomappe";
 
 const ZOOM_ARRIVO = 1.25; // zoom a cui si ferma la caduta tra le nuvole
@@ -35,6 +35,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
   const viaggia = useNuvole();
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [scelto, setScelto] = useState<Insediamento | null>(null);
+  const [punto, setPunto] = useState<{ x: number; y: number; regione: string } | null>(null); // punto toccato lontano dai luoghi
 
   // Misure a zoom 1: l'immagine quadrata riempie tutta l'area
   const lato = Math.max(area.w, area.h);
@@ -88,7 +89,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
   // Appena l'area è misurata, o cambia ruotando, rimette la vista sul punto scelto o sul centro
   useEffect(() => {
     if (!area.w) return;
-    vaiA(scelto ?? centro, zoom.value, false);
+    vaiA(scelto ?? punto ?? centro, zoom.value, false);
     // Solo all'arrivo: continua a scendere mentre le nuvole si aprono
     if (!arrivato.current) { arrivato.current = true; vaiA(centro, ZOOM_ARRIVO, true, 1500); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -108,7 +109,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
     ty.value = withTiming(limita(area.h / 2 - (punto.y - dati.y) * k * z, area.h, lato * z), d);
   }
 
-  // Seleziona l'insediamento più vicino al tocco; lontano da tutti chiude la scheda
+  // Seleziona l'insediamento più vicino al tocco; lontano da tutti segna il punto, e sul mare chiude la scheda
   function tocca(x: number, y: number, raggio: number) {
     let vicino: Insediamento | null = null, minimo = raggio;
     for (const i of luoghi) {
@@ -116,6 +117,12 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
       if (d < minimo) { minimo = d; vicino = i; }
     }
     setScelto(vicino);
+    const terra = vicino ? null : regioneAlPunto(x, y);
+    if (terra) {
+      const a = puntoCalpestabile({ x: x * UNITA, y: y * UNITA }), p = { x: a.x / UNITA, y: a.y / UNITA, regione: terra.nome };
+      setPunto(p);
+      vaiA(p, zoom.value);
+    } else setPunto(null);
     if (vicino) vaiA(vicino, Math.max(zoom.value, 2, daVillaggi + 0.4));
   }
 
@@ -172,6 +179,8 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: zoom.value }],
   }));
 
+  const bandiera = personaggioAttivo?.traccia?.luogo; // meta impostata
+  const stileSpillo = useAnimatedStyle(() => ({ transform: [{ translateY: 11 * (1 / zoom.value - 1) }, { scale: 1 / zoom.value }] })); // la punta resta sul punto
   const meta = scelto && visitato(scelto);
   const posto = scelto && postoBorgo(scelto.nome, piazzaDelLuogo(regionePerNome(regione)?.id ?? "")); // dove sta nel mondo, per la freccia guida
   const arrivo = partenza && getLuogoById(luoghiVisibili().find((l) => l.nome === partenza.nome)?.id ?? regionePerNome(partenza.regione)?.id ?? "");
@@ -191,6 +200,9 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
               {luoghi.filter(siVede).map((i) => (
                 <Segno key={`${i.nome} ${i.x}`} luogo={i} da={i.tipo === "Città" ? daCitta : daVillaggi} visitato={!!visitato(i)} x={(i.x - dati.x) * k} y={(i.y - dati.y) * k} zoom={zoom} attivo={scelto === i} />
               ))}
+              {/* Punto appena toccato e meta impostata */}
+              {punto && <Animated.View pointerEvents="none" style={[s.spillo, { left: (punto.x - dati.x) * k - 13, top: (punto.y - dati.y) * k - 24 }, stileSpillo]}><Ionicons name="location" size={26} color={P.TEXT} style={s.ombra} /></Animated.View>}
+              {bandiera && <Animated.View pointerEvents="none" style={[s.spillo, { left: (bandiera.x - dati.x) * k - 13, top: (bandiera.y - dati.y) * k - 24 }, stileSpillo]}><Ionicons name="flag" size={24} color={P.GOLD_LT} style={s.ombra} /></Animated.View>}
             </Animated.View>
           )}
         </View>
@@ -204,7 +216,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
         <Image source={STEMMI[regione]} style={s.stemma} resizeMode="contain" />
         <Text style={s.titoloTxt}>{regione}</Text>
       </View>
-      <View style={[s.comandi, scelto && !orizzontale && s.comandiAlti]}>
+      <View style={[s.comandi, (scelto || punto) && !orizzontale && s.comandiAlti]}>
         <Pressable style={s.tondo} onPress={() => zoomPulsante(1.6)} accessibilityLabel="Ingrandisci">
           <Ionicons name="add" size={24} color={P.TEXT} />
         </Pressable>
@@ -212,6 +224,20 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
           <Ionicons name="remove" size={24} color={P.TEXT} />
         </Pressable>
       </View>
+
+      {/* Scheda del punto toccato */}
+      {punto && !scelto && (
+        <View style={[s.scheda, orizzontale && s.schedaLato]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.nome}>Punto scelto</Text>
+            <Text style={s.tipo}>{punto.regione}</Text>
+            <PulsanteTraccia nome={`Punto in ${punto.regione}`} x={punto.x} y={punto.y} />
+          </View>
+          <Pressable style={s.chiudi} onPress={() => setPunto(null)} accessibilityLabel="Chiudi la scheda">
+            <Ionicons name="close" size={22} color={P.TEXT} />
+          </Pressable>
+        </View>
+      )}
 
       {/* Scheda dell'insediamento scelto */}
       {scelto && (
@@ -273,6 +299,8 @@ function Segno({ luogo, x, y, zoom, attivo, da, visitato }: { luogo: Insediament
 }
 
 const s = StyleSheet.create({
+  spillo: { position: "absolute", width: 26, height: 26, alignItems: "center", justifyContent: "flex-end" },
+  ombra: { textShadowColor: "#000", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   area:        { flex: 1, overflow: "hidden", backgroundColor: "#16304A" },
   presa:       { flex: 1, overflow: "hidden", ...(Platform.OS === "web" ? ({ touchAction: "none", cursor: "grab", userSelect: "none" } as any) : {}) },
   tondo:       { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(5,5,8,0.82)", alignItems: "center", justifyContent: "center" },

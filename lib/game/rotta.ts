@@ -73,6 +73,12 @@ export function segniVicini({ x, y, nemici }: Rotta): Segno[] {
   return [...luoghi, ...vicini];
 }
 
+// Direzione e distanza in linea d'aria della meta scelta sulla mappa
+export function versoMeta({ x, y }: Rotta, meta: { x: number; y: number }): Omit<Segno, "chiave" | "tipo"> {
+  const dx = meta.x - x, dy = meta.y - y;
+  return { dx, dy, gradi: gradiDi(dx, dy), passi: Math.round(Math.hypot(dx, dy) / CASELLE_PER_PASSO) };
+}
+
 // Luogo da scrivere sotto la bussola: quello in cui si è, poi il più vicino davanti, altrimenti il più vicino in assoluto
 export function luogoDaMostrare(segni: Segno[], gradi: number): Segno | null {
   const luoghi = segni.filter((s) => s.tipo !== "nemico");
