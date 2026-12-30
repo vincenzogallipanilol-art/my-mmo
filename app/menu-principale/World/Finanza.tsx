@@ -767,7 +767,7 @@ const m = StyleSheet.create({
   periodoBtnTxt:{ color: DIM2, fontSize: norm(11), fontWeight: "800" },
   periodoTasso: { fontSize: norm(8), fontWeight: "700" },
   inputRow:     { flexDirection: "row", gap: norm(8), alignItems: "center" },
-  input:        { flex: 1, backgroundColor: "#000", borderRadius: norm(8), borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", color: TEXT, fontSize: norm(14), paddingVertical: norm(10), paddingHorizontal: norm(12) },
+  input:        { flex: 1, minWidth: 0, backgroundColor: "#000", borderRadius: norm(8), borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", color: TEXT, fontSize: norm(14), paddingVertical: norm(10), paddingHorizontal: norm(12) },
   maxBtn:       { backgroundColor: GOLD + "22", borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "55", paddingHorizontal: norm(12), paddingVertical: norm(10) },
   maxBtnTxt:    { color: GOLD_LT, fontSize: norm(10), fontWeight: "900" },
   previewBox:   { backgroundColor: "#000", borderRadius: norm(10), borderWidth: 1, borderColor: VERDE + "33", padding: norm(12), gap: norm(4) },
