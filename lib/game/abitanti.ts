@@ -131,7 +131,7 @@ export function npcPng(tipo: string): string {
 const gruppi = new Map<string, Abitante[]>();
 
 // Dà il centro di un luogo in caselle: il punto esatto per dungeon, monti e foreste, la piazza per le città
-function centroDi(id: string): { x: number; y: number } {
+export function centroDi(id: string): { x: number; y: number } {
   const speciale = ALYSEUM.luoghi.find((l) => l.id === id);
   return speciale ? { x: speciale.x * UNITA, y: speciale.y * UNITA } : piazzaDelLuogo(id);
 }
@@ -159,6 +159,19 @@ function sistema(id: string, centro: { x: number; y: number }): Abitante[] {
   return messi;
 }
 
+// Restituisce gli NPC di un luogo, già al loro posto
+export function abitantiDi(id: string): Abitante[] {
+  tutti();
+  let gruppo = gruppi.get(id);
+  if (!gruppo) gruppi.set(id, (gruppo = sistema(id, centroDi(id))));
+  return gruppo;
+}
+
+// Trova un NPC dal nome con cui lo chiamano le missioni
+export function trovaNpc(idQuest: string): NpcRecord | undefined {
+  return tutti().find((n) => (n.id_quest ?? n.id) === idQuest);
+}
+
 // Restituisce gli NPC dei luoghi vicini a un punto, in caselle
 export function abitantiVicino(x: number, y: number): Abitante[] {
   const schede = tutti(), aperti = new Set(luoghiVisibili().map((l) => l.id)), vicini: Abitante[] = [];
@@ -166,9 +179,7 @@ export function abitantiVicino(x: number, y: number): Abitante[] {
     if (ALYSEUM.luoghi.some((l) => l.id === id) && !aperti.has(id)) continue;
     const centro = centroDi(id);
     if (Math.hypot(centro.x - x, centro.y - y) > VICINO_AL_LUOGO) continue;
-    let gruppo = gruppi.get(id);
-    if (!gruppo) gruppi.set(id, (gruppo = sistema(id, centro)));
-    vicini.push(...gruppo);
+    vicini.push(...abitantiDi(id));
   }
   return vicini;
 }

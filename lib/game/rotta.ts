@@ -9,7 +9,7 @@ import { TILE_SIZE } from "./mondo";
 import { LATO_VISTO } from "./minimappa";
 import type { TipoLuogo } from "../data/iconeMappa";
 
-export type Rotta = { x: number; y: number; dirX: number; dirY: number; nemici: { x: number; y: number }[] };
+export type Rotta = { x: number; y: number; dirX: number; dirY: number; nemici: { x: number; y: number; name?: string }[]; meta?: { x: number; y: number } | null }; // "meta" è dove porta la freccia guida
 // dx e dy sono la distanza dall'eroe, in caselle
 export type Segno = { chiave: string; tipo: TipoLuogo | "nemico"; nome?: string; dx: number; dy: number; gradi: number; passi: number };
 

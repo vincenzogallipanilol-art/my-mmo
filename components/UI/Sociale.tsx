@@ -8,6 +8,9 @@ import { CLASSI } from "@/lib/data/classi";
 import { getLuogoById } from "@/lib/data/Mappa";
 import { TERRE_SELVAGGE } from "@/lib/data/alyseum";
 import { UNITA } from "@/lib/game/rilievo";
+import { popoloDi } from "@/lib/data/popoli";
+import { SPECIE } from "@/lib/data/aspetto";
+import { CASELLE_AFFINITA, complementari, segnaCompagno } from "@/lib/logic/zodiaco";
 import { gradiDi, type Rotta } from "@/lib/game/rotta";
 
 const RINNOVO = 15000;      // millisecondi tra un controllo dei giocatori vicini e l'altro
@@ -16,7 +19,7 @@ const VERSI = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest"
 type Scheda = "chat" | "vicini";
 
 // Chat e giocatori vicini: ultimi messaggi in basso a sinistra e pannello completo; "attivo" è falso quando si guarda un'altra schermata
-export function Sociale({ pgId, rotta, attivo }: { pgId: string; rotta: React.MutableRefObject<Rotta | null>; attivo: boolean }) {
+export function Sociale({ pgId, idRazza, rotta, attivo }: { pgId: string; idRazza: string; rotta: React.MutableRefObject<Rotta | null>; attivo: boolean }) {
   const [messaggi, setMessaggi] = useState<Messaggio[]>([]);
   const [presenze, setPresenze] = useState<Presenze | null>(null);
   const [scheda, setScheda] = useState<Scheda | null>(null);
@@ -31,6 +34,9 @@ export function Sociale({ pgId, rotta, attivo }: { pgId: string; rotta: React.Mu
     return () => { vivo = false; smetti(); };
   }, []);
 
+  // Cambiando personaggio l'affinità riparte da zero; durante le battaglie resta quella di prima
+  useEffect(() => () => segnaCompagno(false), [pgId]);
+
   // Mentre si gioca comunica la posizione e aggiorna l'elenco dei vicini
   useEffect(() => {
     if (!attivo) return;
@@ -39,11 +45,16 @@ export function Sociale({ pgId, rotta, attivo }: { pgId: string; rotta: React.Mu
     const controlla = () => {
       const r = rotta.current;
       if (!r || AppState.currentState !== "active") return;
-      segnalaPresenza(pgId, r.x / UNITA, r.y / UNITA).then((p) => { if (vivo) setPresenze(p); }).catch(() => {});
+      segnalaPresenza(pgId, r.x / UNITA, r.y / UNITA).then((p) => {
+        if (!vivo) return;
+        setPresenze(p);
+        // Un segno complementare accanto dà il bonus di affinità
+        segnaCompagno(p.vicini.some((v) => complementari(idRazza, v.id_razza) && v.distanza * UNITA < CASELLE_AFFINITA));
+      }).catch(() => {});
     };
     const primo = setTimeout(controlla, 2500), timer = setInterval(controlla, RINNOVO);
     return () => { vivo = false; clearTimeout(primo); clearInterval(timer); };
-  }, [attivo, pgId]);
+  }, [attivo, pgId, idRazza]);
 
   const vicini = presenze?.vicini ?? [];
   return (
@@ -63,15 +74,15 @@ export function Sociale({ pgId, rotta, attivo }: { pgId: string; rotta: React.Mu
           </Pressable>
         </View>
       </View>
-      {scheda && <Pannello scheda={scheda} cambia={setScheda} chiudi={() => setScheda(null)} pgId={pgId} messaggi={messaggi} presenze={presenze} rotta={rotta} />}
+      {scheda && <Pannello scheda={scheda} cambia={setScheda} chiudi={() => setScheda(null)} pgId={pgId} idRazza={idRazza} messaggi={messaggi} presenze={presenze} rotta={rotta} />}
     </>
   );
 }
 
-type PropsPannello = { scheda: Scheda; cambia: (s: Scheda) => void; chiudi: () => void; pgId: string; messaggi: Messaggio[]; presenze: Presenze | null; rotta: React.MutableRefObject<Rotta | null> };
+type PropsPannello = { scheda: Scheda; cambia: (s: Scheda) => void; chiudi: () => void; pgId: string; idRazza: string; messaggi: Messaggio[]; presenze: Presenze | null; rotta: React.MutableRefObject<Rotta | null> };
 
 // Pannello con le due schede; sta in alto, così la tastiera del telefono non copre il campo di testo
-function Pannello({ scheda, cambia, chiudi, pgId, messaggi, presenze, rotta }: PropsPannello) {
+function Pannello({ scheda, cambia, chiudi, pgId, idRazza, messaggi, presenze, rotta }: PropsPannello) {
   const orizzontale = useOrizzontale();
   return (
     <Modal visible transparent animationType="fade" onRequestClose={chiudi}>
@@ -85,7 +96,7 @@ function Pannello({ scheda, cambia, chiudi, pgId, messaggi, presenze, rotta }: P
           ))}
           <Pressable style={s.chiudi} onPress={chiudi} accessibilityLabel="Chiudi"><Ionicons name="close" size={22} color={P.TEXT} /></Pressable>
         </View>
-        {scheda === "chat" ? <Chat pgId={pgId} messaggi={messaggi} /> : <Vicini presenze={presenze} rotta={rotta} />}
+        {scheda === "chat" ? <Chat pgId={pgId} messaggi={messaggi} /> : <Vicini presenze={presenze} rotta={rotta} idRazza={idRazza} />}
       </View>
     </Modal>
   );
@@ -143,7 +154,7 @@ function doveSta(v: Vicino, r: Rotta | null): string {
 }
 
 // Elenco di chi sta giocando nella stessa regione o poco lontano
-function Vicini({ presenze, rotta }: { presenze: Presenze | null; rotta: React.MutableRefObject<Rotta | null> }) {
+function Vicini({ presenze, rotta, idRazza }: { idRazza: string; presenze: Presenze | null; rotta: React.MutableRefObject<Rotta | null> }) {
   if (!presenze) return <Text style={s.vuoto}>Cerco altri giocatori…</Text>;
   return (
     <ScrollView style={s.elenco} contentContainerStyle={s.elencoIn}>
@@ -152,7 +163,8 @@ function Vicini({ presenze, rotta }: { presenze: Presenze | null; rotta: React.M
       {presenze.vicini.map((v) => (
         <View key={v.id} style={s.vicino}>
           <View style={{ flex: 1 }}>
-            <Text style={s.autore}>{v.nome}</Text>
+            <Text style={s.autore}>{popoloDi(SPECIE[v.id_razza])?.simbolo} {v.nome}</Text>
+            {complementari(idRazza, v.id_razza) && <Text style={s.affine}>Segno complementare: vicini guadagnate più EXP</Text>}
             <Text style={s.intestazione}>{[v.nome_razza, CLASSI.find((c) => c.id === v.archetipo)?.nome, `Liv. ${v.livello}`].filter(Boolean).join(", ")}</Text>
           </View>
           <Text style={s.dove}>{doveSta(v, rotta.current)}</Text>
@@ -189,5 +201,6 @@ const s = StyleSheet.create({
   campo:        { flex: 1, minWidth: 0, height: 44, borderRadius: 6, borderWidth: 1, borderColor: "rgba(201,168,76,0.5)", color: "#FFFFFF", fontSize: 16, paddingHorizontal: 12, backgroundColor: "#000" },
   invia:        { width: 48, height: 44, borderRadius: 6, backgroundColor: P.GOLD, alignItems: "center", justifyContent: "center" },
   vicino:       { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.08)" },
+  affine:       { color: "#7FCB86", fontSize: 12, fontWeight: "700" },
   dove:         { color: P.TEXT, fontSize: 13, maxWidth: "45%", textAlign: "right" },
 });

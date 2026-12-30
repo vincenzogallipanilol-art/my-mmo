@@ -132,13 +132,15 @@ const QuestCardDisponibile = memo(function QuestCardDisponibile({
 // Card missione attiva (con progresso)
 // ─────────────────────────────────────────────────────────────
 const QuestCardAttiva = memo(function QuestCardAttiva({
-  quest, percent, progressoTesto, completata, onConsegna,
+  quest, percent, progressoTesto, completata, tracciata, onConsegna, onTraccia,
 }: {
   quest: Quest;
   percent: number;
   progressoTesto: string;
   completata: boolean;
+  tracciata: boolean;
   onConsegna: () => void;
+  onTraccia: () => void;
 }) {
   const badgeColor = TIPO_BADGE[quest.tipo];
 
@@ -181,6 +183,11 @@ const QuestCardAttiva = memo(function QuestCardAttiva({
             </View>
           )}
         </View>
+        {/* Accende la freccia guida verso questa missione e torna nel mondo */}
+        <TouchableOpacity style={[s.btnTraccia, tracciata && s.tracciata]} onPress={onTraccia} accessibilityRole="button" accessibilityLabel={`Traccia ${quest.titolo}`}>
+          <Ionicons name="navigate" size={norm(11)} color={tracciata ? "#1A1206" : GOLD_LT} />
+          <Text style={[s.btnTracciaTxt, tracciata && { color: "#1A1206" }]}>{tracciata ? "Tracciata" : "Traccia"}</Text>
+        </TouchableOpacity>
         {completata ? (
           <TouchableOpacity style={s.btnConsegna} onPress={onConsegna}>
             <Text style={s.btnConsegnaTxt}>CONSEGNA</Text>
@@ -393,7 +400,9 @@ export default function Quest() {
                     percent={percent}
                     progressoTesto={testo}
                     completata={completata}
+                    tracciata={!pg.traccia?.luogo && (pg.traccia?.quest && quest_attive.includes(pg.traccia.quest) ? pg.traccia.quest === q.id : listaAttive[0] === q)}
                     onConsegna={() => handleConsegna(q)}
+                    onTraccia={() => { aggiornaStat({ traccia: { quest: q.id } }).catch((e) => console.error("Traccia non salvata:", e)); router.replace("/menu-principale/Home"); }}
                   />
                 );
               })}
@@ -493,6 +502,9 @@ const s = StyleSheet.create({
   // Pulsanti
   btnAccetta:         { backgroundColor: GOLD + "18", paddingHorizontal: norm(16), paddingVertical: norm(8), borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "55" },
   btnAccettaTxt:      { color: GOLD_LT, fontSize: norm(11), fontWeight: "900", letterSpacing: 0.5 },
+  btnTraccia:         { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 38, marginRight: 8, paddingHorizontal: norm(11), borderRadius: norm(8), borderWidth: 1, borderColor: GOLD_LT + "88" },
+  tracciata:          { backgroundColor: GOLD_LT },
+  btnTracciaTxt:      { color: GOLD_LT, fontSize: norm(11), fontWeight: "800" },
   btnConsegna:        { backgroundColor: "#2ECC71" + "20", paddingHorizontal: norm(14), paddingVertical: norm(8), borderRadius: norm(8), borderWidth: 1, borderColor: "#2ECC71" + "66" },
   btnConsegnaTxt:     { color: GREEN, fontSize: norm(11), fontWeight: "900", letterSpacing: 0.5 },
 

@@ -3,6 +3,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import type { Aspetto } from "../data/aspetto";
+import { creaturaTela } from "./creature";
+import { CREATURA } from "./enemy";
 import { disegnaRitratto } from "./ritratto";
 import { LARGHEZZA, arto, ciocca, contorno, inPng, pixel, rampa, type Tela } from "./pixel";
 
@@ -74,6 +76,7 @@ const pronti = new Map<string, string>();
 
 // Disegna un nemico del tipo indicato
 export function nemicoTela(tipo: string): Tela {
+  if (tipo.startsWith(CREATURA)) return creaturaTela(tipo.slice(CREATURA.length));
   return tipo === "draugr" ? draugr() : bandito();
 }
 

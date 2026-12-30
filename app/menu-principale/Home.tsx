@@ -1,15 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AppState, View, StyleSheet } from 'react-native';
+import { AppState, Pressable, Text, View, StyleSheet } from 'react-native';
 import { router, usePathname } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
+import { norm, useOrizzontale } from "@/src/schermo";
+import { impostaModoFoto, useModoFoto } from "@/src/modoFoto";
 import { precarica } from "@/components/UI/Nuvole";
 import { MAPPA_IMG } from "@/lib/data/alyseum";
 import { CanvasWrapper, type Comandi, type Fotografie } from "@/components/Condivisi/CanvasWrapper";
 import { useAltezzaBarra } from "@/components/Condivisi/HeaderRPG";
 import { UpBar } from "@/components/UI/UpBar";
-import { AvvisiDrop, MAX_AVVISI, type Avviso } from "@/components/UI/AvvisiDrop";
+import { AvvisiDrop, MAX_AVVISI, SOPRA_AVVISI, altezzaAvvisi, type Avviso } from "@/components/UI/AvvisiDrop";
 import { Bussola } from "@/components/UI/Bussola";
 import { Sociale } from "@/components/UI/Sociale";
+import { Tracciatore } from "@/components/UI/Tracciatore";
+import { PannelloSegno } from "@/components/UI/PannelloSegno";
+import { ModoFoto, SceltaEmote, ZOOM_FOTO } from "@/components/UI/ModoFoto";
 import { Stendardo } from "@/components/UI/Stendardo";
 import { Incontro, type FineIncontro } from "@/components/UI/Incontro";
 import { SchermataCaricamento } from "@/components/UI/SchermataCaricamento";
@@ -20,7 +26,15 @@ import { PASSI_PER_TIRO, tiraDrop, type Drop } from "@/lib/data/drop";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { aggiungiItem, calcolaPercVitale, calcolaStatTotali, checkLevelUp } from "@/components/Condivisi/Formulario";
 import { fetchNpcsFromSupabase } from "@/lib/data/Npc";
-import { fetchQuestsFromSupabase } from "@/lib/data/Quest";
+import { QUESTS, fetchQuestsFromSupabase } from "@/lib/data/Quest";
+import { adattaQuest } from "@/lib/data/accoglienza";
+import { BORGO } from "@/lib/data/questRazza";
+import { popoloDi } from "@/lib/data/popoli";
+import { disegnoScia, segnoDi, stelleAccese } from "@/lib/data/zodiaco";
+import { aggiornaProgressoLuogo } from "@/lib/logic/questLogic";
+import { obiettivoAttuale } from "@/lib/logic/traccia";
+import { FINITO, PASSI_DA_FARE, inTutorial, puntoTutorial } from "@/lib/logic/tutorial";
+import { expConBonus } from "@/lib/logic/zodiaco";
 import { SPECIE } from "@/lib/data/aspetto";
 import { luogoAlPunto, piazzaDelLuogo } from "@/lib/game/mondo";
 import { UNITA } from "@/lib/game/rilievo";
@@ -73,8 +87,10 @@ export default function Home() {
   const contaStendardi = useRef(0);
   const visitatiRef = useRef<string[]>([]);           // luoghi già visitati, aggiornati prima del salvataggio
   const daVisitare = useRef(false);                   // true se c'è un luogo nuovo da salvare
+  const raggiunto = useRef<(luogo: string) => void>(() => {}); // avvisa le missioni quando si entra in un luogo
   const esploratore = useRef(creaEsploratore((insegna, meta) => {
     setStendardi((s) => [...s, { ...insegna, n: ++contaStendardi.current }].slice(-MAX_STENDARDI));
+    if (meta) raggiunto.current(BORGO + meta.nome);
     if (!meta || visitatiRef.current.includes(meta.chiave)) return;
     visitatiRef.current = [...visitatiRef.current, meta.chiave];
     daVisitare.current = true;
@@ -99,6 +115,60 @@ export default function Home() {
   }, []);
 
   const p = personaggio;
+
+  // ── Obiettivo, segno, emote e foto ──
+  const orizzontale = useOrizzontale();
+  const [passiTutorial, setPassiTutorial] = useState(0); // passi fatti nel primo esercizio
+  const [guida, setGuida] = useState(true);              // freccia guida accesa
+  const [emoteAperte, setEmoteAperte] = useState(false);
+  const foto = useModoFoto();
+  const [zoomFoto, setZoomFoto] = useState(ZOOM_FOTO);
+  const popolo = p ? popoloDi(SPECIE[p.id_razza]) : undefined, segno = segnoDi(popolo?.segno);
+  const quests = useMemo(() => adattaQuest(QUESTS, p?.id_razza ?? ""), [itemsLoaded, p?.id_razza]);
+  const obiettivo = useMemo(() => (p && itemsLoaded ? obiettivoAttuale(p, quests, passiTutorial) : null),
+    [itemsLoaded, quests, passiTutorial, p?.tutorial, p?.traccia, p?.quest_attive, p?.quest_completate, p?.quest_progresso, p?.npc_parlati, p?.inventario, p?.livello, p?.id]);
+  // L'accessorio del segno lascia una scia mentre si cammina
+  const conAccessorio = !!p?.aspetto?.accessorio && p.aspetto.accessorio !== "nessuno";
+  const scia = useMemo(() => (segno && conAccessorio ? disegnoScia(segno) : null), [segno, conAccessorio]);
+
+  // Segna le missioni che chiedevano di arrivare in un luogo
+  raggiunto.current = (luogo) => {
+    const fatto = p && aggiornaProgressoLuogo(p, luogo, quests);
+    if (!fatto) return;
+    aggiornaStat(fatto).catch((e) => console.error("Missione non aggiornata:", e));
+    annuncia([{ chiave: "missione", emoji: "📜", nome: "Luogo raggiunto!", colore: P.GOLD_LT }]);
+  };
+  useEffect(() => { if (p?.loc_attuale && itemsLoaded) raggiunto.current(p.loc_attuale); }, [p?.loc_attuale, p?.quest_attive, itemsLoaded]);
+
+  // Porta avanti il tutorial appena una tappa è completa; anche due insieme
+  useEffect(() => {
+    if (!p || !inTutorial(p)) return;
+    const n = puntoTutorial(p, passiTutorial);
+    if (n === p.tutorial) return;
+    aggiornaStat({ tutorial: n }).catch((e) => console.error("Tutorial non salvato:", e));
+    annuncia([{ chiave: "tutorial", emoji: "✅", nome: n === FINITO ? "Ora il mondo è tuo!" : "Passo completato", colore: "#7FCB86" }]);
+  }, [p?.id, p?.tutorial, p?.npc_parlati, p?.quest_completate, p?.npc_uccisi, passiTutorial]);
+
+  // Chi perde il primo combattimento del tutorial torna subito in forze e può riprovare
+  useEffect(() => {
+    if (!p || !aSchermo || !inTutorial(p) || (p.hp ?? 0) > 0) return;
+    const { hp_max, vigore_max } = calcolaStatTotali(p);
+    aggiornaStat({ hp: hp_max, vigore: vigore_max }).catch((e) => console.error("Vita non ripristinata:", e));
+    annuncia([{ chiave: "tutorial", emoji: "❤️", nome: "Riprova!", colore: "#FF9C94" }]);
+  }, [aSchermo, p?.hp, p?.tutorial]);
+
+  // Salendo di livello annuncia le stelle che si accendono nella costellazione
+  const stelleRef = useRef<{ id: string; accese: number } | null>(null);
+  useEffect(() => {
+    if (!p || !segno) return;
+    const { accese } = stelleAccese(segno, p.livello), prima = stelleRef.current;
+    stelleRef.current = { id: p.id, accese };
+    if (prima?.id === p.id && accese > prima.accese) annuncia([{ chiave: "stella", emoji: "⭐", nome: `${segno.nome}: ${accese} stelle su ${segno.cielo.stelle.length}`, colore: P.GOLD_LT }]);
+  }, [p?.id, p?.livello]);
+
+  // Lasciando la schermata chiude foto ed emote
+  useEffect(() => { if (!aSchermo) { impostaModoFoto(false); setEmoteAperte(false); } }, [aSchermo]);
+  useEffect(() => () => impostaModoFoto(false), []);
 
   // Salva quello che è stato raccolto e dove si trova l'eroe, partendo dai valori più recenti del personaggio
   const salva = useRef(async () => {});
@@ -190,6 +260,7 @@ export default function Home() {
     setStendardi([]);
     setPartenzaForzata(null);
     setLuogoQui(null);
+    setPassiTutorial(0);
   }, [p?.id]);
 
   // Tornando dalla mappa esegue il teletrasporto richiesto, solo verso un luogo già visitato
@@ -229,12 +300,13 @@ export default function Home() {
   // Conta i passi e ogni 5 tira i dadi dei drop; non vale mentre è aperta un'altra schermata
   function faiUnPasso() {
     if (!aSchermo || !p) return;
+    if (p.tutorial === 0) setPassiTutorial((n) => Math.min(n + 1, PASSI_DA_FARE));
     passiRef.current += 1;
     if (passiRef.current < PASSI_PER_TIRO) return;
     passiRef.current = 0;
 
     const luogo = doveRef.current?.loc_attuale ?? p.loc_attuale;
-    const drop = tiraDrop(luogo, getLuogoById(luogo), p.livello ?? 1);
+    const trovato = tiraDrop(luogo, getLuogoById(luogo), p.livello ?? 1), drop = { ...trovato, exp: expConBonus(trovato.exp, p.id_razza) };
     const righe = righeDrop(drop);
     if (righe.length === 0) return;
     const r = raccoltoRef.current;
@@ -270,14 +342,14 @@ export default function Home() {
   return (
     <View style={s.canvasContainer}>
       <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenzaForzata ?? partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto}
-        fermo={!!incontro || !aSchermo} esausto={(p.hp ?? 0) <= 0} comandi={comandiRef} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
+        fermo={!!incontro || !aSchermo} esausto={(p.hp ?? 0) <= 0} comandi={comandiRef} obiettivo={obiettivo} guida={guida} scia={scia} posa={foto ? { zoom: zoomFoto } : null} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
       {caricamento}
 
       {/* Faccia a faccia con un NPC o un nemico */}
       {incontro && <Incontro soggetto={incontro.soggetto} foto={incontro.foto} personaggio={p} aggiorna={aggiornaStat} fine={chiudiIncontro} />}
       
       {/* Informazioni sotto la barra in alto: lasciano passare il tocco, così la leva si apre anche lì */}
-      <View style={[s.informazioni, { top: sottoBarra }]} pointerEvents="none">
+      <View style={[s.informazioni, { top: sottoBarra }, foto && s.nascosto]} pointerEvents="none">
       {/* In alto a sinistra quello che si trova */}
       <AvvisiDrop avvisi={avvisi} togli={togliAvviso} />
       {/* Nome del luogo in cui si entra */}
@@ -293,10 +365,29 @@ export default function Home() {
       </View>
 
       {/* Parti che si toccano: bussola con legenda, chat e giocatori vicini */}
-      <View style={[s.informazioni, { top: sottoBarra }, incontro && { display: "none" }]} pointerEvents="box-none">
+      <View style={[s.informazioni, { top: sottoBarra }, (incontro || foto) && s.nascosto]} pointerEvents="box-none">
         <Bussola rotta={rottaRef} />
-        <Sociale pgId={p.id} rotta={rottaRef} attivo={aSchermo} />
+        <Sociale pgId={p.id} idRazza={p.id_razza} rotta={rottaRef} attivo={aSchermo} />
+        {/* Segno e obiettivo, sotto le barre vitali; di lato in orizzontale */}
+        <View style={[s.colonna, { top: SOPRA_AVVISI + altezzaAvvisi(orizzontale) + norm(74) }, orizzontale && s.colonnaLarga]} pointerEvents="box-none">
+          <PannelloSegno personaggio={p} />
+          {obiettivo && <Tracciatore obiettivo={obiettivo} rotta={rottaRef} guida={guida} cambiaGuida={() => setGuida(!guida)}
+            salta={() => aggiornaStat({ tutorial: FINITO }).catch((e) => console.error("Tutorial non salvato:", e))}
+            smetti={p.traccia?.luogo && !obiettivo.tutorial ? () => aggiornaStat({ traccia: null }).catch((e) => console.error("Traccia non salvata:", e)) : undefined} />}
+        </View>
+        {/* Emote e foto */}
+        {emoteAperte && <SceltaEmote stile={s.sceltaEmote} scegli={(id) => { comandiRef.current?.emote(id); setEmoteAperte(false); }} />}
+        <View style={s.tondi} pointerEvents="box-none">
+          <Pressable style={s.tondo} onPress={() => setEmoteAperte(!emoteAperte)} accessibilityRole="button" accessibilityLabel={emoteAperte ? "Chiudi le emote" : "Apri le emote"}>
+            {emoteAperte ? <Ionicons name="close" size={21} color={P.GOLD_LT} /> : <Text style={s.faccina}>🙂</Text>}
+          </Pressable>
+          <Pressable style={s.tondo} onPress={() => { setEmoteAperte(false); impostaModoFoto(true); }} accessibilityRole="button" accessibilityLabel="Apri la modalità foto">
+            <Ionicons name="camera" size={21} color={P.GOLD_LT} />
+          </Pressable>
+        </View>
       </View>
+      {foto && <ModoFoto comandi={comandiRef} zoom={zoomFoto} cambiaZoom={setZoomFoto} chiudi={() => impostaModoFoto(false)}
+        soggetto={{ nome: p.nome, livello: p.livello, specie: SPECIE[p.id_razza] ?? "umano", aspetto: p.aspetto ?? {}, luogo: getLuogoById(luogoQui ?? p.loc_attuale)?.nome ?? "" }} />}
     </View>
   );
 }
@@ -304,5 +395,12 @@ export default function Home() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0b0b0e" },
   canvasContainer: { flex: 1 },
+  nascosto: { display: "none" },
+  colonna: { position: "absolute", left: norm(10), gap: norm(6), alignItems: "flex-start" },
+  colonnaLarga: { left: norm(150), top: norm(6) },
+  tondi: { position: "absolute", right: norm(10), bottom: norm(8), gap: 8 },
+  tondo: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(5,5,8,0.72)", borderWidth: 1, borderColor: "rgba(201,168,76,0.55)" },
+  faccina: { fontSize: 21, lineHeight: 27 },
+  sceltaEmote: { position: "absolute", right: 0, bottom: norm(8) + 104, maxWidth: "100%" },
   informazioni: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 11 },
 });

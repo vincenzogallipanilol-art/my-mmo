@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams, usePathname } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Personaggio } from "@/lib/personaggi";
+import { expConBonus } from "@/lib/logic/zodiaco";
 import { fetchAbilitaFromSupabase, getAbilitaNome } from "@/lib/data/abilita";
 import { getCreaturaBoss, getCreaturaByNome, type CreaturaBattaglia } from "@/lib/data/Creature";
 import { getElementoById, getMagiaById } from "@/lib/data/elementi";
@@ -157,7 +158,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     finito.current = true;
     setAuto(false);
     setCaduto("nemico");
-    const loot = generaLoot(creatura.luk, stat.luk, p.livello), stato = checkLevelUp({ ...p, exp: p.exp + loot.exp });
+    const bottino = generaLoot(creatura.luk, stat.luk, p.livello), loot = { ...bottino, exp: expConBonus(bottino.exp, p.id_razza) }, stato = checkLevelUp({ ...p, exp: p.exp + loot.exp });
     const salito = (stato.livello ?? p.livello) > p.livello, t = torneo ? p.torneo_attivo : null, turno = (t?.round_corrente ?? 0) + 1, completato = !!t && turno > t.rounds_totali;
     const [salvato] = await Promise.all([
       salva({

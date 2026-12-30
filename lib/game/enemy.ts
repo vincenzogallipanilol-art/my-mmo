@@ -1,3 +1,5 @@
+export const CREATURA = 'creatura:'; // inizio del tipo di una creatura delle missioni, seguito dal suo nome
+
 const GIRO = 90;        // quanto si allontana dalla sua tana, in unità del mondo
 const PASSO = 0.45;     // velocità della passeggiata
 const CORSA = 1.6;      // velocità dell'inseguimento: l'eroe a piena velocità lo semina
@@ -23,6 +25,7 @@ export class Enemy {
   strada: number;       // strada fatta, per animare il passo
   sinistra: boolean;    // verso in cui guarda
   insegue: boolean;     // true mentre va incontro all'eroe
+  quieto: boolean;      // true se aspetta l'eroe senza inseguirlo: le creature delle missioni
 
   // Crea un nemico del tipo richiesto nella sua tana
   constructor(x: number, y: number, type: string = 'bandit') {
@@ -38,7 +41,13 @@ export class Enemy {
     this.width = 24;
     this.height = 24;
 
-    if (type === 'draugr') {
+    this.quieto = type.startsWith(CREATURA);
+
+    if (this.quieto) {
+      this.name = type.slice(CREATURA.length);
+      this.maxHp = 45;
+      this.color = '#9b59b6';
+    } else if (type === 'draugr') {
       this.name = 'Draugr Inquieto';
       this.maxHp = 80;
       this.color = '#7f8c8d';
@@ -54,7 +63,7 @@ export class Enemy {
   private decide(preda: { x: number; y: number } | null) {
     const lontano = preda ? Math.hypot(preda.x - this.x, preda.y - this.y) : Infinity, casa = Math.hypot(this.tana.x - this.x, this.tana.y - this.y);
     const prima = this.insegue;
-    this.insegue = casa < (prima ? CONFINE : CONFINE / 2) && lontano < (prima ? PERDE : VEDE);
+    this.insegue = !this.quieto && casa < (prima ? CONFINE : CONFINE / 2) && lontano < (prima ? PERDE : VEDE);
     if (prima && !this.insegue) { this.meta = null; this.sosta = SOSTA[0]; }
   }
 

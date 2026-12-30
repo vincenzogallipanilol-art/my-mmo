@@ -9,7 +9,7 @@ import { getRazzaById } from "./razze";
 const PRIMA_QUEST = "qst_p01";
 const MITTENTE = "npc_barnaby"; // chi dà le missioni successive della storia
 
-type Ospite = { npc: string; nome: string; citta: string };
+export type Ospite = { npc: string; nome: string; citta: string };
 
 const OSPITI: Record<string, Ospite> = {
   Loc_0001: { npc: "NPC_004", nome: "Hilda", citta: "Iron-Bastion" },
@@ -24,6 +24,11 @@ const OSPITI: Record<string, Ospite> = {
   Loc_0012: { npc: "NPC_115", nome: "Oste Nimbus", citta: "Zenith-Atra" },
   Loc_0013: { npc: "NPC_127", nome: "Oste Pip", citta: "Elowen-Vale" },
 };
+
+// Dice chi accoglie i nuovi arrivati di una razza: un oste della sua città, o Barnaby a Mythalia
+export function ospiteDi(idRazza: string): Ospite {
+  return OSPITI[getRazzaById(idRazza)?.loc_nascita ?? ""] ?? { npc: MITTENTE, nome: "Barnaby", citta: "Mythalia" };
+}
 
 // Riscrive la prima missione con la persona e la città in cui nasce la razza; le altre restano uguali
 export function adattaQuest(quests: Quest[], idRazza: string): Quest[] {

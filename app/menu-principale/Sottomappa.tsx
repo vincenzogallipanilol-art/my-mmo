@@ -8,6 +8,10 @@ import { P } from "@/src/theme";
 import { useOrizzontale } from "@/src/schermo";
 import { useNuvole } from "@/components/UI/Nuvole";
 import { useAuth } from "@/contexts/AuthContext";
+import { PulsanteTraccia } from "@/components/UI/PulsanteTraccia";
+import { postoBorgo } from "@/lib/game/posti";
+import { piazzaDelLuogo } from "@/lib/game/mondo";
+import { UNITA } from "@/lib/game/rilievo";
 import { chiediTeletrasporto, esiste, luoghiVisitati, type Meta } from "@/lib/game/luoghi";
 import { ConfermaViaggio } from "@/components/UI/ConfermaViaggio";
 import { calcolaViaggio, doveSiTrova } from "@/lib/logic/viaggio";
@@ -169,6 +173,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
   }));
 
   const meta = scelto && visitato(scelto);
+  const posto = scelto && postoBorgo(scelto.nome, piazzaDelLuogo(regionePerNome(regione)?.id ?? "")); // dove sta nel mondo, per la freccia guida
   const arrivo = partenza && getLuogoById(luoghiVisibili().find((l) => l.nome === partenza.nome)?.id ?? regionePerNome(partenza.regione)?.id ?? "");
   const tribu = scelto && dati.tribu?.find((t) => t.nome === scelto.tribu);
 
@@ -221,6 +226,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
                   <Text style={s.teletrasportoTxt}>Teletrasportati qui</Text>
                 </Pressable>
               : <Text style={s.descr}>Mai visitato: raggiungilo a piedi per poterti teletrasportare qui.</Text>}
+            {posto && <PulsanteTraccia nome={scelto.nome} x={posto.x / UNITA} y={posto.y / UNITA} />}
           </View>
           <Pressable style={s.chiudi} onPress={() => setScelto(null)} accessibilityLabel="Chiudi la scheda">
             <Ionicons name="close" size={22} color={P.TEXT} />

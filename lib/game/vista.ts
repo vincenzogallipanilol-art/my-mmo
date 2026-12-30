@@ -5,6 +5,8 @@
 
 import { NPC, npcPng, type Figura } from "./abitanti";
 import { casella, CASELLA_PX, GRANA, ZONA, zona, type Oggetto } from "./mondo";
+import { TERRA as TERRA_CREATURA } from "./creature";
+import { CREATURA } from "./enemy";
 import { figura, type Tipo } from "./figure";
 import { camino } from "./edifici";
 import { colore } from "./natura";
@@ -30,6 +32,9 @@ const MARGINE = 300, MARGINE_SOTTO = 660;  // quanto sporgono le figure più gra
 const FUMO = 5;                            // sbuffi per ogni comignolo
 const SPOGLIO = 8; // variante dell'albero senza foglie: si piega poco e non fruscia
 
+const DURATA_SCIA = 1.3, PASSO_SCIA = 11; // secondi di vita di ogni pezzo della scia e pixel percorsi tra uno e l'altro
+const ALTEZZA_SEGNALE = 132;               // quanto sta in alto il segnale sopra la meta, in pixel disegnati
+
 type Aria = { velo: number[]; particella: "foglia" | "secca" | "sabbia" | "neve" | "polline"; quante: number };
 const BOSCO: Aria = { velo: [0.5, 0.64, 0.6], particella: "foglia", quante: 0.5 }, DESERTO: Aria = { velo: [0.86, 0.58, 0.4], particella: "sabbia", quante: 1 };
 // Foschia in lontananza e ciò che il vento trasporta in ogni bioma
@@ -45,10 +50,17 @@ const DISEGNI: { [n: string]: string[][] } = {
   sabbia: [["#e29c62", "#f0c890", "#f0c890", "#e29c62"]],
   neve: [["#e6eff2", "#fbfdfd"], ["#fbfdfd", "#e6eff2"]],
   polline: [["#dfe8a0", "#c9d684"]],
+  segnale: [
+    ["", "#5A3A08", "#5A3A08", "#5A3A08", "#5A3A08", "#5A3A08", ""], ["#5A3A08", "#FFF1C9", "#FFE08A", "#FFE08A", "#F0B53C", "#F0B53C", "#5A3A08"],
+    ["#5A3A08", "#FFE08A", "#FFE08A", "#F0B53C", "#F0B53C", "#C98A1E", "#5A3A08"], ["", "#5A3A08", "#FFE08A", "#F0B53C", "#C98A1E", "#5A3A08", ""],
+    ["", "", "#5A3A08", "#F0B53C", "#5A3A08", "", ""], ["", "", "", "#5A3A08", "", "", ""],
+  ],
   fumo: [["", "#c8c8c4", "#d8d8d2", ""], ["#b4b4b4", "#d0d0cc", "#e2e2dc", "#c8c8c4"], ["#a4a4a8", "#bcbcbc", "#d0d0cc", "#b4b4b4"], ["", "#a4a4a8", "#b4b4b4", ""]],
 };
 
 type Eroe = { x: number; y: number };
+// Aggiunte al disegno: "zoom" avvicina la visuale, "segnale" è la meta da indicare (in unità del mondo), "scia" il disegno lasciato camminando
+export type Aggiunte = { zoom?: number; segnale?: Eroe | null; scia?: string[][] | null };
 export type Vista = NonNullable<ReturnType<typeof creaVista>>;
 
 // Resto sempre positivo, per far girare le particelle attorno alla visuale
@@ -80,12 +92,28 @@ export function creaVista(canvas: HTMLCanvasElement) {
   // Figure delle zone attorno, disegnate una alla volta prima che entrino nella visuale
   let daPreparare: Oggetto[] = [], zonaPreparata = "";
 
-  const particelle = new Map(Object.entries(DISEGNI).map(([n, righe]) => {
-    // Ogni punto del disegno è grande due pixel, altrimenti sul telefono non si vede
-    const w = righe[0].length * 2, h = righe.length * 2, dove = p.spazio(w, h);
-    p.copia(dove, Uint32Array.from({ length: w * h }, (_, i) => { const c = righe[Math.floor(i / w) >> 1][(i % w) >> 1]; return c ? colore(c) : 0; }));
-    return [n, dove];
-  }));
+  // Mette sul foglio un piccolo disegno: ogni suo punto è grande almeno due pixel, altrimenti sul telefono non si vede
+  const piccolo = (righe: string[][], punto = 2): Posto => {
+    const w = righe[0].length * punto, h = righe.length * punto, dove = p.spazio(w, h);
+    p.copia(dove, Uint32Array.from({ length: w * h }, (_, i) => { const c = righe[Math.floor(Math.floor(i / w) / punto)][Math.floor((i % w) / punto)]; return c ? colore(c) : 0; }));
+    return dove;
+  };
+  const particelle = new Map(Object.entries(DISEGNI).map(([n, righe]) => [n, piccolo(righe)]));
+
+  // Pezzi di scia ancora visibili, in pixel disegnati, e il loro disegno
+  let scia: { x: number; y: number; nato: number; lato: number }[] = [], ultimoPezzo = { x: 0, y: 0 }, disegnoScia: { righe: string[][]; dove: Posto } | null = null;
+
+  // Lascia un pezzo di scia ogni tanto mentre l'eroe cammina e toglie quelli svaniti
+  const seguiScia = (righe: string[][] | null | undefined, X: number, Y: number, t: number) => {
+    if (!righe) { scia = []; return; }
+    if (disegnoScia?.righe !== righe) disegnoScia = { righe, dove: piccolo(righe, 3) };
+    scia = scia.filter((q) => t - q.nato < DURATA_SCIA);
+    const strada = Math.hypot(X - ultimoPezzo.x, Y - ultimoPezzo.y);
+    if (strada < PASSO_SCIA) return;
+    // Dopo un salto lontano, come un teletrasporto, ricomincia senza lasciare nulla
+    if (strada < PASSO_SCIA * 8) scia.push({ x: X, y: Y, nato: t, lato: (scia.length * 0.618) % 1 });
+    ultimoPezzo = { x: X, y: Y };
+  };
 
   // Nemici e NPC: l'immagine arriva poco dopo, con la sua ombra già sotto i piedi
   const nemici: { [tipo: string]: { dove: Posto; ax: number; ay: number } | undefined } = {}, chiesti = new Set<string>();
@@ -107,7 +135,8 @@ export function creaVista(canvas: HTMLCanvasElement) {
     chiesti.add(tipo);
     const foto = new window.Image();
     foto.onload = () => {
-      const tela = document.createElement("canvas"), w = Math.max(56, foto.width) + 4, h = foto.height + 12;
+      const creatura = tipo.startsWith(CREATURA), terra = creatura ? TERRA_CREATURA + 1 : foto.height;
+      const tela = document.createElement("canvas"), w = Math.max(56, foto.width) + 4, h = terra + 12;
       tela.width = w; tela.height = h;
       const ctx = tela.getContext("2d")!;
       ctx.fillStyle = "rgba(13,15,28,0.4)";
@@ -146,12 +175,12 @@ export function creaVista(canvas: HTMLCanvasElement) {
   let velo = [0, 0, 0];
 
   // Disegna un fotogramma; eroe è il punto dei suoi piedi in unità del mondo, disegnaEroe lo dipinge sulla tela; senza, l'eroe non compare
-  function disegna(ora: number, eroe: Eroe, enemies: Figura[], disegnaEroe: ((ctx: CanvasRenderingContext2D, x: number, piedi: number) => void) | null) {
+  function disegna(ora: number, eroe: Eroe, enemies: Figura[], disegnaEroe: ((ctx: CanvasRenderingContext2D, x: number, piedi: number) => void) | null, aggiunte: Aggiunte = {}) {
     const densita = window.devicePixelRatio || 1, w = Math.round(canvas.clientWidth * densita), h = Math.round(canvas.clientHeight * densita);
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const ideale = Math.min(w, h) / (CASELLE_VISIBILI * CASELLA_PX), intero = Math.max(1, Math.round(ideale));
-    const zoom = (Math.abs(intero / ideale - 1) < 0.25 ? intero : ideale) / PIU_LONTANO, t = ora / 1000;
+    const zoom = (Math.abs(intero / ideale - 1) < 0.25 ? intero : ideale) / PIU_LONTANO * (aggiunte.zoom ?? 1), t = ora / 1000;
     const X = eroe.x * GRANA, Y = eroe.y * GRANA, v = p.vista(zoom, w, h);
 
     // Riquadri visibili e, attorno, quelli da tenere pronti
@@ -185,7 +214,10 @@ export function creaVista(canvas: HTMLCanvasElement) {
     p.disegnaSuolo(visibili);
 
     // Tutto ciò che sta in piedi, dal più lontano al più vicino
-    const inPiedi: { y: number; o?: Oggetto; e?: Figura }[] = disegnaEroe ? [{ y: Y }] : [];
+    seguiScia(aggiunte.scia, X, Y, t);
+    const inPiedi: { y: number; o?: Oggetto; e?: Figura; q?: (typeof scia)[number]; meta?: Eroe }[] = disegnaEroe ? [{ y: Y }] : [];
+    if (disegnaEroe) for (const q of scia) inPiedi.push({ y: q.y - 1, q });
+    if (aggiunte.segnale) inPiedi.push({ y: Infinity, meta: aggiunte.segnale }); // sempre davanti a tutto
     const su = Y - v.alto - 20, giu = Y + v.basso + MARGINE_SOTTO;
     for (let r = Math.floor(su / ZONA_PX); r <= Math.floor(giu / ZONA_PX); r++) for (let c = Math.floor((X - v.lato - MARGINE) / ZONA_PX); c <= Math.floor((X + v.lato + MARGINE) / ZONA_PX); c++) {
       for (const o of zona(c, r).oggetti) if (o.y > su && o.y < giu && Math.abs(o.x - X) < v.lato + MARGINE) inPiedi.push({ y: o.y, o });
@@ -193,8 +225,15 @@ export function creaVista(canvas: HTMLCanvasElement) {
     for (const e of enemies) inPiedi.push({ y: (e.y + e.height / 2) * GRANA, e });
     inPiedi.sort((a, b) => a.y - b.y);
 
-    for (const { y, o, e } of inPiedi) {
-      if (o) {
+    for (const { y, o, e, q, meta } of inPiedi) {
+      if (q && disegnoScia) {
+        // La scia si allarga ai lati, sale un poco e svanisce
+        const k = (t - q.nato) / DURATA_SCIA, { dove } = disegnoScia;
+        p.figura(dove, q.x + (q.lato - 0.5) * (26 + k * 16) + Math.sin(t * 3 + q.lato * 9) * 2, y, dove.w / 2, dove.h, 0.95 * (1 - k * k), 0, 0, q.lato > 0.5, 3 + k * (10 + q.lato * 22));
+      } else if (meta) {
+        const dove = particelle.get("segnale")!;
+        p.figura(dove, meta.x * GRANA, meta.y * GRANA, dove.w / 2, dove.h, 1, 0, 0, false, ALTEZZA_SEGNALE + Math.sin(t * 3.4) * 7);
+      } else if (o) {
         const { dove, ax, ay } = prendi(o.tipo, o.variante), m = MOSSO[o.tipo], spoglio = o.tipo === "albero" && o.variante === SPOGLIO;
         let vento = 0;
         if (m) {
