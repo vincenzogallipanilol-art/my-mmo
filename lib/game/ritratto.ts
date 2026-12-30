@@ -8,8 +8,8 @@ import {
 } from "./pixel";
 import { Aspetto, Specie, EMBLEMI, aspettoCompleto, bestiale, coloreDi, fisicoBase } from "../data/aspetto";
 
-type Lato = -1 | 1;
-type Scena = {
+export type Lato = -1 | 1;
+export type Scena = {
   t: Tela; s: Specie; a: Aspetto; donna: boolean; vento: number;
   cx: number; piedi: number; anca: number; spalla: number; ty: number; // altezze di piedi, anche, spalle e centro testa
   ls: number; la: number; vita: number; rx: number; ry: number; gr: number; // larghezze di spalle, anche, vita, testa e arti
@@ -17,7 +17,7 @@ type Scena = {
   zone: Record<string, Punto[]>; polsi: Punto[]; orecchini: Punto[];   // punti dove applicare segni e gioielli
 };
 
-const LATI: Lato[] = [-1, 1];
+export const LATI: Lato[] = [-1, 1];
 const SPILLA = [".###.", "#...#", "#.P.#", "#...#", ".###."];
 
 // Proporzioni di ogni specie: gambe, busto, spalle, anche, raggi della testa, spessore arti
@@ -29,18 +29,18 @@ const MISURE: Record<Specie, number[]> = {
 };
 
 // Legge un cursore come numero tra 0 e 1
-function quanto(z: { a: Aspetto }, chiave: string, predefinito = 50): number {
+export function quanto(z: { a: Aspetto }, chiave: string, predefinito = 50): number {
   const v = z.a[chiave];
   return (typeof v === "number" ? v : predefinito) / 100;
 }
 
 // Prepara i toni del colore scelto per una voce
-function tono(z: { t: Tela; s: Specie; a: Aspetto }, chiave: string, riserva = "#888888"): number {
+export function tono(z: { t: Tela; s: Specie; a: Aspetto }, chiave: string, riserva = "#888888"): number {
   return rampa(z.t, coloreDi(z.s, z.a, chiave) ?? riserva, chiave);
 }
 
 // Prepara misure e colori della figura: altezza, muscoli e grasso cambiano le proporzioni
-function preparaScena(s: Specie, a: Aspetto, vento: number): Scena {
+export function preparaScena(s: Specie, a: Aspetto, vento: number): Scena {
   const t = nuovaTela(), base = { t, s, a };
   const [gamba, busto, ls, la, rx, ry, gr] = MISURE[s];
   const donna = a.sesso === "femmina", h = quanto(base, "altezza") * 2 - 1;
@@ -60,15 +60,15 @@ function preparaScena(s: Specie, a: Aspetto, vento: number): Scena {
 // ── Strumenti comuni ──────────────────────────────────────────
 
 // Disegna una linea di pixel con un colore preciso
-function linea(z: Scena, a: Punto, b: Punto, colore: number, spesso = 1) {
+export function linea(z: Scena, a: Punto, b: Punto, colore: number, spesso = 1) {
   const n = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]))));
   for (let i = 0; i <= n; i++) for (let d = 0; d < spesso; d++) pixel(z.t, a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n + d, colore);
 }
 
 // Restituisce il tono (1-5) se il pixel appartiene al colore indicato, altrimenti 0
 function tonoIn(z: Scena, x: number, y: number, colore: number): number {
-  if (x < 0 || y < 0 || x >= LARGHEZZA || y >= ALTEZZA) return 0;
-  const p = z.t.px[Math.round(y) * LARGHEZZA + Math.round(x)] - colore;
+  if (x < 0 || y < 0 || x >= z.t.w || y >= z.t.h) return 0;
+  const p = z.t.px[Math.round(y) * z.t.w + Math.round(x)] - colore;
   return p > 0 && p < 6 ? p : 0;
 }
 
@@ -80,8 +80,8 @@ function sullaPelle(z: Scena, x: number, y: number, colore: number, ombra = true
 
 // Ricolora i pixel di un colore quando la regola lo chiede, mantenendo luci e ombre
 function ricolora(z: Scena, da: number, a: number, regola: (x: number, y: number) => boolean) {
-  for (let y = 0; y < ALTEZZA; y++) for (let x = 0; x < LARGHEZZA; x++) {
-    const p = z.t.px[y * LARGHEZZA + x] - da;
+  for (let y = 0; y < z.t.h; y++) for (let x = 0; x < z.t.w; x++) {
+    const p = z.t.px[y * z.t.w + x] - da;
     if (p >= 0 && p < 6 && regola(x, y)) pixel(z.t, x, y, a + p);
   }
 }
@@ -346,7 +346,7 @@ function ingranaggio(z: Scena, x: number, y: number, r: number) {
 // ── Braccia e mani ────────────────────────────────────────────
 
 // Sceglie la lunghezza delle maniche in base al capo indossato
-function manica(z: Scena): "nessuna" | "corta" | "lunga" | "ampia" {
+export function manica(z: Scena): "nessuna" | "corta" | "lunga" | "ampia" {
   const m = z.a.busto;
   if (m === "tunica") return "corta";
   if (m === "camicia" || m === "casacca") return "lunga";
@@ -452,17 +452,18 @@ function disegnaOrecchio(z: Scena, l: Lato) {
 }
 
 // Prepara il colore di un occhio, schiarito se è velato
-function iride(z: Scena, l: Lato): number {
+export function iride(z: Scena, l: Lato): number {
   const primo = coloreDi(z.s, z.a, "occhi") ?? "#8A5630", c = l < 0 ? primo : coloreDi(z.s, z.a, "occhio_destro") ?? primo;
   return rampa(z.t, mescolaHex(c, "#C9CFD6", quanto(z, "opacita", 0) * 0.85), "iride" + l);
 }
 
-// Disegna un occhio con forma, dimensione e distanza scelte
-function disegnaOcchio(z: Scena, l: Lato) {
+// Disegna un occhio con forma, dimensione e distanza scelte; "chiuso" lascia solo la palpebra abbassata
+function disegnaOcchio(z: Scena, l: Lato, chiuso = false) {
   const { t, cx, ty, bianco } = z, f = z.a.occhi_forma, dim = quanto(z, "occhi_dim"), i = iride(z, l), velo = quanto(z, "opacita", 0) > 0.6;
   let w = dim < 0.25 ? 3 : dim > 0.8 ? 5 : 4, h = 3 + Math.round(dim * 3.4);
   if (f === "allungati") { w += 1; h -= 1; } else if (f === "stretti") h = Math.max(2, h - 2); else if (f === "tondi") { w = Math.max(4, w); h = Math.max(4, h); }
   const dentro = Math.round(cx + l * (2.6 + quanto(z, "occhi_dist") * 2.6)), y0 = Math.round(ty + 7 - h);
+  if (chiuso) { for (let k = 0; k <= w; k++) pixel(t, dentro + l * k, y0 + h - (k === 0 || k === w ? 2 : 1), 1); return; }
   const serpe = z.s === "yuanti", larga = Math.min(3, w - 1);
   for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) {
     const x = dentro + l * k, inIride = k < larga, tondo = f === "tondi" && (j === 0 || j === h - 1) && (k === 0 || k === w - 1);
@@ -548,12 +549,12 @@ function disegnaEta(z: Scena) {
   if (r > 0.9) { for (const l of LATI) piega([cx + l * 7, ty + 9], [cx + l * 9, ty + 12], 1); piega([cx - 4, ty - 2], [cx + 4, ty - 2], 2); }
 }
 
-// Disegna il volto completo secondo la specie
-function disegnaViso(z: Scena) {
+// Disegna il volto completo secondo la specie; "piatto" lascia fuori ciò che sporge (muso, becco, naso a punta, occhi di rana)
+function disegnaViso(z: Scena, piatto = false, chiusi = false) {
   const { t, cx, ty, bianco } = z, muso = quanto(z, "muso_dim", 40);
   if (z.s === "batrace") {
     const g = 0.75 + quanto(z, "occhi_dim") * 0.5;
-    for (const l of LATI) {
+    if (!piatto) for (const l of LATI) {
       const x = cx + l * 9, y = ty - 9, i = iride(z, l);
       ellisse(t, x, y, 7 * g, 6.6 * g, z.pelle); ellisse(t, x, y + 0.5, 4.6 * g, 4.4 * g, i);
       if (quanto(z, "opacita", 0) <= 0.6) { for (let k = -2; k <= 2; k++) { pixel(t, x + k, y + 1, 1); if (Math.abs(k) < 2) pixel(t, x + k, y, 1); } pixel(t, x - 2, y - 2, bianco + 5); pixel(t, x - 1, y - 2, bianco + 5); }
@@ -567,7 +568,8 @@ function disegnaViso(z: Scena) {
   const volpe = z.s === "simsui" || z.s === "fennir", becco = z.s === "aarakocra" && z.a.variante !== "volto_umano";
   if (volpe) for (const l of LATI) ellisse(t, cx + l * 8, ty + 9, 5, 3.4, z.pelle2, { bordo: false });
   if (becco) for (const l of LATI) ellisse(t, cx + l * 6, ty + 3, 5, 5, z.pelle2, { bordo: false });
-  for (const l of LATI) disegnaOcchio(z, l);
+  for (const l of LATI) disegnaOcchio(z, l, chiusi);
+  if (piatto && (volpe || becco)) return;
   if (volpe) {
     const w = 3.8 + muso * 2.2, h = 3.2 + muso * 2;
     ellisse(t, cx, ty + 9, w, h, z.pelle2);
@@ -583,7 +585,8 @@ function disegnaViso(z: Scena) {
     pixel(t, cx, ty + 7, z.pelle + 1); for (let i = -2; i <= 2; i++) pixel(t, cx + i, ty + 10, z.pelle + (Math.abs(i) === 2 ? 1 : 0));
   } else {
     for (const l of LATI) disegnaSopracciglio(z, l);
-    disegnaNaso(z); disegnaBocca(z);
+    if (!piatto || (z.s !== "goblin" && z.a.naso !== "a_punta")) disegnaNaso(z);
+    disegnaBocca(z);
     if (z.s === "yuanti") { const q = quanto(z, "squame"), dentro = 11 - q * 7; scaglie(z, cx - 15, ty - 9, cx - dentro, ty + 12, 0.25 + q * 0.6); scaglie(z, cx + dentro, ty - 9, cx + 15, ty + 12, 0.25 + q * 0.6); }
   }
 }
@@ -626,7 +629,7 @@ function centri(z: Scena, zona: string): Punto[] {
 }
 
 // Applica tatuaggi, pittura di guerra e tatuaggio del segno; "viso" separa la testa dal resto del corpo
-function disegnaInchiostri(z: Scena, viso: boolean) {
+export function disegnaInchiostri(z: Scena, viso: boolean) {
   const { cx, ty } = z, sulViso = (zona: unknown) => zona === "guancia" || zona === "fronte";
   if (z.a.tatuaggio && z.a.tatuaggio !== "nessuno" && sulViso(z.a.tatuaggio_zona) === viso) {
     const segna = inchiostro(z, "tatuaggio_colore"), d = DISEGNI[z.a.tatuaggio] ?? EMBLEMI[z.s];
@@ -650,7 +653,7 @@ function disegnaInchiostri(z: Scena, viso: boolean) {
 }
 
 // Disegna le cicatrici: fresche sono rosse, rimarginate più chiare della pelle
-function disegnaCicatrici(z: Scena, viso: boolean) {
+export function disegnaCicatrici(z: Scena, viso: boolean) {
   const { cx, ty } = z, fonda = quanto(z, "cicatrice_fonda", 40), guarita = quanto(z, "cicatrice_guarita", 70), pelle = coloreDi(z.s, z.a, "pelle") ?? "#E8B08A";
   const chiara = rampa(z.t, mescolaHex("#B0282A", mescolaHex(pelle, "#FFE3D6", 0.55), guarita), "cicatrice") + 3, scura = rampa(z.t, mescolaHex("#5E1018", mescolaHex(pelle, "#5A2A30", 0.45), guarita), "solco") + 3;
   // Traccia un taglio e, se è profondo, il suo solco scuro
@@ -679,7 +682,7 @@ function disegnaCicatrici(z: Scena, viso: boolean) {
 }
 
 // Colora manto, piume o pelle con il motivo scelto
-function disegnaMotivo(z: Scena) {
+export function disegnaMotivo(z: Scena) {
   const m = z.a.motivo, { cx, ty, ry, piedi, anca } = z;
   if (!bestiale(z.s) || !m || m === "tinta_unita") return;
   const q = quanto(z, "motivo_quanto"), c = tono(z, "motivo_colore");
@@ -742,7 +745,7 @@ function disegnaChiomaDietro(z: Scena) {
 }
 
 // Decide il disegno di calotta, ciocche laterali e frangia per ogni acconciatura
-const TAGLI: Record<string, { lati: number; frangia: "piena" | "corta" | "laterale" | "dritta" | "indietro"; spessore?: number }> = {
+export const TAGLI: Record<string, { lati: number; frangia: "piena" | "corta" | "laterale" | "dritta" | "indietro"; spessore?: number }> = {
   lunghi: { lati: 18, frangia: "piena", spessore: 4 }, lisci: { lati: 20, frangia: "indietro", spessore: 3 }, spettinati: { lati: 7, frangia: "piena" }, ricci: { lati: 0, frangia: "corta" },
   corti: { lati: 5, frangia: "corta" }, caschetto: { lati: 13, frangia: "dritta", spessore: 4.4 }, ciuffo_laterale: { lati: 5, frangia: "laterale" }, raccolti: { lati: 5, frangia: "indietro" },
   coda_alta: { lati: 3, frangia: "indietro" }, coda_bassa: { lati: 8, frangia: "laterale" }, doppio_chignon: { lati: 9, frangia: "piena" }, treccia: { lati: 8, frangia: "indietro" },
@@ -825,16 +828,16 @@ function piumeVolto(z: Scena) {
 }
 
 // Aggiunge ai capelli mèches, sfumatura alle punte e ingrigimento
-function coloraChioma(z: Scena) {
+export function coloraChioma(z: Scena) {
   if (bestiale(z.s)) return;
   const h = z.chioma, alto = z.ty - z.ry - 6;
   let basso = alto;
-  for (let i = 0; i < z.t.px.length; i++) { const p = z.t.px[i] - h; if (p >= 0 && p < 6) basso = Math.max(basso, Math.floor(i / LARGHEZZA)); }
+  for (let i = 0; i < z.t.px.length; i++) { const p = z.t.px[i] - h; if (p >= 0 && p < 6) basso = Math.max(basso, Math.floor(i / z.t.w)); }
   const meches = coloreDi(z.s, z.a, "meches"), punte = coloreDi(z.s, z.a, "punte"), grigio = quanto(z, "grigio", 0);
   const cm = meches ? rampa(z.t, meches, "meches") : 0, cp = punte ? rampa(z.t, punte, "punte") : 0, cg = grigio > 0 ? rampa(z.t, "#B9B7B4", "grigio") : 0;
   const qm = 0.12 + quanto(z, "meches_quante", 40) * 0.6, qp = 0.12 + quanto(z, "punte_quanto", 40) * 0.7;
   ricolora(z, h, h, (x, y) => {
-    const i = y * LARGHEZZA + x, p = z.t.px[i] - h;
+    const i = y * z.t.w + x, p = z.t.px[i] - h;
     if (cp && (y - alto) / Math.max(1, basso - alto) + (rumore(x, y) - 0.5) * 0.16 > 1 - qp) z.t.px[i] = cp + p;
     else if (cm && rumore(x >> 1, 11) < qm) z.t.px[i] = cm + p;
     if (cg && rumore(x, y >> 2) < grigio) z.t.px[i] = cg + p;
@@ -892,7 +895,7 @@ function disegnaCopricapo(z: Scena) {
 // ── Accessorio del segno zodiacale ────────────────────────────
 
 // Disegna il gioiello scelto, piccolo per non coprire il personaggio
-function disegnaAccessorio(z: Scena) {
+export function disegnaAccessorio(z: Scena) {
   const { t, cx, spalla, ty, anca } = z, tipo = z.a.accessorio;
   if (tipo === "nessuno" || tipo === "tatuaggio") return;
   const m = tono(z, "metallo"), g = tono(z, "pietra"), col = { "#": m + 4, P: g + 4, o: m + 2 };
@@ -907,7 +910,7 @@ function disegnaAccessorio(z: Scena) {
     timbro(t, ["##", "PP", "oo"], Math.round(x) - (l < 0 ? 1 : 0), Math.round(y), col);
   }
   if (tipo === "spilla") timbro(t, SPILLA, Math.round(cx - z.ls * 0.62) - 2, spalla + 2, { ...col, ".": 0 });
-  if (tipo === "bracciale") { const [x, y] = z.polsi[0], w = Math.round(z.gr - 0.6); for (let i = -w; i <= w; i++) if (t.px[Math.round(y - 3) * LARGHEZZA + Math.round(x + i)] > 1) { pixel(t, x + i, y - 3, m + 4); pixel(t, x + i, y - 2, m + 2); } pixel(t, x, y - 3, g + 4); pixel(t, x, y - 2, g + 3); }
+  if (tipo === "bracciale") { const [x, y] = z.polsi[0], w = Math.round(z.gr - 0.6); for (let i = -w; i <= w; i++) if (t.px[Math.round(y - 3) * t.w + Math.round(x + i)] > 1) { pixel(t, x + i, y - 3, m + 4); pixel(t, x + i, y - 2, m + 2); } pixel(t, x, y - 3, g + 4); pixel(t, x, y - 2, g + 3); }
   if (tipo === "fibbia") timbro(t, ["#####", "#PPP#", "#PPP#", "ooooo"], cx - 2, anca - 3, col);
   if (tipo === "diadema") {
     for (let x = -Math.round(z.rx) + 1; x <= z.rx - 1; x++) pixel(t, cx + x, ty - 5 - Math.round((x * x) / 70), m + 4);
@@ -949,6 +952,28 @@ export function disegnaRitratto(specie: Specie, scelte: Aspetto, vento = 0): Tel
   if (aspetto.accessorio === "diadema" || aspetto.accessorio === "orecchino" || aspetto.accessorio === "due_orecchini") disegnaAccessorio(z);
   contorno(t);
   return t;
+}
+
+export type Strati = { z: Scena; corpo: Uint8Array; viso: Uint8Array; visoChiuso: Uint8Array };
+
+// Prepara i pezzi piatti con cui rivestire la figura del mondo: busto con i vestiti e volto, a occhi aperti e chiusi
+export function stratiFigura(specie: Specie, scelte: Aspetto): Strati {
+  const z = preparaScena(specie, aspettoCompleto(specie, scelte), 0), { t, cx, ty, rx, ry } = z, acc = z.a.accessorio;
+  // Disegna un pezzo su un foglio pulito, con la stessa tavolozza degli altri
+  const strato = (disegna: () => void) => { t.px = new Uint8Array(t.w * t.h); disegna(); return t.px; };
+  // Disegna il volto; gli occhiali dei Goblinidi restano, corna e capelli no
+  const volto = (chiusi: boolean) => strato(() => {
+    ellisse(t, cx, ty, rx, ry, z.pelle);
+    if (!bestiale(specie)) { disegnaEta(z); disegnaInchiostri(z, true); } else if (acc === "tatuaggio") disegnaInchiostri(z, true);
+    disegnaViso(z, true, chiusi);
+    disegnaCicatrici(z, true);
+    disegnaSopraTesta({ ...z, a: { ...z.a, corna: "nessuna" } });
+  });
+  const corpo = strato(() => {
+    disegnaGonna(z); disegnaBusto(z); disegnaInchiostri(z, false); disegnaCicatrici(z, false);
+    if (acc === "fibbia" || acc === "spilla" || acc === "collana") disegnaAccessorio(z);
+  });
+  return { z, corpo, viso: volto(false), visoChiuso: volto(true) };
 }
 
 const memoria = new Map<string, string>();

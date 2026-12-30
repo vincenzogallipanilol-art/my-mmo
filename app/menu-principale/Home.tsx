@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AppState, View, StyleSheet, Animated, Text, Easing } from 'react-native';
 import { router, usePathname } from "expo-router";
 import { P } from "@/src/theme";
@@ -14,7 +14,6 @@ import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { aggiungiItem, calcolaPercVitale, calcolaStatTotali, checkLevelUp } from "@/components/Condivisi/Formulario";
 import { fetchNpcsFromSupabase } from "@/lib/data/Npc";
 import { SPECIE } from "@/lib/data/aspetto";
-import { ritrattoPng } from "@/lib/game/ritratto";
 
 const { GOLD } = P;
 
@@ -93,12 +92,6 @@ export default function Home() {
     return () => ascolto.remove();
   }, [aSchermo]);
 
-  // Disegna la figura dell'eroe con razza e aspetto scelti alla creazione
-  const ritratto = useMemo(() => {
-    const specie = p ? SPECIE[p.id_razza] : undefined;
-    return specie ? ritrattoPng(specie, p?.aspetto ?? {}) : null;
-  }, [p?.id_razza, JSON.stringify(p?.aspetto)]);
-
   // Conta i passi e ogni 5 tira i dadi dei drop; non vale mentre è aperta un'altra schermata
   function faiUnPasso() {
     if (!aSchermo || !p) return;
@@ -137,7 +130,7 @@ export default function Home() {
 
   return (
     <View style={s.canvasContainer}>
-      <CanvasWrapper onPasso={faiUnPasso} ritratto={ritratto} />
+      <CanvasWrapper onPasso={faiUnPasso} specie={SPECIE[p.id_razza]} aspetto={p.aspetto} />
       
       {/* Notifica Pop-up a discesa tipo cellulare */}
       {notifica.visibile && (

@@ -4,6 +4,8 @@ import { P } from "@/src/theme";
 import { useOrizzontale } from "@/src/schermo";
 import { GameEngine, TILE_SIZE, WORLD_WIDTH, WORLD_HEIGHT } from '../../lib/game/engine';
 import { GRANA } from '../../lib/game/mondo';
+import { creaEroe, type Eroe } from '../../lib/game/eroe';
+import type { Aspetto, Specie } from '../../lib/data/aspetto';
 import { figura, type Figura, type Tipo } from '../../lib/game/natura';
 import { nemicoPng } from '../../lib/game/nemici';
 import { disegnaRiquadro, RIQUADRO } from '../../lib/game/terreno';
@@ -17,7 +19,7 @@ const CASELLE_VISIBILI = 11;    // caselle mostrate sul lato corto dello schermo
 const MONDO_W = WORLD_WIDTH * GRANA, MONDO_H = WORLD_HEIGHT * GRANA; // mondo misurato in pixel disegnati
 const COLONNE = Math.ceil(MONDO_W / RIQUADRO), RIGHE = Math.ceil(MONDO_H / RIQUADRO);
 
-type Props = { onPasso: () => void; ritratto?: string | null };
+type Props = { onPasso: () => void; specie?: Specie; aspetto?: Aspetto };
 
 // Tiene la visuale dentro i bordi del mondo; se il mondo è più piccolo dello schermo lo centra
 function limitaVisuale(centro: number, visibile: number, mondo: number): number {
@@ -56,7 +58,7 @@ function figuraPronta(tipo: Tipo, variante: number): { f: Figura; tela: HTMLCanv
 }
 
 // Mondo di gioco con la leva di movimento: al centro in verticale, sotto il pollice sinistro in orizzontale
-export function CanvasWrapper({ onPasso, ritratto }: Props) {
+export function CanvasWrapper({ onPasso, specie, aspetto }: Props) {
   const orizzontale = useOrizzontale();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const keysRef = useRef<{ [key: string]: boolean }>({});
@@ -64,7 +66,7 @@ export function CanvasWrapper({ onPasso, ritratto }: Props) {
   const baseRef = useRef<View>(null);
   const centroRef = useRef({ x: 0, y: 0 });
   const toccataRef = useRef(false);
-  const eroeRef = useRef<HTMLImageElement | null>(null);
+  const eroeRef = useRef<Eroe | null>(null);
 
   // Tiene l'ultima versione di onPasso, così il mondo non riparte da capo a ogni passo
   const onPassoRef = useRef(onPasso);
@@ -109,21 +111,18 @@ export function CanvasWrapper({ onPasso, ritratto }: Props) {
     })
   ).current;
 
-  // Prepara l'immagine del personaggio creato dal giocatore
+  // Prepara il personaggio animato con razza e aspetto scelti dal giocatore
+  const forma = JSON.stringify(aspetto ?? {});
   useEffect(() => {
-    eroeRef.current = null;
-    if (Platform.OS !== 'web' || !ritratto) return;
-    const immagine = new window.Image();
-    immagine.onload = () => { eroeRef.current = immagine; };
-    immagine.src = ritratto;
-    return () => { immagine.onload = null; };
-  }, [ritratto]);
+    eroeRef.current = Platform.OS === 'web' && specie ? creaEroe(specie, JSON.parse(forma)) : null;
+  }, [specie, forma]);
 
   // Avvia il mondo una volta sola: tastiera, movimento e disegno
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const engine = new GameEngine();
-    let fotogramma = 0, precedente = 0, arretrato = 0, percorso = 0, camminata = 0, versoSinistra = false;
+    let fotogramma = 0, precedente = 0, arretrato = 0, percorso = 0;
+    let primaX = engine.player.x, primaY = engine.player.y; // posizione prima dell'ultimo aggiornamento
 
     // Segna il tasto come premuto
     const handleKeyDown = (e: KeyboardEvent) => { keysRef.current[e.key.toLowerCase()] = true; };
@@ -140,10 +139,8 @@ export function CanvasWrapper({ onPasso, ritratto }: Props) {
     const aggiorna = () => {
       const { x, y } = engine.player;
       engine.update(keysRef.current, levaRef.current);
-      const dx = engine.player.x - x, strada = Math.hypot(dx, engine.player.y - y);
-      camminata = strada > 0 ? camminata + strada : 0;
-      if (Math.abs(dx) > 0.1) versoSinistra = dx < 0;
-      percorso += strada;
+      primaX = x; primaY = y;
+      percorso += Math.hypot(engine.player.x - x, engine.player.y - y);
       if (percorso > TILE_SIZE * 2) {
         percorso = 0;
         onPassoRef.current();
@@ -175,7 +172,7 @@ export function CanvasWrapper({ onPasso, ritratto }: Props) {
     };
 
     // Disegna la parte di mondo attorno all'eroe
-    const disegna = (canvas: HTMLCanvasElement) => {
+    const disegna = (canvas: HTMLCanvasElement, ora: number) => {
       const ctx = canvas.getContext('2d');
       const densita = window.devicePixelRatio || 1;
       const w = Math.round(canvas.clientWidth * densita), h = Math.round(canvas.clientHeight * densita);
@@ -186,9 +183,11 @@ export function CanvasWrapper({ onPasso, ritratto }: Props) {
       const ideale = Math.min(w, h) / (CASELLE_VISIBILI * TILE_SIZE * GRANA), intero = Math.max(1, Math.round(ideale));
       const zoom = Math.abs(intero / ideale - 1) < 0.25 ? intero : ideale;
       const vistaW = w / zoom, vistaH = h / zoom;
-      const eroeX = Math.round(engine.player.x * GRANA), eroeY = Math.round((engine.player.y + engine.player.height / 2) * GRANA);
-      const camX = limitaVisuale(engine.player.x * GRANA, vistaW, MONDO_W);
-      const camY = limitaVisuale(engine.player.y * GRANA, vistaH, MONDO_H);
+      // Posizione intermedia tra due aggiornamenti: scorre liscia su schermi di ogni frequenza
+      const quota = arretrato / PASSO_MS, px = primaX + (engine.player.x - primaX) * quota, py = primaY + (engine.player.y - primaY) * quota;
+      const eroeX = Math.round(px * GRANA * zoom) / zoom, eroeY = Math.round((py + engine.player.height / 2) * GRANA * zoom) / zoom;
+      const camX = limitaVisuale(px * GRANA, vistaW, MONDO_W);
+      const camY = limitaVisuale(py * GRANA, vistaH, MONDO_H);
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = BG;
@@ -212,7 +211,7 @@ export function CanvasWrapper({ onPasso, ritratto }: Props) {
         const y = Math.round((e.y + e.height / 2) * GRANA);
         return { y, disegna: () => disegnaPersona(ctx, nemici[e.type], Math.round(e.x * GRANA), y, p.strada, p.sinistra, 'rgba(13,15,28,0.4)') };
       });
-      persone.push({ y: eroeY, disegna: () => disegnaPersona(ctx, eroeRef.current, eroeX, eroeY, camminata, versoSinistra, 'rgba(230,161,92,0.45)') });
+      persone.push({ y: eroeY, disegna: () => eroeRef.current?.disegna(ctx, eroeX, eroeY, { vx: engine.player.vx, vy: engine.player.vy, dirX: engine.player.dirX, dirY: engine.player.dirY, tempoMs: ora }) });
       persone.sort((a, b) => a.y - b.y);
 
       // Piante, rocce e personaggi dal più lontano al più vicino
@@ -235,7 +234,7 @@ export function CanvasWrapper({ onPasso, ritratto }: Props) {
       arretrato = Math.min(arretrato + (precedente ? ora - precedente : 0), 100);
       precedente = ora;
       while (arretrato >= PASSO_MS) { aggiorna(); arretrato -= PASSO_MS; }
-      if (canvasRef.current) disegna(canvasRef.current);
+      if (canvasRef.current) disegna(canvasRef.current, ora);
       fotogramma = requestAnimationFrame(render);
     };
     fotogramma = requestAnimationFrame(render);
