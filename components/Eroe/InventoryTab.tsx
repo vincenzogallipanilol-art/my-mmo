@@ -5,17 +5,13 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Dimensions,
-  PixelRatio,
 } from "react-native";
 import type { Personaggio } from "@/lib/personaggi";
 import { ITEMS, RARITA_COLOR, SLOT_MAP, getCategoriaIcon } from "@/lib/data/items";
 import type { Item } from "@/lib/data/items";
 import { formatBonus, formatNum } from "@/components/Condivisi/Formulario";
+import { norm } from "@/src/schermo";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) =>
-  Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const GOLD   = "#D4AF37";
 const DIM    = "#555";

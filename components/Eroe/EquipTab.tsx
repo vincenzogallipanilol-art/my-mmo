@@ -4,8 +4,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
-  PixelRatio,
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -15,10 +13,9 @@ import type { Item, EquipSlots } from "@/lib/data/items";
 import { getRazzaById } from "@/lib/data/razze";
 import { formatBonus } from "@/components/Condivisi/Formulario";
 import { getAbilitaById, getAbilitaNome } from "@/lib/data/abilita";
+import { norm } from "@/src/schermo";
+import { Griglia } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) =>
-  Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const PANEL  = "#111111";
 const GOLD   = "#D4AF37";
@@ -71,6 +68,7 @@ export default function EquipTab({
     <View style={{ gap: norm(14) }}>
       <Text style={s.sectionLabel}>EQUIPAGGIAMENTO</Text>
       <View style={eq.list}>
+        <Griglia gap={norm(6)}>
         {SLOT_LABELS.map((sl) => {
           if (sl.locked) {
             return (
@@ -133,6 +131,7 @@ export default function EquipTab({
             </TouchableOpacity>
           );
         })}
+        </Griglia>
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: norm(6) }}>

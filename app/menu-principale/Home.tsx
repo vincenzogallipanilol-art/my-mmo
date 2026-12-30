@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated, Text, Easing } from 'react-native';
 import { router } from "expo-router";
 import { P } from "@/src/theme";
+import { norm, useOrizzontale } from "@/src/schermo";
 import { CanvasWrapper } from "@/components/Condivisi/CanvasWrapper";
 import { UpBar } from "@/components/UI/UpBar";
 import { BottomBar } from "@/components/UI/BottomBar";
@@ -12,7 +13,9 @@ import { getNpcByLuogo, fetchNpcsFromSupabase } from "@/lib/data/Npc";
 
 const { GOLD } = P;
 
+// Schermata principale: mondo, stato dell'eroe e personaggi della zona
 export default function Home() {
+  const orizzontale = useOrizzontale();
   const { personaggio } = useAuth();
   useSistemaGioco();
 
@@ -75,7 +78,7 @@ export default function Home() {
       />
 
       {/* Stories attaccate alla BottomBar */}
-      <View style={s.bottomContainer}>
+      <View style={[s.bottomContainer, orizzontale && { left: norm(132) }]}>
         <BottomBar 
           npcTutti={npcTutti} 
           setNpcSel={setNpcSel} 

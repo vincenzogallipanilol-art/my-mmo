@@ -1,14 +1,14 @@
 import React, { memo, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Dimensions, PixelRatio, Alert,
+  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import { GILDE, type Gilda } from "@/lib/data/gilde";
+import { norm } from "@/src/schermo";
+import { Griglia, Intestazione } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const BG      = "#050508";
 const GOLD    = "#C9A84C";
@@ -130,12 +130,12 @@ export default function Gilde() {
   return (
     <View style={s.container}>
       {/* Header */}
-      <View style={s.header}>
+      <Intestazione style={s.header}>
         <Text style={s.headerTitle}>🏰 Gilde</Text>
         <Text style={s.headerSub}>
           {gildaAtt ? `Membro: ${gildaAtt.nome}` : "Scegli la tua gilda — una sola, per sempre"}
         </Text>
-      </View>
+      </Intestazione>
 
       {/* Info banner */}
       {!gildaAttId && (
@@ -148,6 +148,7 @@ export default function Gilde() {
       )}
 
       <ScrollView contentContainerStyle={s.lista} showsVerticalScrollIndicator={false}>
+        <Griglia gap={norm(12)}>
         {GILDE.map(g => (
           <GildaCard
             key={g.id}
@@ -157,6 +158,7 @@ export default function Gilde() {
             onIscrivi={() => iscrivi(g)}
           />
         ))}
+        </Griglia>
       </ScrollView>
     </View>
   );

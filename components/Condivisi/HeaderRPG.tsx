@@ -2,7 +2,7 @@ import React, { useState } from "react";
 
 export const APP_VERSION = "1.00.00";
 import {
-  View, Text, StyleSheet, Dimensions, PixelRatio, Platform,
+  View, Text, StyleSheet, Platform,
   TouchableOpacity, Modal, Alert, ScrollView, ActivityIndicator
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -15,9 +15,9 @@ import { calcolaExpPerc, calcolaExpMax } from "@/components/Condivisi/Formulario
 import { ConfirmPopUp } from "@/components/Condivisi/Pop-Up";
 import { getRotazioneNpc, trovaNpcPerItem, type RotazioneNpc } from "@/lib/data/npcRotazione";
 import { NPCS } from "@/lib/data/Npc";
+import { norm, useOrizzontale } from "@/src/schermo";
+import { DueColonne, FinestraScorrevole, Griglia } from "@/components/UI/Adattivi";
 
-const { width: W, height: H } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const GOLD       = "#E6A15C";
 const GOLD_LIGHT = "#FFE3B3";
@@ -28,7 +28,9 @@ const PLAT       = "#E0E0E6";
 const BORDER     = "rgba(230,161,92,0.2)";
 const DIM        = "#62627A";
 
+// Barra in alto con impostazioni, esperienza e profilo
 export default function HeaderRPG() {
+  const orizzontale = useOrizzontale();
   const { personaggio: p, signOut, setSlotAttivo } = useAuth();
 
   const [showSettings, setShowSettings] = useState(false);
@@ -150,10 +152,10 @@ export default function HeaderRPG() {
   };
 
   return (
-    <View style={s.safeArea}>
+    <View style={[s.safeArea, orizzontale && s.safeAreaOrizzontale]}>
 
       {/* RIGA SUPERIORE: pulsanti impostazioni e profilo */}
-      <View style={s.topControlsRow}>
+      <View style={[s.topControlsRow, orizzontale && { height: norm(40) }]}>
         {/* SINISTRA: Impostazioni */}
         <TouchableOpacity
           style={s.stripLeft}
@@ -177,7 +179,7 @@ export default function HeaderRPG() {
       </View>
 
       {/* RIGA INFERIORE: barra EXP orizzontale — usa calcolaExpPerc da Formulario */}
-      <View style={s.bottomProgressRow}>
+      <View style={[s.bottomProgressRow, orizzontale && s.progressoOrizzontale]} pointerEvents={orizzontale ? "none" : "auto"}>
         <View style={s.progressHeader}>
           <Text style={s.lvLabel}>LIV. {livelloAttuale}</Text>
           <Text style={s.expNumber}>{p.exp} / {expMax} XP ({Math.round(expPerc)}%)</Text>
@@ -193,16 +195,17 @@ export default function HeaderRPG() {
       {/* ════ MODAL IMPOSTAZIONI ════ */}
       <Modal visible={showSettings} transparent animationType="fade" onRequestClose={() => setShowSettings(false)}>
         <TouchableOpacity style={sm.overlay} activeOpacity={1} onPress={() => setShowSettings(false)}>
+          <FinestraScorrevole>
           <TouchableOpacity activeOpacity={1} onPress={() => {}} style={{ width: "100%", alignItems: "center" }}>
             <View style={sm.menu}>
               <Text style={sm.title}>MENU DI GIOCO</Text>
 
-              <TouchableOpacity style={sm.row} onPress={fetchGlobalStats}>
+              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={fetchGlobalStats}>
                 <View style={sm.iconBox}><Ionicons name="analytics" size={norm(16)} color={GOLD} /></View>
                 <Text style={sm.rowTxt}>Statistiche Globali</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={sm.row} onPress={() => { setShowSettings(false); setShowDB(true); }}>
+              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={() => { setShowSettings(false); setShowDB(true); }}>
                 <View style={sm.iconBox}><Ionicons name="library" size={norm(16)} color={GOLD} /></View>
                 <Text style={sm.rowTxt}>Enciclopedia Oggetti</Text>
               </TouchableOpacity>
@@ -211,7 +214,7 @@ export default function HeaderRPG() {
 
               {/* FIX EFFETTIVO: Resetta lo slot attivo prima di cambiare pagina per ingannare i middleware di navigazione */}
               <TouchableOpacity 
-                style={sm.row} 
+                style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} 
                 onPress={() => { 
                   setShowSettings(false); 
                   setSlotAttivo(null); // Sblocca lo stato di "partita attiva"
@@ -222,14 +225,14 @@ export default function HeaderRPG() {
                 <Text style={sm.rowTxt}>Cambia Eroe</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={sm.row} onPress={() => { setShowSettings(false); setShowElimina(true); }}>
+              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={() => { setShowSettings(false); setShowElimina(true); }}>
                 <View style={[sm.iconBox, { backgroundColor: "rgba(255,77,77,0.15)" }]}><Ionicons name="trash-bin" size={norm(16)} color={ROSSO} /></View>
                 <Text style={[sm.rowTxt, { color: ROSSO }]}>Elimina Personaggio</Text>
               </TouchableOpacity>
 
               <View style={sm.sep} />
 
-              <TouchableOpacity style={sm.row} onPress={() => { setShowSettings(false); signOut(); }}>
+              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={() => { setShowSettings(false); signOut(); }}>
                 <View style={sm.iconBox}><Ionicons name="log-out" size={norm(16)} color={DIM} /></View>
                 <Text style={[sm.rowTxt, { color: DIM }]}>Disconnetti</Text>
               </TouchableOpacity>
@@ -239,6 +242,7 @@ export default function HeaderRPG() {
               </TouchableOpacity>
             </View>
           </TouchableOpacity>
+          </FinestraScorrevole>
         </TouchableOpacity>
       </Modal>
 
@@ -303,12 +307,14 @@ export default function HeaderRPG() {
             </View>
             {!selectedCat ? (
               <ScrollView contentContainerStyle={ss.catList} showsVerticalScrollIndicator={false}>
+                <Griglia>
                 {categories.map(c => (
                   <TouchableOpacity key={c} style={ss.catBtn} onPress={() => fetchItemsByCat(c)}>
                     <Text style={ss.catBtnTxt}>{c}</Text>
                     <Ionicons name="chevron-forward" size={16} color={GOLD} />
                   </TouchableOpacity>
                 ))}
+                </Griglia>
               </ScrollView>
             ) : (
               <View style={{ flex: 1 }}>
@@ -425,12 +431,15 @@ export default function HeaderRPG() {
       {/* ════ MODAL INFO PERSONAGGIO ════ */}
       <Modal visible={showInfoPG} transparent animationType="slide" onRequestClose={() => setShowInfoPG(false)}>
         <TouchableOpacity style={si.overlay} activeOpacity={1} onPress={() => setShowInfoPG(false)}>
-          <TouchableOpacity activeOpacity={1} onPress={() => {}}>
+          <FinestraScorrevole larga>
+          <TouchableOpacity activeOpacity={1} onPress={() => {}} style={{ width: "88%" }}>
             <View style={si.popup}>
 
               {/* — Decorazione top — */}
               <View style={si.topDeco} />
 
+              <DueColonne gap={0} separa={0}>
+              <>
               {/* — Avatar + nome + razza — */}
               <View style={si.heroHeader}>
                 <View style={si.avatarBig}>
@@ -466,6 +475,8 @@ export default function HeaderRPG() {
                 ))}
               </View>
 
+              </>
+              <>
               {/* — Sezione Record — */}
               <Text style={si.sectionLabel}>📊 RECORD</Text>
               <View style={si.recordGrid}>
@@ -498,8 +509,11 @@ export default function HeaderRPG() {
               </TouchableOpacity>
 
               <Text style={si.versionTxt}>Client v{APP_VERSION}</Text>
+              </>
+              </DueColonne>
             </View>
           </TouchableOpacity>
+          </FinestraScorrevole>
         </TouchableOpacity>
       </Modal>
 
@@ -520,12 +534,12 @@ export default function HeaderRPG() {
 
 const ss = StyleSheet.create({
   fullOverlay:      { flex: 1, backgroundColor: "rgba(5,5,8,0.85)", justifyContent: "flex-end" },
-  container:        { backgroundColor: PANEL_BG, height: H * 0.8, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.06)" },
+  container:        { backgroundColor: PANEL_BG, height: "80%", width: "100%", maxWidth: norm(640), alignSelf: "center", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, borderWidth: 1, borderColor: "rgba(255,255,255,0.06)" },
   header:           { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 },
   title:            { color: GOLD, fontSize: norm(15), fontWeight: "900", letterSpacing: 1.5 },
   secTitle:         { color: PLAT, fontSize: norm(11), fontWeight: "800", marginTop: 20, marginBottom: 10, letterSpacing: 0.5, opacity: 0.9 },
   grid:             { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  statBlock:        { backgroundColor: "#191A24", width: (W - 56) / 3, padding: 12, borderRadius: 10, alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.04)" },
+  statBlock:        { backgroundColor: "#191A24", width: "31%", padding: 12, borderRadius: 10, alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.04)" },
   statValue:        { color: GOLD_LIGHT, fontSize: norm(14), fontWeight: "800" },
   statLabel:        { color: DIM, fontSize: norm(9), marginTop: 4, fontWeight: "600", textAlign: "center" },
   statSub:          { color: GOLD, fontSize: 8, marginTop: 2 },
@@ -542,7 +556,7 @@ const ss = StyleSheet.create({
   itemLv:           { color: DIM, fontSize: norm(9), fontWeight: "800" },
   itemDetailCard: {
     backgroundColor: PANEL_BG, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
-    padding: norm(20), margin: norm(20), maxWidth: W - norm(40),
+    padding: norm(20), margin: norm(20), maxWidth: norm(420), alignSelf: "center",
   },
   indagaBtn: {
     backgroundColor: "#1A1A2E", borderRadius: 10, borderWidth: 1, borderColor: GOLD + "55",
@@ -566,6 +580,8 @@ const s = StyleSheet.create({
     paddingTop: Platform.OS === "ios" ? norm(35) : norm(22),
     paddingBottom: norm(10),
   },
+  safeAreaOrizzontale:  { paddingTop: norm(2), paddingBottom: norm(2) },
+  progressoOrizzontale: { position: "absolute", top: 0, bottom: 0, left: norm(56), right: norm(180), width: "auto", marginTop: 0, justifyContent: "center" },
   topControlsRow: {
     height: norm(44),
     flexDirection: "row",
@@ -602,7 +618,7 @@ const s = StyleSheet.create({
 
 const si = StyleSheet.create({
   overlay:       { flex: 1, backgroundColor: "rgba(0,0,0,0.82)", justifyContent: "center", alignItems: "center" },
-  popup:         { width: W * 0.88, backgroundColor: "#0F0F18", borderRadius: 20, borderWidth: 1, borderColor: "rgba(230,161,92,0.25)", overflow: "hidden", paddingBottom: 18 },
+  popup:         { width: "100%", backgroundColor: "#0F0F18", borderRadius: 20, borderWidth: 1, borderColor: "rgba(230,161,92,0.25)", overflow: "hidden", paddingBottom: 18 },
   topDeco:       { height: 4, width: "100%", backgroundColor: GOLD, marginBottom: 18 },
 
   // — Hero header —

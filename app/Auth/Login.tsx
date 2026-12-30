@@ -2,13 +2,13 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, Pressable, ActivityIndicator,
   Platform, TextInput, KeyboardAvoidingView, ScrollView,
-  ImageBackground, Dimensions, Animated
+  ImageBackground, Animated
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottoneInstalla } from "@/components/UI/BottoneInstalla";
 import { supabase, googleAttivo } from "@/lib/supabase";
+import { useOrizzontale } from "@/src/schermo";
 
-const { width, height } = Dimensions.get("window");
 const BG    = "#0A0A0A";
 const GOLD  = "#D4AF37";
 
@@ -20,8 +20,11 @@ type Modalita = "home" | "accedi" | "registrati";
 // Schermata di accesso e registrazione
 export default function Login() {
   const insets = useSafeAreaInsets();
-  const top    = Platform.OS === "web" ? 67 : insets.top;
-  const bot    = Platform.OS === "web" ? 34 : insets.bottom;
+  const orizzontale = useOrizzontale();
+  const top    = orizzontale ? insets.top + 12 : Platform.OS === "web" ? 67 : insets.top;
+  const bot    = orizzontale ? insets.bottom + 12 : Platform.OS === "web" ? 34 : insets.bottom;
+
+  const basso  = orizzontale && s.basso; // campi e pulsanti più bassi in orizzontale
 
   const [modalita, setModalita]   = useState<Modalita>("home");
   const [caricando, setCaricando] = useState(false);
@@ -148,18 +151,18 @@ export default function Login() {
             {/* Contenuto UI con fade-in ritardato */}
             <Animated.View style={{ flex: 1, opacity: fadeContenuto }}>
               <ScrollView
-                contentContainerStyle={[s.scrollContent, { paddingTop: top, paddingBottom: bot }]}
+                contentContainerStyle={[s.scrollContent, { paddingTop: top, paddingBottom: bot }, orizzontale && s.scrollOrizzontale]}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >
                 {/* Logo e titolo */}
-                <View style={s.logoArea}>
-                  <Text style={s.title}>ALYSIUM</Text>
+                <View style={[s.logoArea, orizzontale && { flex: 1 }]}>
+                  <Text style={[s.title, orizzontale && s.titleOrizzontale]}>ALYSIUM</Text>
                   <Text style={s.sub}>Le tue scelte, il tuo MMO.</Text>
                   <Text style={s.tags}>Esplora  •  Combatti  •  Commercia</Text>
                 </View>
 
-                <View style={s.btnArea}>
+                <View style={[s.btnArea, orizzontale && { flex: 1, gap: 10 }]}>
                   {/* Messaggio di errore */}
                   {errore && (
                     <View style={s.errBox}><Text style={s.errTxt}>{errore}</Text></View>
@@ -168,7 +171,7 @@ export default function Login() {
                   {/* Schermata principale: Google + accedi + registrati */}
                   {modalita === "home" && (
                     <>
-                      <Pressable style={s.btnGoogle} onPress={accediGoogle} disabled={caricando}>
+                      <Pressable style={[s.btnGoogle, basso]} onPress={accediGoogle} disabled={caricando}>
                         {caricando ? <ActivityIndicator color={GOLD} /> : <Text style={s.btnGoogleTxt}>Continua con Google</Text>}
                       </Pressable>
                       <View style={s.orRow}>
@@ -176,10 +179,10 @@ export default function Login() {
                         <Text style={s.orTxt}>OPPURE</Text>
                         <View style={s.orLine} />
                       </View>
-                      <Pressable style={s.btnSecondary} onPress={() => setModalita("accedi")}>
+                      <Pressable style={[s.btnSecondary, basso]} onPress={() => setModalita("accedi")}>
                         <Text style={s.btnSecondaryTxt}>Accedi</Text>
                       </Pressable>
-                      <Pressable style={s.btnPrimary} onPress={() => setModalita("registrati")}>
+                      <Pressable style={[s.btnPrimary, basso]} onPress={() => setModalita("registrati")}>
                         <Text style={s.btnPrimaryTxt}>Registrati</Text>
                       </Pressable>
                     </>
@@ -190,7 +193,7 @@ export default function Login() {
                     <>
                       <Text style={s.formTitle}>ACCEDI</Text>
                       <TextInput
-                        style={s.input}
+                        style={[s.input, basso]}
                         placeholder="Username"
                         placeholderTextColor="#888"
                         value={username}
@@ -198,14 +201,14 @@ export default function Login() {
                         autoCapitalize="none"
                       />
                       <TextInput
-                        style={s.input}
+                        style={[s.input, basso]}
                         placeholder="Password"
                         placeholderTextColor="#888"
                         value={password}
                         onChangeText={setPassword}
                         secureTextEntry
                       />
-                      <Pressable style={s.btnPrimary} onPress={accediConUsername} disabled={caricando}>
+                      <Pressable style={[s.btnPrimary, basso]} onPress={accediConUsername} disabled={caricando}>
                         {caricando ? <ActivityIndicator color={GOLD} /> : <Text style={s.btnPrimaryTxt}>Entra</Text>}
                       </Pressable>
                       <Pressable style={s.backBtn} onPress={() => setModalita("home")}>
@@ -219,7 +222,7 @@ export default function Login() {
                     <>
                       <Text style={s.formTitle}>CREA ACCOUNT</Text>
                       <TextInput
-                        style={s.input}
+                        style={[s.input, basso]}
                         placeholder="Username"
                         placeholderTextColor="#888"
                         value={regUsername}
@@ -227,7 +230,7 @@ export default function Login() {
                         autoCapitalize="none"
                       />
                       <TextInput
-                        style={s.input}
+                        style={[s.input, basso]}
                         placeholder="Password"
                         placeholderTextColor="#888"
                         value={regPassword}
@@ -235,14 +238,14 @@ export default function Login() {
                         secureTextEntry
                       />
                       <TextInput
-                        style={s.input}
+                        style={[s.input, basso]}
                         placeholder="Conferma Password"
                         placeholderTextColor="#888"
                         value={regConferma}
                         onChangeText={setRegConferma}
                         secureTextEntry
                       />
-                      <Pressable style={s.btnPrimary} onPress={registrati} disabled={caricando}>
+                      <Pressable style={[s.btnPrimary, basso]} onPress={registrati} disabled={caricando}>
                         {caricando ? <ActivityIndicator color={GOLD} /> : <Text style={s.btnPrimaryTxt}>Crea Account</Text>}
                       </Pressable>
                       <Pressable style={s.backBtn} onPress={() => setModalita("home")}>
@@ -254,7 +257,7 @@ export default function Login() {
 
 
                 {/* Versione app */}
-                <Text style={s.ver}>Alysium  v1.0</Text>
+                <Text style={[s.ver, orizzontale && s.verOrizzontale]}>Alysium  v1.0</Text>
               </ScrollView>
             </Animated.View>
 
@@ -268,9 +271,13 @@ export default function Login() {
 }
 
 const s = StyleSheet.create({
-  background:    { width: width, height: height, backgroundColor: BG },
+  background:    { flex: 1, backgroundColor: BG },
   darkOverlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.6)" },
   scrollContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, gap: 40 },
+  scrollOrizzontale: { flexDirection: "row", gap: 24 },
+  titleOrizzontale:  { fontSize: 38, letterSpacing: 6 },
+  verOrizzontale:    { position: "absolute", left: 24, bottom: 12 },
+  basso:         { height: 46 },
   logoArea:      { alignItems: "center", gap: 10 },
   title:         { color: GOLD, fontSize: 52, fontWeight: "300", letterSpacing: 10, textShadowColor: "black", textShadowOffset: { width: 2, height: 2 }, textShadowRadius: 10 },
   sub:           { color: "rgba(255,255,255,0.75)", fontSize: 13, letterSpacing: 2 },

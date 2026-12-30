@@ -3,8 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Dimensions,
-  PixelRatio,
 } from "react-native";
 import type { DimensionValue } from "react-native";
 import Svg, { Polygon, Text as SvgText } from "react-native-svg";
@@ -14,10 +12,8 @@ import { getElementoById, getMaestria, MAESTRIA_COLORE, type SlotElemento } from
 import type { EquipSlots } from "@/lib/data/items";
 import { ITEMS } from "@/lib/data/items";
 import { calcolaBonusEquip, calcolaLimiteMassimoStat } from "@/components/Condivisi/Formulario";
+import { norm, useOrizzontale } from "@/src/schermo";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) =>
-  Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const BG     = "#0A0A0A";
 const PANEL  = "#111111";
@@ -110,7 +106,9 @@ interface StatsTabProps {
   personaggio: Personaggio;
 }
 
+// Statistiche dell'eroe: una colonna in verticale, due in orizzontale
 export default function StatsTab({ personaggio: p }: StatsTabProps) {
+  const orizzontale = useOrizzontale();
   const bonus = calcolaBonusEquip(p.equip);
 
   const forTot = (p.for ?? 0) + bonus.for;
@@ -124,7 +122,8 @@ export default function StatsTab({ personaggio: p }: StatsTabProps) {
   const torneiVinti: number = p.tornei_vinti  ?? 0;
 
   return (
-    <View style={{ gap: norm(16) }}>
+    <View style={[{ gap: norm(16) }, orizzontale && { flexDirection: "row" }]}>
+      <View style={[st.colonna, orizzontale && { flex: 1 }]}>
       <View style={st.topRow}>
         <View style={st.elementiCol}>
           <Text style={s.sectionLabel}>ELEMENTI</Text>
@@ -155,6 +154,9 @@ export default function StatsTab({ personaggio: p }: StatsTabProps) {
         ))}
       </View>
 
+      </View>
+
+      <View style={[st.colonna, orizzontale && { flex: 1 }]}>
       <View style={s.vitalBox}>
         <Text style={s.sectionLabel}>INDICATORI VITALI</Text>
         {[
@@ -190,6 +192,7 @@ export default function StatsTab({ personaggio: p }: StatsTabProps) {
           </View>
         ))}
       </View>
+      </View>
     </View>
   );
 }
@@ -216,6 +219,7 @@ const es = StyleSheet.create({
 });
 
 const st = StyleSheet.create({
+  colonna:     { gap: norm(16) },
   topRow:      { flexDirection: "row", gap: norm(10), alignItems: "flex-start" },
   elementiCol: { width: norm(90), gap: norm(4) },
   chartCol:    { flex: 1, alignItems: "center" },

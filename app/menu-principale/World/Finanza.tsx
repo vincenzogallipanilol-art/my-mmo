@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Alert, Dimensions, PixelRatio, Modal, TextInput,
+  Alert, Modal, TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
@@ -13,9 +13,9 @@ import {
 } from "@/lib/data/finanza";
 import { formatNum, formatFull } from "@/components/Condivisi/Formulario";
 import { ARGENTO_PER_ORO } from "@/lib/personaggi";
+import { norm, useOrizzontale } from "@/src/schermo";
+import { DueColonne, FinestraScorrevole } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const BG      = "#0A0A0A";
 const PANEL   = "#111111";
@@ -40,6 +40,7 @@ function genId() {
 }
 
 export default function Finanza() {
+  const orizzontale = useOrizzontale();
   const { personaggio, aggiornaStat } = useAuth();
   const [tab, setTab]                 = useState<Tab>("investimenti");
   const [showNuovo, setShowNuovo]     = useState(false);
@@ -234,7 +235,7 @@ export default function Finanza() {
       <ScrollView contentContainerStyle={{ paddingBottom: norm(40) }} showsVerticalScrollIndicator={false}>
 
         {/* Header */}
-        <View style={s.header}>
+        <View style={[s.header, orizzontale && { paddingVertical: norm(4) }]}>
           <View>
             <Text style={s.headerTitle}>📈 Finanza</Text>
             <Text style={s.headerSub}>Investimenti · Banca · Gestione capitali</Text>
@@ -450,6 +451,7 @@ export default function Finanza() {
       {/* ════ MODAL NUOVO INVESTIMENTO ════ */}
       <Modal visible={showNuovo} transparent animationType="slide" onRequestClose={() => setShowNuovo(false)}>
         <View style={m.overlay}>
+          <FinestraScorrevole larga>
           <View style={m.box}>
             <View style={m.hdr}>
               <Text style={m.title}>📈 NUOVO FONDO</Text>
@@ -458,6 +460,8 @@ export default function Finanza() {
               </TouchableOpacity>
             </View>
 
+            <DueColonne>
+            <>
             {/* Tipo fondo */}
             <Text style={m.label}>TIPO</Text>
             <View style={m.toggleRow}>
@@ -516,6 +520,8 @@ export default function Finanza() {
               ))}
             </View>
 
+            </>
+            <>
             {/* Importo */}
             <Text style={m.label}>IMPORTO</Text>
             <View style={m.inputRow}>
@@ -565,13 +571,17 @@ export default function Finanza() {
                 {salvando ? "Apertura…" : `⚡ APRI FONDO — ${periodo} giorni`}
               </Text>
             </TouchableOpacity>
+            </>
+            </DueColonne>
           </View>
+          </FinestraScorrevole>
         </View>
       </Modal>
 
       {/* ════ MODAL DETTAGLIO INVESTIMENTO ════ */}
       <Modal visible={!!selInv} transparent animationType="fade" onRequestClose={() => setSelInv(null)}>
         <View style={m.overlay}>
+          <FinestraScorrevole>
           {selInv && (() => {
             const scaduto = isScaduto(selInv.started_at, selInv.periodo_giorni);
             const rend    = calcolaRendimento(selInv.importo, selInv.tasso_perc);
@@ -609,12 +619,14 @@ export default function Finanza() {
               </View>
             );
           })()}
+          </FinestraScorrevole>
         </View>
       </Modal>
 
       {/* ════ MODAL DEPOSITA ════ */}
       <Modal visible={showDeposita} transparent animationType="slide" onRequestClose={() => setShowDeposita(false)}>
         <View style={m.overlay}>
+          <FinestraScorrevole>
           <View style={m.box}>
             <View style={m.hdr}>
               <Text style={m.title}>🏦 DEPOSITA</Text>
@@ -639,12 +651,14 @@ export default function Finanza() {
               <Text style={m.btnConfTxt}>⬇️ DEPOSITA</Text>
             </TouchableOpacity>
           </View>
+          </FinestraScorrevole>
         </View>
       </Modal>
 
       {/* ════ MODAL PRELEVA ════ */}
       <Modal visible={showPreleva} transparent animationType="slide" onRequestClose={() => setShowPreleva(false)}>
         <View style={m.overlay}>
+          <FinestraScorrevole>
           <View style={m.box}>
             <View style={m.hdr}>
               <Text style={m.title}>🏦 PRELEVA</Text>
@@ -669,6 +683,7 @@ export default function Finanza() {
               <Text style={m.btnConfTxt}>⬆️ PRELEVA</Text>
             </TouchableOpacity>
           </View>
+          </FinestraScorrevole>
         </View>
       </Modal>
 
@@ -752,7 +767,7 @@ const m = StyleSheet.create({
   periodoBtnTxt:{ color: DIM2, fontSize: norm(11), fontWeight: "800" },
   periodoTasso: { fontSize: norm(8), fontWeight: "700" },
   inputRow:     { flexDirection: "row", gap: norm(8), alignItems: "center" },
-  input:        { flex: 1, backgroundColor: "#000", borderRadius: norm(8), borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", color: TEXT, fontSize: norm(14), paddingVertical: norm(10), paddingHorizontal: norm(12) },
+  input:        { flex: 1, minWidth: 0, backgroundColor: "#000", borderRadius: norm(8), borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", color: TEXT, fontSize: norm(14), paddingVertical: norm(10), paddingHorizontal: norm(12) },
   maxBtn:       { backgroundColor: GOLD + "22", borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "55", paddingHorizontal: norm(12), paddingVertical: norm(10) },
   maxBtnTxt:    { color: GOLD_LT, fontSize: norm(10), fontWeight: "900" },
   previewBox:   { backgroundColor: "#000", borderRadius: norm(10), borderWidth: 1, borderColor: VERDE + "33", padding: norm(12), gap: norm(4) },

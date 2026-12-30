@@ -5,18 +5,16 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
-  PixelRatio,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { norm } from "@/src/schermo";
+import { Griglia, Intestazione } from "@/components/UI/Adattivi";
 
 // Rimosso l'import di HeaderRPG poiché viene ora gestito dal TabLayout globale
 
-const { width: W } = Dimensions.get("window");
 
 // Funzione di normalizzazione dimensioni in base alla larghezza dello schermo
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 // Palette colori coerente con il resto dell'app
 const BG     = "#0A0A0A";
@@ -87,16 +85,17 @@ export default function World() {
       {/* Rimosso l'HeaderRPG locale da qui: l'header adesso è ereditato dal layout padre */}
 
       {/* Intestazione della schermata con titolo e sottotitolo */}
-      <View style={s.header}>
+      <Intestazione style={s.header}>
         <Text style={s.title}>🌍 Il Mondo</Text>
         <Text style={s.subtitle}>Scegli la tua prossima destinazione</Text>
-      </View>
+      </Intestazione>
 
       {/* Lista scrollabile delle attività */}
       <ScrollView
         contentContainerStyle={s.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        <Griglia>
         {ATTIVITA.map((item) => (
           <TouchableOpacity
             key={item.id}
@@ -119,6 +118,7 @@ export default function World() {
             <Ionicons name="chevron-forward" size={norm(16)} color={GOLD} style={s.arrow} />
           </TouchableOpacity>
         ))}
+        </Griglia>
       </ScrollView>
     </View>
   );

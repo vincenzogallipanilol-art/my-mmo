@@ -1,7 +1,7 @@
 import React, { useState, useEffect, memo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Dimensions, PixelRatio, Alert, ActivityIndicator,
+  Alert, ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
@@ -11,9 +11,9 @@ import {
 } from "@/lib/data/crafting";
 import { getItemById, ITEMS, fetchItemsFromSupabase } from "@/lib/data/items";
 import type { ItemInventario } from "@/lib/data/items";
+import { norm } from "@/src/schermo";
+import { Griglia, Intestazione } from "@/components/UI/Adattivi";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 const BG      = "#050508";
 const GOLD    = "#C9A84C";
@@ -164,10 +164,10 @@ export default function Crafting() {
 
   return (
     <View style={s.container}>
-      <View style={s.header}>
+      <Intestazione style={s.header}>
         <Text style={s.headerTitle}>🔥 Forgia & Crafting</Text>
         <Text style={s.headerSub}>{recipes.length} ricette disponibili</Text>
-      </View>
+      </Intestazione>
 
       {/* Filtri categoria */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filterRow} contentContainerStyle={s.filterContent}>
@@ -194,6 +194,7 @@ export default function Crafting() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={s.lista} showsVerticalScrollIndicator={false}>
+          <Griglia>
           {lista.map(r => (
             <RecipeCard
               key={r.id}
@@ -204,6 +205,7 @@ export default function Crafting() {
               onCrafta={() => crafta(r)}
             />
           ))}
+          </Griglia>
         </ScrollView>
       )}
     </View>

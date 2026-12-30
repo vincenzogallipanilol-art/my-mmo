@@ -1,9 +1,8 @@
 import React from "react";
-import { View, Text, StyleSheet, PixelRatio, Dimensions } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
 import { formatNum } from "@/components/Condivisi/Formulario";
+import { norm } from "@/src/schermo";
 
-const { width: W } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 export function BarraStatV({ label, val, max, perc, color }: { label: string; val: number; max: number; perc: number; color: string }) {
   const fillH = `${Math.max(2, perc)}%` as `${number}%`;

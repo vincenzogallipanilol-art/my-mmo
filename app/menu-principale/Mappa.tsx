@@ -1,22 +1,25 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Image, LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { P } from "@/src/theme";
+import { useOrizzontale } from "@/src/schermo";
 import { useAuth } from "@/contexts/AuthContext";
 import { fetchMappaFromSupabase, Luogo } from "@/lib/data/Mappa";
 import { ALYSEUM, MAPPA_IMG, STEMMI, LuogoSpeciale, Regione, luoghiVisibili, regioneAlPunto, regionePerNome } from "@/lib/data/alyseum";
 
 const ZOOM_MAX = 5;
+const LARGHEZZA_ELENCO = 96; // elenco dei luoghi, a destra in orizzontale
 
 // Ciò che è selezionato: una regione, ed eventualmente un luogo al suo interno
 type Scelta = { regione: Regione; luogo?: LuogoSpeciale };
 
 // Schermata mappa: Alyseum esplorabile, con la scheda della regione toccata
 export default function Mappa() {
+  const orizzontale = useOrizzontale();
   const { personaggio } = useAuth();
   const [luoghi, setLuoghi] = useState<Luogo[]>([]);
   const [area, setArea] = useState({ w: 0, h: 0 });
@@ -31,7 +34,8 @@ export default function Mappa() {
   const zoom = useSharedValue(1);
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
-  const coperta = useSharedValue(0); // altezza della mappa coperta dalla scheda aperta
+  const coperta = useSharedValue(0);  // altezza della mappa coperta dalla scheda aperta
+  const copertaX = useSharedValue(0); // larghezza coperta, quando la scheda è di lato
   const zoom0 = useSharedValue(1);
   const tx0 = useSharedValue(0);
   const ty0 = useSharedValue(0);
@@ -40,15 +44,26 @@ export default function Mappa() {
   const idQui = personaggio?.loc_attuale;
   const qui = ALYSEUM.regioni.find((r) => r.id === idQui) ?? ALYSEUM.luoghi.find((l) => l.id === idQui) ?? null;
 
+  // Spazio della scheda: in basso in verticale, a destra in orizzontale
+  const altezzaScheda = Math.min(area.h * 0.55, 340);
+  const larghezzaScheda = Math.min((area.w + LARGHEZZA_ELENCO) * 0.5, 380);
+
+  // Registra quanta mappa resta nascosta sotto la scheda
+  function copri(aperta: boolean) {
+    coperta.value = aperta && !orizzontale ? Math.max(0, altezzaScheda - 84) : 0;
+    copertaX.value = aperta && orizzontale ? Math.max(0, larghezzaScheda - LARGHEZZA_ELENCO) : 0;
+  }
+
   // Carica i dati dei luoghi da Supabase
   useEffect(() => { fetchMappaFromSupabase().then((l) => setLuoghi([...l])); }, []);
 
-  // Appena l'area è misurata, centra la mappa sulla regione del personaggio
+  // Appena l'area è misurata, o cambia ruotando, centra la mappa su ciò che è scelto o sulla regione del personaggio
   useEffect(() => {
     if (!area.w) return;
-    vaiA(qui ?? ALYSEUM.regioni[0], 1, false);
+    copri(!!scelta);
+    vaiA(scelta?.luogo ?? scelta?.regione ?? qui ?? ALYSEUM.regioni[0], scelta ? zoom.value : 1, false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [area.w, area.h, qui?.id]);
+  }, [area.w, area.h, qui?.id, orizzontale]);
 
   // Tiene uno spostamento dentro i bordi della mappa
   function limita(v: number, vista: number, contenuto: number) {
@@ -59,7 +74,8 @@ export default function Mappa() {
   // Porta un punto della mappa al centro dello schermo
   function vaiA(r: { x: number; y: number }, z: number, animata = true) {
     const vista = area.h - coperta.value;
-    const x = limita(area.w / 2 - r.x * base.k * z, area.w, base.w * z);
+    const vistaX = area.w - copertaX.value;
+    const x = limita(vistaX / 2 - r.x * base.k * z, vistaX, base.w * z);
     const y = limita(vista / 2 - r.y * base.k * z, vista, base.h * z);
     const d = { duration: animata ? 350 : 0 };
     zoom.value = withTiming(z, d);
@@ -70,14 +86,15 @@ export default function Mappa() {
   // Apre la scheda e porta il punto scelto nella parte di mappa che resta visibile
   function apri(nuova: Scelta) {
     setScelta(nuova);
-    coperta.value = Math.max(0, Math.min(area.h * 0.55, 340) - 84);
+    copri(true);
     vaiA(nuova.luogo ?? nuova.regione, zoom.value);
   }
 
   // Chiude la scheda e rimette la mappa dentro i suoi bordi
   function chiudi() {
     setScelta(null);
-    coperta.value = 0;
+    copri(false);
+    tx.value = withTiming(limita(tx.value, area.w, base.w * zoom.value));
     ty.value = withTiming(limita(ty.value, area.h, base.h * zoom.value));
   }
 
@@ -100,7 +117,7 @@ export default function Mappa() {
     const nuovo = Math.min(ZOOM_MAX, Math.max(1, z));
     const f = nuovo / zPrima;
     zoom.value = nuovo;
-    tx.value = limita(fx - (fx - xPrima) * f, area.w, base.w * nuovo);
+    tx.value = limita(fx - (fx - xPrima) * f, area.w - copertaX.value, base.w * nuovo);
     ty.value = limita(fy - (fy - yPrima) * f, area.h - coperta.value, base.h * nuovo);
   }
 
@@ -109,7 +126,7 @@ export default function Mappa() {
     .maxPointers(1)
     .onStart(() => { tx0.value = tx.value; ty0.value = ty.value; })
     .onUpdate((e) => {
-      tx.value = limita(tx0.value + e.translationX, area.w, base.w * zoom.value);
+      tx.value = limita(tx0.value + e.translationX, area.w - copertaX.value, base.w * zoom.value);
       ty.value = limita(ty0.value + e.translationY, area.h - coperta.value, base.h * zoom.value);
     });
 
@@ -138,7 +155,7 @@ export default function Mappa() {
   const stileQui = useAnimatedStyle(() => ({ transform: [{ translateY: 18 * (1 / zoom.value - 1) }, { scale: 1 / zoom.value }] }));
 
   return (
-    <View style={s.container}>
+    <View style={[s.container, orizzontale && { flexDirection: "row" }]}>
       <View
         style={s.area}
         onLayout={(e: LayoutChangeEvent) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
@@ -180,7 +197,7 @@ export default function Mappa() {
         <Pressable style={[s.tondo, s.indietro]} onPress={() => router.replace("/menu-principale/Home")} accessibilityLabel="Torna alla Home">
           <Ionicons name="arrow-back" size={22} color={P.TEXT} />
         </Pressable>
-        <View style={[s.comandi, scelta && { bottom: Math.max(12, Math.min(area.h * 0.55, 340) - 72) }]}>
+        <View style={[s.comandi, scelta && (orizzontale ? { right: Math.max(12, larghezzaScheda - LARGHEZZA_ELENCO + 12) } : { bottom: Math.max(12, altezzaScheda - 72) })]}>
           <Pressable style={s.tondo} onPress={() => zoomPulsante(1.6)} accessibilityLabel="Ingrandisci">
             <Ionicons name="add" size={24} color={P.TEXT} />
           </Pressable>
@@ -195,7 +212,10 @@ export default function Mappa() {
         </View>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.elenco} contentContainerStyle={s.elencoIn}>
+      <ScrollView
+        horizontal={!orizzontale} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}
+        style={[s.elenco, orizzontale && { width: LARGHEZZA_ELENCO }]} contentContainerStyle={s.elencoIn}
+      >
         {ALYSEUM.regioni.map((r) => (
           <Pressable key={r.nome} style={s.voce} onPress={() => apri({ regione: r })}>
             <Image source={STEMMI[r.nome]} style={s.voceStemma} resizeMode="contain" />
@@ -209,7 +229,7 @@ export default function Mappa() {
           </Pressable>
         ))}
       </ScrollView>
-      {scelta && <Scheda scelta={scelta} luogo={luoghi.find((l) => l.id === (scelta.luogo?.id ?? scelta.regione.id))} altezza={Math.min(area.h * 0.55, 340)} chiudi={chiudi} />}
+      {scelta && <Scheda scelta={scelta} luogo={luoghi.find((l) => l.id === (scelta.luogo?.id ?? scelta.regione.id))} misure={orizzontale ? { ...s.schedaLato, width: larghezzaScheda } : { height: altezzaScheda }} chiudi={chiudi} />}
     </View>
   );
 }
@@ -226,11 +246,11 @@ function Riga({ nome, valore }: { nome: string; valore?: string | null }) {
 }
 
 // Scheda della regione o del luogo scelto: popolo, segno, dati di gioco e insediamenti
-function Scheda({ scelta, luogo, altezza, chiudi }: { scelta: Scelta; luogo?: Luogo; altezza: number; chiudi: () => void }) {
+function Scheda({ scelta, luogo, misure, chiudi }: { scelta: Scelta; luogo?: Luogo; misure: ViewStyle; chiudi: () => void }) {
   const { regione, luogo: speciale } = scelta;
   const descrizione = luogo?.descrizione || regione.descrizione;
   return (
-    <View style={[s.scheda, { height: altezza }]}>
+    <View style={[s.scheda, misure]}>
       <View style={s.testa}>
         <Image source={STEMMI[regione.nome]} style={s.stemma} resizeMode="contain" />
         <View style={{ flex: 1 }}>
@@ -282,6 +302,7 @@ const s = StyleSheet.create({
   voceIcona:  { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   voceTxt:    { color: P.TEXT, fontSize: 11 },
   scheda:     { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: P.PANEL, borderTopWidth: 1, borderTopColor: P.GOLD },
+  schedaLato: { left: "auto", top: 0, borderTopWidth: 0, borderLeftWidth: 1, borderLeftColor: P.GOLD },
   testa:      { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
   stemma:     { width: 56, height: 56 },
   nome:       { color: P.GOLD_LT, fontSize: 22, fontWeight: "700" },

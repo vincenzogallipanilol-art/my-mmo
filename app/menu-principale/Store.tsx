@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Alert, Dimensions, PixelRatio, Modal, TextInput,
+  Alert, Modal, TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
@@ -20,10 +20,10 @@ import {
   formatFull,
 } from "@/components/Condivisi/Formulario";
 import { P } from "@/src/theme";
+import { norm, useOrizzontale } from "@/src/schermo";
+import { DueColonne, FinestraScorrevole, Griglia } from "@/components/UI/Adattivi";
 
-const { width: W, height: H } = Dimensions.get("window");
 // Normalizza le dimensioni in base alla larghezza dello schermo
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 // Palette dark fantasy — da theme.ts, fonte unica
 const { BG, GOLD, GOLD_LT, BORDER, BORDER2, TEXT, DIM, DIM2,
@@ -104,7 +104,9 @@ function seedShuffle<T>(arr: T[], seed: string): T[] {
   return a;
 }
 
+// Schermata del negozio
 export default function Store() {
+  const orizzontale = useOrizzontale();
   const { personaggio, aggiornaStat } = useAuth();
 
   // Stato tab principale
@@ -514,6 +516,8 @@ export default function Store() {
     if (!npcSel) return null;
     return (
       <>
+        <DueColonne>
+        <View style={s.npcColonna}>
         <View style={[s.modalAvatar, { borderColor: GOLD }]}>
           <Text style={{ fontSize: norm(40) }}>{npcSel.emoji}</Text>
         </View>
@@ -521,6 +525,8 @@ export default function Store() {
         <Text style={s.modalSub}>{npcSel.ruolo} · {npcSel.orario}</Text>
         <Text style={[s.modalSub, { fontStyle: "italic", marginTop: -norm(4) }]}>"{npcSel.dialogo}"</Text>
 
+        </View>
+        <View style={s.npcColonna}>
         {/* Bancone item NPC */}
         {npcSel.id !== "npc_barnaby" && (
           <>
@@ -528,7 +534,7 @@ export default function Store() {
             {acquistatiNpc[npcSel.id] && (
               <Text style={s.npcAcquistatoMsg}>✓ Acquisto già effettuato oggi. Torna domani!</Text>
             )}
-            <ScrollView style={{ maxHeight: norm(260), width: "100%" }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: norm(orizzontale ? 175 : 260), width: "100%" }} showsVerticalScrollIndicator={false}>
               {itemsNegozio.length === 0 ? (
                 <Text style={[s.modalSub, { marginTop: norm(8) }]}>Nessun articolo disponibile per il tuo livello.</Text>
               ) : itemsNegozio.map((item) => {
@@ -582,6 +588,8 @@ export default function Store() {
         <TouchableOpacity style={s.closeBtn} onPress={() => { setShowNegozio(false); setNpcSel(null); }}>
           <Text style={s.closeBtnTxt}>Chiudi</Text>
         </TouchableOpacity>
+        </View>
+        </DueColonne>
       </>
     );
   }
@@ -590,7 +598,7 @@ export default function Store() {
     <View style={s.container}>
 
       {/* Header — nessun pannello separato */}
-      <View style={s.header}>
+      <View style={[s.header, orizzontale && { paddingVertical: norm(4) }]}>
         <View>
           <Text style={s.headerTitle}>🏪 Negozio</Text>
           <Text style={s.headerSub}>Equipaggiamento e Risorse</Text>
@@ -651,7 +659,7 @@ export default function Store() {
               return (
                 <TouchableOpacity
                   key={item.id}
-                  style={[s.crCard, { borderColor: rc + "55" }]}
+                  style={[s.crCard, orizzontale && s.crCardOrizzontale, { borderColor: rc + "55" }]}
                   onPress={() => { setItemDettaglio(item); setValutaAcquisto("argento"); }}
                   activeOpacity={0.8}
                 >
@@ -775,7 +783,8 @@ export default function Store() {
               <Text style={[s.emptyTxt, { fontSize: norm(11) }]}>Spostati in una città per trovare commercianti</Text>
             </View>
           ) : (
-            npcNegozi.map((npc) => (
+            <Griglia>
+            {npcNegozi.map((npc) => (
               <TouchableOpacity key={npc.id} style={s.cardNpc} onPress={() => { setNpcSel(npc); setShowNegozio(true); }}>
                 <Text style={s.cardNpcEmoji}>{npc.emoji}</Text>
                 <View style={{ flex: 1 }}>
@@ -785,7 +794,8 @@ export default function Store() {
                 </View>
                 <Ionicons name="chevron-forward" size={norm(16)} color={GOLD} />
               </TouchableOpacity>
-            ))
+            ))}
+            </Griglia>
           )}
         </ScrollView>
       )}
@@ -814,7 +824,7 @@ export default function Store() {
       <Modal visible={showNegozio} transparent animationType="fade" onRequestClose={() => { setShowNegozio(false); setNpcSel(null); }}>
         <View style={s.overlay}>
           <ScrollView contentContainerStyle={s.modalScroll} showsVerticalScrollIndicator={false}>
-            <View style={s.modal}>
+            <View style={[s.modal, orizzontale && { maxWidth: norm(680) }]}>
               {renderModalNpc()}
             </View>
           </ScrollView>
@@ -824,7 +834,8 @@ export default function Store() {
       {/* ════ MODAL BANCA ════ */}
       <Modal visible={showBanca} transparent animationType="slide" onRequestClose={() => { setShowBanca(false); setBancaInput(""); }}>
         <View style={s.overlay}>
-          <View style={s.bancaModal}>
+          <FinestraScorrevole larga>
+          <View style={[s.bancaModal, orizzontale && s.bancaModalOrizzontale]}>
 
             {/* Header */}
             <View style={s.bancaHeader}>
@@ -834,6 +845,8 @@ export default function Store() {
               </TouchableOpacity>
             </View>
 
+            <DueColonne>
+            <>
             {/* Saldi */}
             <View style={s.bancaSaldi}>
               <View style={[s.bancaSaldoChip, bancaDir === "ag2oro" && s.bancaSaldoActive]}>
@@ -867,6 +880,8 @@ export default function Store() {
               </TouchableOpacity>
             </View>
 
+            </>
+            <>
             {/* Input + preview */}
             <View style={s.bancaBox}>
               <Text style={s.bancaBoxTitle}>
@@ -900,7 +915,10 @@ export default function Store() {
             <TouchableOpacity style={s.closeBtn} onPress={() => { setShowBanca(false); setBancaInput(""); }}>
               <Text style={s.closeBtnTxt}>Chiudi</Text>
             </TouchableOpacity>
+            </>
+            </DueColonne>
           </View>
+          </FinestraScorrevole>
         </View>
       </Modal>
 
@@ -953,7 +971,7 @@ const s = StyleSheet.create({
   // ── Griglia Clash Royale (2 colonne) ──
   crGrid:           { flexDirection: "row", flexWrap: "wrap", gap: norm(8) },
   crCard:           {
-    width: (W - norm(14) * 2 - norm(8) * 2) / 3,
+    flexBasis: "30%", flexGrow: 1, maxWidth: "32%", // tre per riga in verticale
     backgroundColor: "#0D0D14",
     borderRadius: norm(14),
     borderWidth: 1,
@@ -966,6 +984,7 @@ const s = StyleSheet.create({
     shadowRadius: 8,
     elevation: 6,
   },
+  crCardOrizzontale: { flexBasis: "14%", maxWidth: "16%" }, // sei per riga in orizzontale
   crCardTopBar:     { width: "100%", height: norm(4), marginBottom: norm(12) },
   crIconBox:        { width: norm(46), height: norm(46), borderRadius: norm(10), alignItems: "center", justifyContent: "center", marginBottom: norm(6), shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 6, elevation: 4 },
   crIcon:           { fontSize: norm(24) },
@@ -1007,6 +1026,7 @@ const s = StyleSheet.create({
   bancaBtnSub:      { color: DIM2, fontSize: norm(10), marginTop: 2 },
 
   bancaModal:       { backgroundColor: PANEL, borderRadius: norm(16), borderWidth: 1, borderColor: BORDER, margin: norm(20), padding: norm(20), gap: norm(12) },
+  bancaModalOrizzontale: { alignSelf: "stretch", marginVertical: 0 },
   bancaHeader:      { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: norm(4) },
   bancaTitle:       { color: GOLD_LT, fontSize: norm(16), fontWeight: "900", letterSpacing: 1 },
   bancaSaldi:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: norm(16) },
@@ -1023,7 +1043,7 @@ const s = StyleSheet.create({
   bancaBox:         { backgroundColor: "rgba(0,0,0,0.4)", borderRadius: norm(10), borderWidth: 1, borderColor: BORDER, padding: norm(12), gap: norm(8) },
   bancaBoxTitle:    { color: GOLD, fontSize: norm(11), fontWeight: "800", letterSpacing: 0.5 },
   bancaInputRow:    { flexDirection: "row", alignItems: "center", gap: norm(8) },
-  bancaInput:       { flex: 1, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: norm(8), borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: norm(12), paddingVertical: norm(8), paddingHorizontal: norm(10) },
+  bancaInput:       { flex: 1, minWidth: 0, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: norm(8), borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: norm(12), paddingVertical: norm(8), paddingHorizontal: norm(10) },
   bancaArrow:       { width: norm(24), alignItems: "center" },
   bancaArrowTxt:    { color: GOLD, fontSize: norm(14), fontWeight: "900" },
   bancaResult:      { flex: 1, backgroundColor: GOLD + "15", borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "40", paddingVertical: norm(8), paddingHorizontal: norm(10), alignItems: "center" },
@@ -1052,9 +1072,10 @@ const s = StyleSheet.create({
   // Modal
   overlay:     { flex: 1, backgroundColor: "rgba(0,0,0,0.88)", justifyContent: "center", padding: norm(20) },
   modalScroll: { flexGrow: 1, justifyContent: "center" },
-  modal:       { backgroundColor: PANEL, borderRadius: norm(16), borderWidth: 1, borderColor: BORDER, padding: norm(20), width: "100%", gap: norm(12), alignItems: "center" },
+  modal:       { maxWidth: norm(420), alignSelf: "center", backgroundColor: PANEL, borderRadius: norm(16), borderWidth: 1, borderColor: BORDER, padding: norm(20), width: "100%", gap: norm(12), alignItems: "center" },
 
   // Avatar item nel modal
+  npcColonna:  { width: "100%", gap: norm(12), alignItems: "center" },
   modalAvatar: { width: norm(80), height: norm(80), borderRadius: norm(12), backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center", borderWidth: 2 },
   modalTitle:  { fontSize: norm(16), fontWeight: "900", letterSpacing: 0.5, textAlign: "center" },
   modalSub:    { color: DIM2, fontSize: norm(11), textAlign: "center" },

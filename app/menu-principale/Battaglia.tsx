@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Modal,
-  Dimensions, PixelRatio, Platform, Animated, Vibration,
+  Platform, Animated, Vibration,
   type DimensionValue,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -33,9 +33,9 @@ import {
   calcolaStatTotali, // <--- IMPORTATA DA FORMULARIO
   type LootVittoria,
 } from "@/components/Condivisi/Formulario";
+import { norm, useOrizzontale } from "@/src/schermo";
+import { FinestraScorrevole } from "@/components/UI/Adattivi";
 
-const { width: W, height: H } = Dimensions.get("window");
-const norm = (s: number) => Math.round(PixelRatio.roundToNearestPixel((s * W) / 375));
 
 // ── Palette ──────────────────────────────────────────────
 const BG        = "#070709";
@@ -161,7 +161,9 @@ function DieBox({
 }
 
 // ── Componente principale ─────────────────────────────────
+// Schermata di combattimento
 export default function Battaglia() {
+  const orizzontale = useOrizzontale();
   const insets = useSafeAreaInsets();
   const { personaggio, aggiornaStat } = useAuth();
   const { nome, torneo: torneoParam, boss: bossParam, boss_lv: bossLvParam } = useLocalSearchParams<{ nome: string; torneo?: string; boss?: string; boss_lv?: string }>();
@@ -591,8 +593,8 @@ export default function Battaglia() {
     }
   }
 
-  const top = Platform.OS === "web" ? 67 : insets.top;
-  const bot = Platform.OS === "web" ? 34 : insets.bottom;
+  const top = orizzontale ? 0 : Platform.OS === "web" ? 67 : insets.top;
+  const bot = orizzontale ? insets.bottom : Platform.OS === "web" ? 34 : insets.bottom;
 
   // Colore dado in base al risultato del confronto
   const diceColor = (i: number, isPlayer: boolean): string => {
@@ -613,7 +615,10 @@ export default function Battaglia() {
   ];
 
   return (
-    <View style={[s.container, { paddingTop: top }]}>
+    <View style={[s.container, { paddingTop: top }, orizzontale && { flexDirection: "row" }]}>
+
+      {/* Scontro: a sinistra dei comandi quando il telefono è in orizzontale */}
+      <View style={orizzontale ? s.scontroOrizzontale : s.scontro}>
 
       {/* ══ HEADER STATS ══ */}
       <View style={s.statsHeader}>
@@ -655,8 +660,8 @@ export default function Battaglia() {
 
       {/* ══ ARENA ══ */}
       <View style={s.arena}>
-        <View style={[s.arenaGlow, { left: W * 0.1,  backgroundColor: BLUE + "08" }]} />
-        <View style={[s.arenaGlow, { right: W * 0.1, backgroundColor: RED  + "08" }]} />
+        <View style={[s.arenaGlow, { left: "10%", backgroundColor: BLUE + "08" }]} />
+        <View style={[s.arenaGlow, { right: "10%", backgroundColor: RED  + "08" }]} />
 
         {/* Player */}
         <View style={s.charBox}>
@@ -722,8 +727,10 @@ export default function Battaglia() {
         ))}
       </View>
 
+      </View>
+
       {/* ══ COMANDI ══ */}
-      <View style={[s.controls, { paddingBottom: bot + norm(6) }]}>
+      <View style={[s.controls, { paddingBottom: bot + norm(6) }, orizzontale && s.controlsOrizzontale]}>
         {fase === "attacco" ? (
           <>
             {/* 3 Tab Combat: Abilità | Attacca | Magie */}
@@ -815,6 +822,7 @@ export default function Battaglia() {
       {/* ══ MODAL FINE PARTITA ══ */}
       <Modal visible={esito !== null} transparent animationType="fade">
         <View style={s.overlay}>
+          <FinestraScorrevole>
           <View style={s.modalBox}>
             <View style={[s.modalBanner, { backgroundColor: esito === "vinto" ? GOLD + "18" : RED + "18", borderBottomColor: esito === "vinto" ? GOLD : RED }]}>
               <Text style={[s.modalTitle, { color: esito === "vinto" ? GOLD : RED }]}>
@@ -878,12 +886,14 @@ export default function Battaglia() {
               </Text>
             </TouchableOpacity>
           </View>
+          </FinestraScorrevole>
         </View>
       </Modal>
 
       {/* ══ POPUP ABILITÀ ══ */}
       <Modal visible={abilitaPopup} transparent animationType="fade">
         <TouchableOpacity style={s.overlay} activeOpacity={1} onPress={() => setAbilitaPopup(false)}>
+          <FinestraScorrevole>
           <TouchableOpacity activeOpacity={1} style={s.abilitaBox}>
             <Text style={s.abilitaTitle}>— ABILITÀ RAZZIALI —</Text>
             {(p.abilita ?? (["Abilità I", "Abilità II", "Abilità III"] as [string,string,string])).map((nomeAb, idx) => {
@@ -913,12 +923,14 @@ export default function Battaglia() {
               <Text style={s.abilitaCloseTxt}>CHIUDI</Text>
             </TouchableOpacity>
           </TouchableOpacity>
+          </FinestraScorrevole>
         </TouchableOpacity>
       </Modal>
 
       {/* ══ POPUP MAGIE ══ */}
       <Modal visible={magiePopup} transparent animationType="fade">
         <TouchableOpacity style={s.overlay} activeOpacity={1} onPress={() => setMagiePopup(false)}>
+          <FinestraScorrevole>
           <TouchableOpacity activeOpacity={1} style={s.abilitaBox}>
             <Text style={s.abilitaTitle}>— MAGIE ELEMENTALI —</Text>
             {(!p.elementi || p.elementi.length === 0) ? (
@@ -951,6 +963,7 @@ export default function Battaglia() {
               <Text style={s.abilitaCloseTxt}>CHIUDI</Text>
             </TouchableOpacity>
           </TouchableOpacity>
+          </FinestraScorrevole>
         </TouchableOpacity>
       </Modal>
 
@@ -1025,6 +1038,9 @@ const s = StyleSheet.create({
   logTxt: { color: GOLD, fontSize: norm(10), fontWeight: "700", textAlign: "center", letterSpacing: 0.2 },
   logOld: { opacity: 0.3, fontSize: norm(9) },
   controls: { backgroundColor: PANEL, borderTopWidth: 1, borderTopColor: BORDER, paddingTop: norm(8), paddingHorizontal: norm(12), gap: norm(7) },
+  scontro:             { flex: 1 },
+  scontroOrizzontale:  { flex: 1.25 },
+  controlsOrizzontale: { flex: 1, justifyContent: "center", borderTopWidth: 0, borderLeftWidth: 1, borderLeftColor: BORDER },
   magieRow: { flexDirection: "row", gap: norm(5) },
   defRow:   { flexDirection: "row", gap: norm(8) },
   defTitle: { color: DIM, fontSize: norm(8), fontWeight: "800", letterSpacing: 2, textAlign: "center" },

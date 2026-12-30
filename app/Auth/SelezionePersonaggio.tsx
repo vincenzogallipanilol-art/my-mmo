@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  Platform, ActivityIndicator, ImageBackground, Animated, Dimensions, Alert,
+  Platform, ActivityIndicator, ImageBackground, Animated, Alert,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
 import { BottoneInstalla } from "@/components/UI/BottoneInstalla";
+import { useOrizzontale } from "@/src/schermo";
 
-const { width, height } = Dimensions.get("window");
 const BG     = "#000000";
 const GOLD   = "#D4AF37";
 const PANEL  = "rgba(17, 17, 17, 0.85)";
@@ -18,10 +18,12 @@ const DIM    = "#888";
 // Numero massimo di slot personaggio disponibili
 const MAX_SLOT = 3;
 
+// Scelta dell'eroe: posti uno sotto l'altro in verticale, affiancati in orizzontale
 export default function SelezionePersonaggio() {
   const insets = useSafeAreaInsets();
-  const top    = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
-  const bot    = Platform.OS === "web" ? 34 : insets.bottom;
+  const orizzontale = useOrizzontale();
+  const top    = orizzontale ? insets.top + 12 : Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
+  const bot    = orizzontale ? insets.bottom : Platform.OS === "web" ? 34 : insets.bottom;
 
   const { personaggi, setSlotAttivo, signOut } = useAuth();
   const [caricando, setCaricando] = useState<string | null>(null);
@@ -83,13 +85,13 @@ export default function SelezionePersonaggio() {
             <Animated.View style={{ flex: 1, opacity: fadeContenuto }}>
 
               {/* Header con titolo gioco */}
-              <View style={[s.header, { paddingTop: top }]}>
-                <Text style={s.title}>ALYSIUM</Text>
+              <View style={[s.header, { paddingTop: top }, orizzontale && { paddingBottom: 10 }]}>
+                <Text style={[s.title, orizzontale && { fontSize: 24 }]}>ALYSIUM</Text>
                 <Text style={s.sub}>Scegli il tuo Eroe</Text>
               </View>
 
               {/* Lista slot personaggi */}
-              <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+              <ScrollView contentContainerStyle={[s.scroll, orizzontale && s.scrollOrizzontale, orizzontale && { paddingLeft: insets.left + 24, paddingRight: insets.right + 24 }]} showsVerticalScrollIndicator={false}>
                 {slots.map((pg, idx) => {
                   const slotNum = idx + 1;
 
@@ -97,13 +99,13 @@ export default function SelezionePersonaggio() {
                   if (pg) {
                     const loading = caricando === pg.id;
                     return (
-                      <View key={pg.id} style={s.card}>
+                      <View key={pg.id} style={[s.card, orizzontale && s.cardOrizzontale]}>
                         <View style={s.cardHeader}>
                           <View style={s.slotBadge}>
                             <Text style={s.slotNum}>{slotNum}</Text>
                           </View>
                           <View style={{ flex: 1 }}>
-                            <Text style={s.pgNome}>{pg.nome.toUpperCase()}</Text>
+                            <Text style={[s.pgNome, orizzontale && { fontSize: 15 }]} numberOfLines={orizzontale ? 1 : undefined}>{pg.nome.toUpperCase()}</Text>
                             <Text style={s.pgRazza}>{pg.nome_razza}</Text>
                           </View>
                           <View style={s.lvBadge}>
@@ -133,7 +135,7 @@ export default function SelezionePersonaggio() {
                   return (
                     <TouchableOpacity
                       key={`vuoto-${slotNum}`}
-                      style={s.cardVuota}
+                      style={[s.cardVuota, orizzontale && s.cardOrizzontale]}
                       onPress={() => router.push({ pathname: "/Auth/CreazionePersonaggio", params: { slot: slotNum } })}
                       disabled={caricando !== null}
                     >
@@ -146,7 +148,7 @@ export default function SelezionePersonaggio() {
               </ScrollView>
 
               {/* Pulsante logout in fondo */}
-              <TouchableOpacity style={[s.btnEsci, { marginBottom: bot }]} onPress={signOut}>
+              <TouchableOpacity style={[s.btnEsci, { marginBottom: bot }, orizzontale && { paddingVertical: 12 }]} onPress={signOut}>
                 <Text style={s.btnEsciTxt}>LOGOUT</Text>
               </TouchableOpacity>
 
@@ -162,12 +164,14 @@ export default function SelezionePersonaggio() {
 
 const s = StyleSheet.create({
   mainContainer:  { flex: 1, backgroundColor: "#000" },
-  backgroundImage:{ width: width, height: height },
+  backgroundImage:{ flex: 1 },
   darkOverlay:    { flex: 1, backgroundColor: "rgba(0,0,0,0.7)" },
   header:         { alignItems: "center", paddingBottom: 20, borderBottomWidth: 1, borderBottomColor: "rgba(212,175,55,0.2)" },
   title:          { color: GOLD, fontSize: 32, fontWeight: "300", letterSpacing: 8 },
   sub:            { color: DIM, fontSize: 12, letterSpacing: 3, marginTop: 4, textTransform: "uppercase" },
   scroll:         { padding: 24, gap: 16, paddingBottom: 100 },
+  scrollOrizzontale: { flexDirection: "row", flexGrow: 1, alignItems: "stretch", paddingVertical: 14 },
+  cardOrizzontale:   { flex: 1, justifyContent: "center", padding: 14 },
   card:           { backgroundColor: PANEL, borderRadius: 4, borderWidth: 1, borderColor: BORDER, padding: 20, gap: 15, boxShadow: "0px 4px 10px rgba(0,0,0,0.5)" },
   cardHeader:     { flexDirection: "row", alignItems: "center", gap: 12 },
   slotBadge:      { width: 30, height: 30, backgroundColor: "rgba(212,175,55,0.1)", borderWidth: 1, borderColor: GOLD, alignItems: "center", justifyContent: "center" },
