@@ -13,7 +13,7 @@ const FASI = 16;                 // disegni di una falcata completa
 const PASSI_FERMO = 48;          // disegni dell'animazione da fermo
 const DURATA_FERMO = 100;        // millisecondi di ogni disegno da fermo
 const LIVELLI = 4;               // gradi tra fermo e piena velocità
-const VELOCITA_PIENA = 2.6;      // unità per aggiornamento a cui il passo è completo
+const VELOCITA_PIENA = 2.47;     // unità per aggiornamento a cui il passo è completo
 const MEMORIA = 640;             // disegni tenuti pronti al massimo
 
 // Come si muove l'eroe adesso: velocità e direzione in unità del mondo, ora in millisecondi
