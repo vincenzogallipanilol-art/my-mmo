@@ -20,6 +20,7 @@ import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { TERRE_SELVAGGE } from "@/lib/data/alyseum";
 import { norm, useOrizzontale } from "@/src/schermo";
 import { cambiaRotazione, useSceltaOrizzontale } from "@/src/rotazione";
+import { posizioneController } from "@/src/preferenze";
 import { DueColonne, FinestraScorrevole, Griglia } from "@/components/UI/Adattivi";
 
 
@@ -63,17 +64,16 @@ export default function HeaderRPG() {
   useEffect(() => { fetchMappaFromSupabase().then(() => setLuoghiPronti(true)); }, []);
 
   const sceltaOrizzontale = useSceltaOrizzontale();
-  const [rotazioneNegata, setRotazioneNegata] = useState(false);
+  const controller = posizioneController.usa();
 
   if (!p) return null;
 
   const luogo = getLuogoById(p.loc_attuale);
 
-  // Gira il gioco in orizzontale o in verticale; se il dispositivo non lo permette lo scrive nel menu
+  // Gira il gioco in orizzontale o in verticale e chiude il menu
   const giraSchermo = async () => {
-    const riuscito = await cambiaRotazione();
-    setRotazioneNegata(!riuscito);
-    if (riuscito) setShowSettings(false);
+    await cambiaRotazione();
+    setShowSettings(false);
   };
 
   // Recupera le statistiche globali del server da Supabase
@@ -229,34 +229,49 @@ export default function HeaderRPG() {
         <TouchableOpacity style={sm.overlay} activeOpacity={1} onPress={() => setShowSettings(false)}>
           <FinestraScorrevole>
           <TouchableOpacity activeOpacity={1} onPress={() => {}} style={{ width: "100%", alignItems: "center" }}>
-            <View style={sm.menu}>
+            <View style={[sm.menu, orizzontale && { paddingVertical: norm(10) }]}>
               <Text style={sm.title}>MENU DI GIOCO</Text>
 
-              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={fetchGlobalStats}>
+              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} onPress={fetchGlobalStats}>
                 <View style={sm.iconBox}><Ionicons name="analytics" size={norm(16)} color={GOLD} /></View>
                 <Text style={sm.rowTxt}>Statistiche Globali</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={() => { setShowSettings(false); setShowDB(true); }}>
+              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} onPress={() => { setShowSettings(false); setShowDB(true); }}>
                 <View style={sm.iconBox}><Ionicons name="library" size={norm(16)} color={GOLD} /></View>
                 <Text style={sm.rowTxt}>Enciclopedia Oggetti</Text>
               </TouchableOpacity>
 
               {Platform.OS === "web" && (
-                <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={giraSchermo}>
+                <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} onPress={giraSchermo}>
                   <View style={sm.iconBox}><Ionicons name={sceltaOrizzontale ? "phone-portrait" : "phone-landscape"} size={norm(16)} color={GOLD} /></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={sm.rowTxt}>{sceltaOrizzontale ? "Gioca in verticale" : "Gioca in orizzontale"}</Text>
-                    {rotazioneNegata && <Text style={sm.rowNota}>Non disponibile su questo dispositivo</Text>}
-                  </View>
+                  <Text style={sm.rowTxt}>{sceltaOrizzontale ? "Gioca in verticale" : "Gioca in orizzontale"}</Text>
                 </TouchableOpacity>
               )}
+
+              {/* Posizione del controller di movimento */}
+              <View style={[sm.row, orizzontale && { paddingVertical: norm(3) }]}>
+                <View style={sm.iconBox}><Ionicons name="game-controller" size={norm(16)} color={GOLD} /></View>
+                <View style={sm.scelte}>
+                  {([["sinistra", "Sinistra"], ["centro", "Centro"], ["destra", "Destra"]] as const).map(([valore, nome]) => (
+                    <TouchableOpacity
+                      key={valore}
+                      style={[sm.scelta, controller === valore && sm.sceltaAttiva]}
+                      onPress={() => posizioneController.scrivi(valore)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Controller: ${nome}`}
+                    >
+                      <Text style={[sm.sceltaTxt, controller === valore && { color: GOLD }]} numberOfLines={1}>{nome}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
 
               <View style={sm.sep} />
 
               {/* FIX EFFETTIVO: Resetta lo slot attivo prima di cambiare pagina per ingannare i middleware di navigazione */}
               <TouchableOpacity 
-                style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} 
+                style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} 
                 onPress={() => { 
                   setShowSettings(false); 
                   setSlotAttivo(null); // Sblocca lo stato di "partita attiva"
@@ -267,14 +282,14 @@ export default function HeaderRPG() {
                 <Text style={sm.rowTxt}>Cambia Eroe</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={() => { setShowSettings(false); setShowElimina(true); }}>
+              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} onPress={() => { setShowSettings(false); setShowElimina(true); }}>
                 <View style={[sm.iconBox, { backgroundColor: "rgba(255,77,77,0.15)" }]}><Ionicons name="trash-bin" size={norm(16)} color={ROSSO} /></View>
                 <Text style={[sm.rowTxt, { color: ROSSO }]}>Elimina Personaggio</Text>
               </TouchableOpacity>
 
               <View style={sm.sep} />
 
-              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={() => { setShowSettings(false); signOut(); }}>
+              <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} onPress={() => { setShowSettings(false); signOut(); }}>
                 <View style={sm.iconBox}><Ionicons name="log-out" size={norm(16)} color={DIM} /></View>
                 <Text style={[sm.rowTxt, { color: DIM }]}>Disconnetti</Text>
               </TouchableOpacity>
@@ -693,7 +708,10 @@ const sm = StyleSheet.create({
   row:      { flexDirection: "row", alignItems: "center", gap: norm(10), paddingVertical: norm(12) },
   iconBox:  { width: norm(28), height: norm(28), borderRadius: 6, backgroundColor: "rgba(230,161,92,0.1)", alignItems: "center", justifyContent: "center" },
   rowTxt:   { color: PLAT, fontSize: norm(13), fontWeight: "600" },
-  rowNota:  { color: DIM, fontSize: norm(10), marginTop: 2 },
+  scelte:   { flex: 1, flexDirection: "row", gap: norm(6) },
+  scelta:   { flex: 1, alignItems: "center", paddingVertical: norm(7), borderRadius: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", backgroundColor: "#191A24" },
+  sceltaAttiva: { borderColor: GOLD, backgroundColor: "rgba(230,161,92,0.12)" },
+  sceltaTxt: { color: PLAT, fontSize: norm(11), fontWeight: "600" },
   sep:      { height: 1, backgroundColor: "rgba(255,255,255,0.05)", marginVertical: 4 },
   closeBtn: { marginTop: norm(10), alignItems: "center", padding: 10, backgroundColor: "#191A24", borderRadius: 8 },
   closeTxt: { color: DIM, fontSize: norm(10), fontWeight: "800", letterSpacing: 1 },

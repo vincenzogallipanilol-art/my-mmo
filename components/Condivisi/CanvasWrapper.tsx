@@ -2,6 +2,7 @@ import React, { useRef, useEffect } from 'react';
 import { Platform, View, StyleSheet, PanResponder, Animated } from 'react-native';
 import { P } from "@/src/theme";
 import { useOrizzontale } from "@/src/schermo";
+import { posizioneController } from "@/src/preferenze";
 import type { Aspetto, Specie } from '../../lib/data/aspetto';
 import { creaEroe } from '../../lib/game/eroe';
 import { GameEngine, TILE_SIZE } from '../../lib/game/engine';
@@ -17,9 +18,12 @@ const AVVISO_POSIZIONE = 500;   // ogni quanti millisecondi si comunica dove si 
 type Punto = { x: number; y: number }; // in caselle del mondo
 type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; specie?: Specie; aspetto?: Aspetto };
 
-// Mondo di gioco con la leva di movimento: al centro in verticale, sotto il pollice sinistro in orizzontale
+// Mondo di gioco con la leva di movimento, messa dove ha scelto il giocatore nel menu;
+// senza scelta sta al centro in verticale e a sinistra in orizzontale
 export function CanvasWrapper({ onPasso, onPosizione, partenza, specie, aspetto }: Props) {
   const orizzontale = useOrizzontale();
+  const scelta = posizioneController.usa();
+  const posizione = scelta !== "auto" ? scelta : orizzontale ? "sinistra" : "centro";
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const keysRef = useRef<{ [key: string]: boolean }>({});
   const levaRef = useRef({ x: 0, y: 0 });
@@ -152,7 +156,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, specie, aspetto 
       {/* Leva di movimento in tutte le direzioni */}
       <View
         ref={baseRef}
-        style={[styles.joystickContainer, orizzontale && styles.joystickOrizzontale, Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as object) : null]}
+        style={[styles.joystickContainer, orizzontale && styles.joystickOrizzontale, styles[posizione], Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as object) : null]}
         {...panResponder.panHandlers}
       >
         <View style={styles.joystickBase}>
@@ -171,7 +175,10 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     zIndex: 100,
   },
-  joystickOrizzontale: { alignSelf: 'auto', left: 16, bottom: 14 },
+  joystickOrizzontale: { bottom: 14 },
+  sinistra: { alignSelf: 'auto', left: 16 },
+  centro: { alignSelf: 'center' },
+  destra: { alignSelf: 'auto', right: 16 },
   joystickBase: {
     width: 100,
     height: 100,
