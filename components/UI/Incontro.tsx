@@ -203,7 +203,7 @@ export function Incontro({ soggetto, foto, personaggio, aggiorna, fine }: Props)
         <Animated.View style={[s.pannello, orizzontale ? s.pannelloOrizzontale : { maxHeight: h * 0.46 || undefined }, orizzontale && { maxHeight: h * 0.5 || undefined }, !npc && { borderColor: ROSSO }, { opacity: tra(0, 1, 0.6), transform: [{ translateY: tra(60, 0, 0.5) }] }]}>
           <View style={s.riga}>
             <Text style={[s.nome, !npc && { color: ROSSO }]} numberOfLines={1}>{npc ? npc.nome : "name" in soggetto ? soggetto.name : ""}</Text>
-            <Text style={s.ruolo} numberOfLines={1}>{npc ? npc.ruolo : "Nemico"}</Text>
+            <Text style={s.ruolo} numberOfLines={1}>{npc ? npc.titolo || npc.ruolo : "Nemico"}</Text>
             {npc && (
               <TouchableOpacity style={s.chiudi} onPress={() => concludi("saluto")} accessibilityRole="button" accessibilityLabel="Chiudi il dialogo" hitSlop={8}>
                 <Text style={s.chiudiTxt}>✕</Text>

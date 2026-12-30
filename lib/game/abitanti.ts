@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { ALYSEUM, luoghiVisibili } from "../data/alyseum";
-import { SPECIE, aspettoIniziale, opzioniAspetto, type Aspetto, type Specie } from "../data/aspetto";
+import { SPECIE, aspettoCompleto, aspettoIniziale, opzioniAspetto, type Aspetto, type Specie } from "../data/aspetto";
 import { NPCS, type NpcRecord } from "../data/Npc";
 import { GIA_PRESENTI, SOLO_QUEST } from "../data/personaggiQuest";
 import type { Enemy } from "./enemy";
@@ -36,31 +36,43 @@ const MESTIERI: { [parola: string]: Aspetto } = {
   alchimista: { busto: "veste_lunga", busto_colore: "salvia", busto_dettagli: "cuoio" }, contrabbandiere: { busto: "casacca", busto_colore: "carbone", testa: "cappuccio", testa_colore: "carbone" }, ricettatore: { busto: "casacca", busto_colore: "bruno", testa: "cappuccio", testa_colore: "bruno" },
   assassino: { busto: "casacca", busto_colore: "carbone", testa: "cappuccio", testa_colore: "vinaccia", mani: "fasce" }, infiltrato: { busto: "veste_lunga", busto_colore: "carbone", testa: "cappuccio", testa_colore: "carbone" }, mercenario: { busto: "gilet", busto_colore: "ruggine", mani: "fasce", muscoli: 80, cicatrice_viso: "guancia_destra" },
   minatore: { busto: "gilet", busto_colore: "terra", testa: "bandana", testa_colore: "senape", muscoli: 65 }, cacciatore: { busto: "casacca", busto_colore: "bosco", mani: "polsini" }, falegname: { busto: "gilet", busto_colore: "muschio", testa: "cappello_di_paglia", testa_colore: "canapa" },
+  re: { busto: "veste_lunga", busto_colore: "porpora", busto_dettagli: "senape", rughe: 35 }, prigioniera: { busto: "tunica", busto_colore: "canapa", busto_dettagli: "bruno", mani: "fasce", piedi: "nessuno" },
   sarto: { busto: "farsetto", busto_colore: "lavanda", busto_dettagli: "lino" }, fioraia: { busto: "tunica", busto_colore: "salvia", testa: "cappello_di_paglia", testa_colore: "lino" }, pittrice: { busto: "camicia", busto_colore: "cremisi", busto_dettagli: "senape" },
 };
 const COLORI_LIBERI = ["pelle", "tinta", "occhi", "gambe_colore"];   // cambiano da persona a persona
+const FORME_LIBERE = ["variante", "occhi_forma", "naso", "labbra", "sopracciglia", "motivo", "busto_dettagli", "piedi_colore"];
+const MISURE_LIBERE = ["altezza", "muscoli", "grasso", "naso_dim", "lentiggini", "rughe"]; // si spostano un po' dal valore della razza
+const SCARTO = 20;                // quanto possono spostarsi al massimo
+const STESSO_COLORE = 0.6;        // probabilità che il vestito abbia il colore tipico del mestiere
 const FEMMINILI = /^(sorella|lady|sarta|cuoca|maestra|stregona|alta|guaritrice|cacciatrice|ricercatrice|capitano mara|naga|hilda|brena|marisol|nyx|nisha|lyra)\b/;
 const MASCHILI = /^(guardia|spia|birra|perla|archivista|erborista|alchimista|taglialegna)\b/;
 
+// Ciò che serve sapere di qualcuno per dargli un aspetto
+export type DaDisegnare = Pick<NpcRecord, "id" | "nome" | "ruolo" | "id_razza" | "sesso">;
+
 // Dice il sesso con cui disegnare un NPC, dal titolo o dal nome
-function sessoDi(n: NpcRecord): string {
+export function sessoDi(n: DaDisegnare): string {
+  if (n.sesso) return n.sesso;
   const nome = n.nome.toLowerCase(), primo = nome.split(" ")[0];
   return FEMMINILI.test(nome) || n.id === "NPC_044" || (primo.endsWith("a") && !MASCHILI.test(nome)) ? "femmina" : "maschio";
 }
 
 // Ricava dall'id un numero sempre uguale, da cui nascono aspetto e posizione
-function semeDi(id: string): number {
+export function semeDi(id: string): number {
   return [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);
 }
 
 const aspetti = new Map<string, { specie: Specie; aspetto: Aspetto }>();
 
-// Dà specie e aspetto di un NPC: razza, vestiti del mestiere e colori propri
-export function aspettoNpc(n: NpcRecord): { specie: Specie; aspetto: Aspetto } {
-  const pronto = aspetti.get(n.id);
-  if (pronto) return pronto;
-  const specie = SPECIE[n.id_razza ?? ""] ?? SIMILI[n.id_razza ?? ""] ?? "umano", a = caso(semeDi(n.id));
-  const aspetto = aspettoIniziale(specie, sessoDi(n)), ruolo = n.ruolo.toLowerCase(), voci = opzioniAspetto(specie, aspetto);
+// Dice quale disegno usare per una razza
+export function specieDi(id_razza?: string): Specie {
+  return SPECIE[id_razza ?? ""] ?? SIMILI[id_razza ?? ""] ?? "umano";
+}
+
+// Inventa un aspetto da razza, mestiere e nome; lo stesso seme dà sempre lo stesso aspetto
+export function aspettoGenerico(n: DaDisegnare, seme: number): Aspetto {
+  const specie = specieDi(n.id_razza), a = caso(seme);
+  const aspetto = aspettoIniziale(specie, sessoDi(n)), voci = opzioniAspetto(specie, aspetto);
   // Sceglie una voce tra quelle permesse alla specie
   const pesca = (chiave: string) => { const v = voci.find((o) => o.chiave === chiave)?.voci; if (v) aspetto[chiave] = v[Math.floor(a() * v.length)].id; };
   COLORI_LIBERI.forEach(pesca);
@@ -68,15 +80,31 @@ export function aspettoNpc(n: NpcRecord): { specie: Specie; aspetto: Aspetto } {
   if (aspetto.stile === "cresta" && specie !== "goblin") aspetto.stile = "corti";
   if (aspetto.sesso !== "femmina") pesca("barba");
   else if (["calvo", "rasati"].includes(String(aspetto.stile))) aspetto.stile = "lunghi";
-  if (n.nome.toLowerCase().includes("vecchio")) Object.assign(aspetto, { rughe: 90, grigio: 95 });
-  const mestiere = Object.entries(MESTIERI).find(([parola]) => ruolo.includes(parola))?.[1] ?? {};
+  FORME_LIBERE.forEach(pesca);
+  for (const chiave of MISURE_LIBERE) {
+    const v = aspetto[chiave];
+    if (typeof v === "number") aspetto[chiave] = Math.max(0, Math.min(100, Math.round(v + (a() * 2 - 1) * SCARTO)));
+  }
+  const ruolo = n.ruolo.toLowerCase(), parole = ruolo.split(/[^a-zà-ÿ]+/);
+  // "re" vale solo come parola intera, perché si trova anche dentro "guaritore"
+  const mestiere = Object.entries(MESTIERI).find(([parola]) => (parola === "re" ? parole.includes(parola) : ruolo.includes(parola)))?.[1] ?? {};
   for (const [chiave, valore] of Object.entries(mestiere)) {
     const o = voci.find((q) => q.chiave === chiave);
     // I colori dei copricapi compaiono tra le opzioni solo dopo aver scelto il copricapo
     if (chiave === "testa_colore" || (o && (!o.voci || o.voci.some((v) => v.id === valore)))) aspetto[chiave] = valore;
   }
+  if (a() > STESSO_COLORE) pesca("busto_colore");
+  if (n.nome.toLowerCase().includes("vecchio")) Object.assign(aspetto, { rughe: 90, grigio: 95 });
   aspetto.accessorio = "nessuno";
-  const fatto = { specie, aspetto };
+  return aspetto;
+}
+
+// Dà specie e aspetto di un NPC: quello generico, con sopra le scelte fatte nel pannello admin
+export function aspettoNpc(n: NpcRecord): { specie: Specie; aspetto: Aspetto } {
+  const pronto = aspetti.get(n.id);
+  if (pronto) return pronto;
+  const specie = specieDi(n.id_razza), generico = aspettoGenerico(n, semeDi(n.id));
+  const fatto = { specie, aspetto: n.aspetto ? aspettoCompleto(specie, { ...generico, ...n.aspetto }) : generico };
   aspetti.set(n.id, fatto);
   return fatto;
 }
