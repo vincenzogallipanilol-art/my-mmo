@@ -132,8 +132,9 @@ export default function Home() {
     const qui = doveRef.current?.loc_attuale ?? p.loc_attuale, nuovo = luogoAlPunto(x, y) ?? qui;
     const cambiato = nuovo !== qui && candidatoRef.current === nuovo;
     candidatoRef.current = nuovo;
-    doveRef.current = { loc_attuale: cambiato ? nuovo : qui, posizione: { x: Math.round((x / UNITA) * 1000) / 1000, y: Math.round((y / UNITA) * 1000) / 1000 } };
-    daSpostare.current = true;
+    const posizione = { x: Math.round((x / UNITA) * 1000) / 1000, y: Math.round((y / UNITA) * 1000) / 1000 }, prima = doveRef.current?.posizione ?? p.posizione;
+    doveRef.current = { loc_attuale: cambiato ? nuovo : qui, posizione };
+    if (cambiato || prima?.x !== posizione.x || prima?.y !== posizione.y) daSpostare.current = true;
     if (!cambiato) return;
     setLuogoQui(nuovo);
     salva.current();

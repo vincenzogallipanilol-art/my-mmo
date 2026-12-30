@@ -85,7 +85,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, specie, aspetto 
     const engine = new GameEngine(partenza), eroe = engine.player;
     let vista: Vista | null = creaVista(canvas);
     let fotogramma = 0, precedente = 0, arretrato = 0, percorso = 0, avvisato = 0;
-    let prima = { x: eroe.x, y: eroe.y }, detta = { x: 0, y: 0 };
+    let prima = { x: eroe.x, y: eroe.y };
 
     // Segna il tasto come premuto
     const handleKeyDown = (e: KeyboardEvent) => { keysRef.current[e.key.toLowerCase()] = true; };
@@ -115,11 +115,10 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, specie, aspetto 
       }
     };
 
-    // Comunica dove si trova l'eroe, se si è mosso
+    // Comunica ogni tanto dove si trova l'eroe
     const avvisa = (ora: number) => {
-      if (ora - avvisato < AVVISO_POSIZIONE || (detta.x === eroe.x && detta.y === eroe.y)) return;
+      if (ora - avvisato < AVVISO_POSIZIONE) return;
       avvisato = ora;
-      detta = { x: eroe.x, y: eroe.y };
       onPosizioneRef.current({ x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE });
     };
 
