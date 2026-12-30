@@ -228,7 +228,7 @@ export default function Home() {
   return (
     <View style={s.canvasContainer}>
       <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto}
-        fermo={!!incontro} comandi={comandiRef} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
+        fermo={!!incontro || !aSchermo} esausto={(p.hp ?? 0) <= 0} comandi={comandiRef} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
       {caricamento}
 
       {/* Faccia a faccia con un NPC o un nemico */}

@@ -1,8 +1,12 @@
 const GIRO = 90;        // quanto si allontana dalla sua tana, in unità del mondo
 const PASSO = 0.45;     // velocità della passeggiata
+const CORSA = 1.6;      // velocità dell'inseguimento: l'eroe a piena velocità lo semina
+const VEDE = 192;       // distanza a cui si accorge dell'eroe
+const PERDE = 290;      // distanza a cui lo perde di vista
+const CONFINE = 520;    // quanto si allontana al massimo dalla tana inseguendo
 const SOSTA = [120, 360]; // aggiornamenti di pausa tra un giro e l'altro, minimo e massimo
 
-// Nemico del mondo: per ora passeggia attorno alla sua tana, senza inseguire né attaccare l'eroe
+// Nemico del mondo: passeggia attorno alla sua tana e, quando vede l'eroe, gli va incontro
 export class Enemy {
   x: number;
   y: number;
@@ -18,6 +22,7 @@ export class Enemy {
   sosta: number;
   strada: number;       // strada fatta, per animare il passo
   sinistra: boolean;    // verso in cui guarda
+  insegue: boolean;     // true mentre va incontro all'eroe
 
   // Crea un nemico del tipo richiesto nella sua tana
   constructor(x: number, y: number, type: string = 'bandit') {
@@ -28,6 +33,7 @@ export class Enemy {
     this.meta = null;
     this.sosta = Math.random() * SOSTA[1];
     this.strada = 0;
+    this.insegue = false;
     this.sinistra = Math.random() < 0.5;
     this.width = 24;
     this.height = 24;
@@ -44,8 +50,31 @@ export class Enemy {
     this.hp = this.maxHp;
   }
 
+  // Decide se inseguire: comincia quando l'eroe è vicino, smette se lo perde di vista o se è troppo lontano dalla tana
+  private decide(preda: { x: number; y: number } | null) {
+    const lontano = preda ? Math.hypot(preda.x - this.x, preda.y - this.y) : Infinity, casa = Math.hypot(this.tana.x - this.x, this.tana.y - this.y);
+    const prima = this.insegue;
+    this.insegue = casa < (prima ? CONFINE : CONFINE / 2) && lontano < (prima ? PERDE : VEDE);
+    if (prima && !this.insegue) { this.meta = null; this.sosta = SOSTA[0]; }
+  }
+
+  // Un passo verso l'eroe; se trova un ostacolo ci scivola accanto
+  private rincorri(preda: { x: number; y: number }, bloccato: (x: number, y: number) => boolean) {
+    const dx = preda.x - this.x, dy = preda.y - this.y, dist = Math.hypot(dx, dy) || 1;
+    const x = this.x + (dx / dist) * CORSA, y = this.y + (dy / dist) * CORSA, daX = this.x, daY = this.y;
+    if (!bloccato(x, y)) { this.x = x; this.y = y; }
+    else if (Math.abs(dx) > 2 && !bloccato(this.x + Math.sign(dx) * CORSA, this.y)) this.x += Math.sign(dx) * CORSA;
+    else if (Math.abs(dy) > 2 && !bloccato(this.x, this.y + Math.sign(dy) * CORSA)) this.y += Math.sign(dy) * CORSA;
+    if (Math.abs(dx) > 4) this.sinistra = dx < 0;
+    const fatta = Math.hypot(this.x - daX, this.y - daY);
+    this.strada = fatta ? this.strada + fatta : 0;
+  }
+
+  // Aggiorna il nemico: insegue la preda se la vede, altrimenti passeggia; senza preda è tranquillo.
   // Un passo della passeggiata: sta fermo, sceglie un punto vicino alla tana, ci va piano
-  update(checkTileCollision: (x: number, y: number, w: number, h: number) => boolean) {
+  update(checkTileCollision: (x: number, y: number, w: number, h: number) => boolean, preda: { x: number; y: number } | null = null) {
+    this.decide(preda);
+    if (this.insegue && preda) return this.rincorri(preda, (x, y) => checkTileCollision(x, y, this.width, this.height));
     if (this.sosta > 0) { this.sosta--; this.strada = 0; return; }
     if (!this.meta) this.meta = { x: this.tana.x + (Math.random() - 0.5) * GIRO * 2, y: this.tana.y + (Math.random() - 0.5) * GIRO * 2 };
     const dx = this.meta.x - this.x, dy = this.meta.y - this.y, dist = Math.hypot(dx, dy);
