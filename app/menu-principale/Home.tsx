@@ -9,6 +9,7 @@ import { useAltezzaBarra } from "@/components/Condivisi/HeaderRPG";
 import { UpBar } from "@/components/UI/UpBar";
 import { AvvisiDrop, MAX_AVVISI, type Avviso } from "@/components/UI/AvvisiDrop";
 import { Bussola } from "@/components/UI/Bussola";
+import { Sociale } from "@/components/UI/Sociale";
 import { Incontro, type FineIncontro } from "@/components/UI/Incontro";
 import { SchermataCaricamento } from "@/components/UI/SchermataCaricamento";
 import { useAuth } from "@/contexts/AuthContext";
@@ -235,9 +236,8 @@ export default function Home() {
       
       {/* Informazioni sotto la barra in alto: lasciano passare il tocco, così la leva si apre anche lì */}
       <View style={[s.informazioni, { top: sottoBarra }]} pointerEvents="none">
-      {/* In alto a sinistra quello che si trova, in alto a destra la bussola */}
+      {/* In alto a sinistra quello che si trova */}
       <AvvisiDrop avvisi={avvisi} togli={togliAvviso} />
-      <Bussola rotta={rottaRef} />
 
       <UpBar 
         personaggio={{ ...p, loc_attuale: luogoQui ?? p.loc_attuale, argento: (p.argento ?? 0) + raccolto.argento, oro: (p.oro ?? 0) + raccolto.oro }} 
@@ -246,6 +246,12 @@ export default function Home() {
         vigPerc={calcolaPercVitale(p.vigore ?? 0, statTotali.vigore_max)} 
         manaPerc={calcolaPercVitale(p.mana ?? 0, statTotali.mana_max)} 
       />
+      </View>
+
+      {/* Parti che si toccano: bussola con legenda, chat e giocatori vicini */}
+      <View style={[s.informazioni, { top: sottoBarra }, incontro && { display: "none" }]} pointerEvents="box-none">
+        <Bussola rotta={rottaRef} />
+        <Sociale pgId={p.id} rotta={rottaRef} attivo={aSchermo} />
       </View>
     </View>
   );

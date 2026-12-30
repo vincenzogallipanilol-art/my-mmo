@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
   Platform, ActivityIndicator, ImageBackground, Animated, Alert,
@@ -9,15 +9,48 @@ import { useAuth } from "@/contexts/AuthContext";
 import { BottoneInstalla } from "@/components/UI/BottoneInstalla";
 import { useOrizzontale } from "@/src/schermo";
 import { calcolaStatTotali } from "@/components/Condivisi/Formulario";
+import { RitrattoPersonaggio } from "@/components/UI/RitrattoPersonaggio";
+import { CodiceRecupero } from "@/components/UI/CodiceRecupero";
+import { SPECIE, aspettoIniziale } from "@/lib/data/aspetto";
+import { ELEMENTO_POPOLO, popoloDi } from "@/lib/data/popoli";
+import { CLASSI } from "@/lib/data/classi";
+import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
+import { TERRE_SELVAGGE } from "@/lib/data/alyseum";
+import type { Personaggio } from "@/lib/personaggi";
 
 const BG     = "#000000";
 const GOLD   = "#D4AF37";
 const PANEL  = "rgba(17, 17, 17, 0.85)";
 const BORDER = "rgba(212,175,55,0.3)";
-const DIM    = "#888";
+const DIM    = "#A8A39A";
 
 // Numero massimo di slot personaggio disponibili
 const MAX_SLOT = 3;
+
+// Dice quando il personaggio ha giocato l'ultima volta, per esempio "oggi alle 18:20"
+function ultimoAccesso(p: Personaggio): string {
+  const ms = Math.max(p.ultima_regen_update ?? 0, p.ultima_fame_update ?? 0, p.creato_il ?? 0);
+  if (!ms) return "Mai";
+  const d = new Date(ms), oggi = new Date();
+  const giorni = Math.round((new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);
+  const ora = d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+  if (giorni <= 0) return `oggi alle ${ora}`;
+  if (giorni === 1) return `ieri alle ${ora}`;
+  return giorni < 7 ? `${giorni} giorni fa` : d.toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" });
+}
+
+// Ritratto dell'eroe; chi è stato creato prima del menu dell'aspetto ha quello di partenza della sua razza
+function RitrattoEroe({ pg, altezza }: { pg: Personaggio; altezza: number }) {
+  const specie = SPECIE[pg.id_razza];
+  const aspetto = useMemo(() => pg.aspetto ?? (specie ? aspettoIniziale(specie) : {}), [pg.aspetto, specie]);
+  if (!specie) return <View style={[s.senzaRitratto, { height: altezza }]}><Text style={{ fontSize: 34 }}>⚔️</Text></View>;
+  return <RitrattoPersonaggio specie={specie} aspetto={aspetto} altezza={altezza} zoom={1.5} nome={pg.nome} />;
+}
+
+// Una riga "nome: valore" della card
+function Dato({ nome, valore, colore = "#FFFFFF" }: { nome: string; valore: string; colore?: string }) {
+  return <Text style={s.dato} numberOfLines={1}><Text style={s.datoNome}>{nome}  </Text><Text style={{ color: colore }}>{valore}</Text></Text>;
+}
 
 // Scelta dell'eroe: posti uno sotto l'altro in verticale, affiancati in orizzontale
 export default function SelezionePersonaggio() {
@@ -28,6 +61,10 @@ export default function SelezionePersonaggio() {
 
   const { personaggi, setSlotAttivo, signOut } = useAuth();
   const [caricando, setCaricando] = useState<string | null>(null);
+
+  // Carica i luoghi, per scrivere il nome di quello in cui si trova ogni eroe
+  const [, setLuoghiPronti] = useState(false);
+  useEffect(() => { fetchMappaFromSupabase().then(() => setLuoghiPronti(true)); }, []);
 
   // Riferimento all'animazione per poterla fermare al dismount
   const animRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -87,7 +124,7 @@ export default function SelezionePersonaggio() {
 
               {/* Header con titolo gioco */}
               <View style={[s.header, { paddingTop: top }, orizzontale && { paddingBottom: 10 }]}>
-                <Text style={[s.title, orizzontale && { fontSize: 24 }]}>ALYSIUM</Text>
+                <Text style={[s.title, orizzontale && { fontSize: 24 }]}>ALYSEUM</Text>
                 <Text style={s.sub}>Scegli il tuo Eroe</Text>
               </View>
 
@@ -100,6 +137,8 @@ export default function SelezionePersonaggio() {
                   if (pg) {
                     const loading = caricando === pg.id;
                     const tot = calcolaStatTotali(pg);
+                    const popolo = popoloDi(SPECIE[pg.id_razza]);
+                    const luogo = getLuogoById(pg.loc_attuale)?.nome ?? (pg.loc_attuale === TERRE_SELVAGGE ? "Terre Selvagge" : "Sconosciuta");
                     return (
                       <View key={pg.id} style={[s.card, orizzontale && s.cardOrizzontale]}>
                         <View style={s.cardHeader}>
@@ -107,14 +146,24 @@ export default function SelezionePersonaggio() {
                             <Text style={s.slotNum}>{slotNum}</Text>
                           </View>
                           <View style={{ flex: 1 }}>
-                            <Text style={[s.pgNome, orizzontale && { fontSize: 15 }]} numberOfLines={orizzontale ? 1 : undefined}>{pg.nome.toUpperCase()}</Text>
+                            <Text style={[s.pgNome, orizzontale && { fontSize: 15 }]} numberOfLines={1}>{pg.nome.toUpperCase()}</Text>
                             <Text style={s.pgRazza}>{pg.nome_razza}</Text>
                           </View>
                           <View style={s.lvBadge}>
                             <Text style={s.lvTxt}>Lv.{pg.livello}</Text>
                           </View>
                         </View>
-                        <View style={s.statRow}>
+                        <View style={s.identita}>
+                          <View style={s.ritratto}><RitrattoEroe pg={pg} altezza={orizzontale ? 80 : 112} /></View>
+                          <View style={s.dati}>
+                            <Dato nome="Classe" valore={CLASSI.find((c) => c.id === pg.archetipo)?.nome ?? "Da scegliere"} />
+                            {popolo && <Dato nome="Segno" valore={`${popolo.simbolo} ${popolo.segno}`} colore={GOLD} />}
+                            {popolo && <Dato nome="Elemento" valore={`${ELEMENTO_POPOLO[popolo.elemento].emoji} ${popolo.elemento}`} colore={ELEMENTO_POPOLO[popolo.elemento].colore} />}
+                            <Dato nome="Regione" valore={luogo} />
+                          </View>
+                        </View>
+                        <Dato nome="Ultimo accesso" valore={ultimoAccesso(pg)} />
+                        <View style={[s.statRow, orizzontale && { gap: 10 }]}>
                           <Text style={s.statTxt}>❤️ {Math.round(pg.hp ?? tot.hp_max)} / {tot.hp_max}</Text>
                           <Text style={s.statTxt}>⚡ {Math.round(pg.vigore ?? tot.vigore_max)} / {tot.vigore_max}</Text>
                           <Text style={s.statTxt}>💧 {Math.round(pg.mana ?? tot.mana_max)} / {tot.mana_max}</Text>
@@ -149,10 +198,14 @@ export default function SelezionePersonaggio() {
                 })}
               </ScrollView>
 
+              <View style={orizzontale && s.fondoOrizzontale}>
+              <CodiceRecupero />
+
               {/* Pulsante logout in fondo */}
               <TouchableOpacity style={[s.btnEsci, { marginBottom: bot }, orizzontale && { paddingVertical: 12 }]} onPress={signOut}>
                 <Text style={s.btnEsciTxt}>LOGOUT</Text>
               </TouchableOpacity>
+              </View>
 
             </Animated.View>
           </View>
@@ -172,8 +225,8 @@ const s = StyleSheet.create({
   title:          { color: GOLD, fontSize: 32, fontWeight: "300", letterSpacing: 8 },
   sub:            { color: DIM, fontSize: 12, letterSpacing: 3, marginTop: 4, textTransform: "uppercase" },
   scroll:         { padding: 24, gap: 16, paddingBottom: 100 },
-  scrollOrizzontale: { flexDirection: "row", flexGrow: 1, alignItems: "stretch", paddingVertical: 14 },
-  cardOrizzontale:   { flex: 1, justifyContent: "center", padding: 14 },
+  scrollOrizzontale: { flexDirection: "row", flexGrow: 1, alignItems: "stretch", paddingVertical: 8 },
+  cardOrizzontale:   { flex: 1, minWidth: 0, justifyContent: "center", padding: 10, gap: 7 },
   card:           { backgroundColor: PANEL, borderRadius: 4, borderWidth: 1, borderColor: BORDER, padding: 20, gap: 15, boxShadow: "0px 4px 10px rgba(0,0,0,0.5)" },
   cardHeader:     { flexDirection: "row", alignItems: "center", gap: 12 },
   slotBadge:      { width: 30, height: 30, backgroundColor: "rgba(212,175,55,0.1)", borderWidth: 1, borderColor: GOLD, alignItems: "center", justifyContent: "center" },
@@ -182,7 +235,13 @@ const s = StyleSheet.create({
   pgRazza:        { color: GOLD, fontSize: 12, opacity: 0.8 },
   lvBadge:        { borderLeftWidth: 1, borderLeftColor: "rgba(255,255,255,0.1)", paddingLeft: 12 },
   lvTxt:          { color: "#FFF", fontSize: 14, fontWeight: "300" },
-  statRow:        { flexDirection: "row", gap: 20, paddingVertical: 5 },
+  identita:       { flexDirection: "row", gap: 14, alignItems: "center" },
+  ritratto:       { borderWidth: 1, borderColor: BORDER, backgroundColor: "rgba(0,0,0,0.45)", width: 92, alignItems: "center", overflow: "hidden" },
+  senzaRitratto:  { width: 80, alignItems: "center", justifyContent: "center" },
+  dati:           { flex: 1, minWidth: 0, gap: 5 },
+  dato:           { fontSize: 13, lineHeight: 18 },
+  datoNome:       { color: "#A8A39A", fontSize: 12 },
+  statRow:        { flexDirection: "row", flexWrap: "wrap", gap: 20, paddingVertical: 5 },
   statTxt:        { color: "#CCC", fontSize: 13 },
   btnGioca:       { backgroundColor: GOLD, paddingVertical: 14, alignItems: "center", marginTop: 5 },
   btnGiocaTxt:    { color: "#000", fontWeight: "900", fontSize: 13, letterSpacing: 1 },
@@ -190,6 +249,7 @@ const s = StyleSheet.create({
   plusIcon:       { color: GOLD, fontSize: 30, fontWeight: "200" },
   creaText:       { color: GOLD, fontSize: 14, fontWeight: "bold", letterSpacing: 1 },
   creaSub:        { color: DIM, fontSize: 11, textAlign: "center" },
+  fondoOrizzontale: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 24, paddingBottom: 6 },
   btnEsci:        { alignItems: "center", paddingVertical: 20 },
-  btnEsciTxt:     { color: "rgba(255,255,255,0.4)", fontSize: 11, letterSpacing: 2, textDecorationLine: "underline" },
+  btnEsciTxt:     { color: "rgba(255,255,255,0.7)", fontSize: 11, letterSpacing: 2, textDecorationLine: "underline" },
 });

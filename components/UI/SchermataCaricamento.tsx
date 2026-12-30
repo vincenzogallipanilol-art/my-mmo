@@ -39,7 +39,7 @@ export function SchermataCaricamento({ progresso, testo }: { progresso: number; 
         <ImageBackground source={require("../../attached_assets/Login.png")} style={s.sfondo} resizeMode="cover">
           <View style={[s.ombra, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
             <SpadaLogo altezza={orizzontale ? 84 : 140} />
-            <Text style={[s.titolo, orizzontale && { fontSize: 34 }]}>ALYSIUM</Text>
+            <Text style={[s.titolo, orizzontale && { fontSize: 34 }]}>ALYSEUM</Text>
             <View style={s.binario} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progresso * 100) }}>
               <Animated.View style={[s.pieno, { width: barra.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }]} />
             </View>

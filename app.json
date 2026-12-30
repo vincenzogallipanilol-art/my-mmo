@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Alysium",
+    "name": "Alyseum",
     "slug": "mythalia",
     "version": "1.0.0",
     "scheme": "mythalia",
@@ -31,8 +31,8 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "name": "Alysium",
-      "shortName": "Alysium",
+      "name": "Alyseum",
+      "shortName": "Alyseum",
       "themeColor": "#0A0A0A",
       "backgroundColor": "#0A0A0A",
       "description": "Cronache del Destino - RPG"
