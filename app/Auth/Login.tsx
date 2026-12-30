@@ -154,7 +154,7 @@ export default function Login() {
               >
                 {/* Logo e titolo */}
                 <View style={s.logoArea}>
-                  <Text style={s.title}>MYTHALIA</Text>
+                  <Text style={s.title}>ALYSIUM</Text>
                   <Text style={s.sub}>Le tue scelte, il tuo MMO.</Text>
                   <Text style={s.tags}>Esplora  •  Combatti  •  Commercia</Text>
                 </View>
@@ -254,7 +254,7 @@ export default function Login() {
 
 
                 {/* Versione app */}
-                <Text style={s.ver}>Mythalia  v1.0</Text>
+                <Text style={s.ver}>Alysium  v1.0</Text>
               </ScrollView>
             </Animated.View>
 

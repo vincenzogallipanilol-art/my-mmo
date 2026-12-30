@@ -84,7 +84,7 @@ export default function SelezionePersonaggio() {
 
               {/* Header con titolo gioco */}
               <View style={[s.header, { paddingTop: top }]}>
-                <Text style={s.title}>MYTHALIA</Text>
+                <Text style={s.title}>ALYSIUM</Text>
                 <Text style={s.sub}>Scegli il tuo Eroe</Text>
               </View>
 

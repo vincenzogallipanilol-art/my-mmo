@@ -16,7 +16,7 @@ const headInject = `
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Mythalia">
+  <meta name="apple-mobile-web-app-title" content="Alysium">
   <link rel="icon" type="image/png" href="${base}/icons/app-192.png">
   <link rel="apple-touch-icon" href="${base}/icons/app-192.png">
   <script>
@@ -60,8 +60,8 @@ console.log('✓ Icons copied to dist/icons/');
 
 // 3. Write manifest.json
 const manifest = {
-  name: 'Mythalia - Cronache del Destino',
-  short_name: 'Mythalia',
+  name: 'Alysium - Cronache del Destino',
+  short_name: 'Alysium',
   description: 'RPG browser game - esplora, combatti, commercia',
   id: `${base}/`,
   lang: 'it',
