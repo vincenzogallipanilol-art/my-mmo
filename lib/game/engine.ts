@@ -51,15 +51,9 @@ export class GameEngine {
     if (keys['a'] || keys['arrowleft']) dx -= 1;
     if (keys['d'] || keys['arrowright']) dx += 1;
 
-    if (dx !== 0 || dy !== 0) {
-      // Oltre 1 riduce, così in diagonale non si corre più veloci
-      const len = Math.max(1, Math.hypot(dx, dy));
-      const newX = this.player.x + (dx / len) * this.player.speed;
-      const newY = this.player.y + (dy / len) * this.player.speed;
-
-      if (!this.checkTileCollision(newX, this.player.y)) this.player.x = newX;
-      if (!this.checkTileCollision(this.player.x, newY)) this.player.y = newY;
-    }
+    // Oltre 1 riduce, così in diagonale non si corre più veloci
+    const len = Math.max(1, Math.hypot(dx, dy));
+    this.player.muovi(dx / len, dy / len, (x, y) => !this.checkTileCollision(x, y));
 
     this.enemies.forEach(enemy => enemy.update(this.player, this.checkTileCollision));
   }

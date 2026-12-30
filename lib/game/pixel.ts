@@ -6,15 +6,15 @@
 export const LARGHEZZA = 80;
 export const ALTEZZA = 108;
 
-export type Tela = { px: Uint8Array; colori: number[][]; rampe: Map<string, number> };
+export type Tela = { w: number; h: number; px: Uint8Array; colori: number[][]; rampe: Map<string, number> };
 type Campo = (x: number, y: number) => number; // luce 0..1, oppure -1 se il punto è fuori dalla forma
 type Riquadro = [number, number, number, number];
 export type OpzioniForma = { bordo?: boolean; trama?: number; scuro?: number };
 export type Punto = [number, number];
 
-// Crea una tela vuota; il colore 0 è trasparente, l'1 è il contorno esterno
-export function nuovaTela(): Tela {
-  return { px: new Uint8Array(LARGHEZZA * ALTEZZA), colori: [[0, 0, 0], [12, 9, 14]], rampe: new Map() };
+// Crea una tela vuota, di norma grande quanto un ritratto; il colore 0 è trasparente, l'1 è il contorno esterno
+export function nuovaTela(w = LARGHEZZA, h = ALTEZZA): Tela {
+  return { w, h, px: new Uint8Array(w * h), colori: [[0, 0, 0], [12, 9, 14]], rampe: new Map() };
 }
 
 // Converte un colore esadecimale in rosso, verde e blu
@@ -56,7 +56,7 @@ export function rumore(x: number, y: number): number {
 }
 
 // Calcola la luce di una superficie curva illuminata dall'alto a sinistra
-function luceCurva(nx: number, ny: number): number {
+export function luceCurva(nx: number, ny: number): number {
   const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
   return Math.max(0, Math.min(1, (-nx * 0.42 - ny * 0.55 + nz * 0.62) * 0.8 + 0.14));
 }
@@ -64,7 +64,12 @@ function luceCurva(nx: number, ny: number): number {
 // Colora un singolo pixel con un indice della tavolozza
 export function pixel(t: Tela, x: number, y: number, colore: number) {
   x = Math.round(x); y = Math.round(y);
-  if (x >= 0 && y >= 0 && x < LARGHEZZA && y < ALTEZZA) t.px[y * LARGHEZZA + x] = colore;
+  if (x >= 0 && y >= 0 && x < t.w && y < t.h) t.px[y * t.w + x] = colore;
+}
+
+// Sceglie il tono di un colore (1-5) in base alla luce che riceve
+export function tonoLuce(l: number): number {
+  return l < 0.2 ? 1 : l < 0.44 ? 2 : l < 0.74 ? 3 : l < 0.9 ? 4 : 5;
 }
 
 // Disegna una forma qualsiasi: ombreggia l'interno e scurisce il bordo
@@ -79,7 +84,7 @@ export function forma(t: Tela, campo: Campo, r: Riquadro, col: number, o: Opzion
     const orlo = v[i - 1] < 0 || v[i + 1] < 0 || v[i - w] < 0 || v[i + w] < 0;
     let l = v[i] - (o.scuro ?? 0);
     if (o.trama) l += (rumore(x + x0, (y + y0) >> 1) - 0.5) * o.trama;
-    const tono = orlo && o.bordo !== false ? 0 : l < 0.2 ? 1 : l < 0.44 ? 2 : l < 0.74 ? 3 : l < 0.9 ? 4 : 5;
+    const tono = orlo && o.bordo !== false ? 0 : tonoLuce(l);
     pixel(t, x + x0, y + y0, col + tono);
   }
 }
@@ -132,13 +137,21 @@ export function ciocca(t: Tela, a: Punto, c: Punto, b: Punto, spessore: number, 
     const n = Math.hypot(tx, ty) || 1;
     asse.push([x, y, -ty / n, tx / n, Math.max(0.6, spessore * (1 - Math.pow(k, o.punta ?? 1.9)))]);
   }
-  forma(t, (x, y) => {
-    let migliore = 9, k = 0, lato = 0;
-    for (let i = 0; i <= N; i++) {
-      const s = asse[i], d = Math.hypot(x - s[0], y - s[1]) / s[4];
-      if (d < migliore) { migliore = d; k = i / N; lato = ((x - s[0]) * s[2] + (y - s[1]) * s[3]) / s[4]; }
+  // Ogni campione segna solo i pixel che ha vicino: per ciascuno resta quello più vicino all'asse
+  const x0 = Math.floor(Math.min(a[0], b[0], c[0]) - spessore) - 1, y0 = Math.floor(Math.min(a[1], b[1], c[1]) - spessore) - 1;
+  const w = Math.ceil(Math.max(a[0], b[0], c[0]) + spessore) + 2 - x0, h = Math.ceil(Math.max(a[1], b[1], c[1]) + spessore) + 2 - y0;
+  const vicino = new Float64Array(w * h).fill(9), quale = new Uint16Array(w * h);
+  for (let i = 0; i <= N; i++) {
+    const [sx, sy, , , r] = asse[i], x1 = Math.min(x0 + w - 1, Math.floor(sx + r)), y1 = Math.min(y0 + h - 1, Math.floor(sy + r));
+    for (let y = Math.max(y0, Math.ceil(sy - r)); y <= y1; y++) for (let x = Math.max(x0, Math.ceil(sx - r)); x <= x1; x++) {
+      const d = Math.sqrt((x - sx) * (x - sx) + (y - sy) * (y - sy)) / r, n = (y - y0) * w + x - x0;
+      if (d < vicino[n]) { vicino[n] = d; quale[n] = i; }
     }
-    if (migliore > 1) return -1;
+  }
+  forma(t, (x, y) => {
+    const n = (y - y0) * w + x - x0;
+    if (vicino[n] > 1) return -1;
+    const s = asse[quale[n]], k = quale[n] / N, lato = ((x - s[0]) * s[2] + (y - s[1]) * s[3]) / s[4];
     const versoLuce = asse[0][2] * -0.6 + asse[0][3] * -0.8 > 0 ? lato : -lato;
     return 0.6 + versoLuce * 0.26 + Math.exp(-((k - 0.38) ** 2) * 22) * 0.2 - k * 0.2;
   }, [Math.min(a[0], b[0], c[0]) - spessore, Math.min(a[1], b[1], c[1]) - spessore, Math.max(a[0], b[0], c[0]) + spessore, Math.max(a[1], b[1], c[1]) + spessore], col, o);
@@ -153,11 +166,11 @@ export function timbro(t: Tela, righe: string[], x: number, y: number, colori: R
 
 // Aggiunge il contorno nero attorno a tutta la figura
 export function contorno(t: Tela) {
-  const p = t.px.slice();
-  for (let y = 0; y < ALTEZZA; y++) for (let x = 0; x < LARGHEZZA; x++) {
-    const i = y * LARGHEZZA + x;
+  const p = t.px.slice(), { w, h } = t;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
     if (p[i]) continue;
-    if ((x > 0 && p[i - 1]) || (x < LARGHEZZA - 1 && p[i + 1]) || p[i - LARGHEZZA] || p[i + LARGHEZZA]) t.px[i] = 1;
+    if ((x > 0 && p[i - 1]) || (x < w - 1 && p[i + 1]) || p[i - w] || p[i + w]) t.px[i] = 1;
   }
 }
 
@@ -193,10 +206,10 @@ function base64(b: number[]): string {
 
 // Trasforma la tela in un'immagine PNG pronta per il componente Image; "scala" ingrandisce i pixel
 export function inPng(t: Tela, scala = 1): string {
-  const w = LARGHEZZA * scala, h = ALTEZZA * scala, grezzi: number[] = [];
+  const w = t.w * scala, h = t.h * scala, grezzi: number[] = [];
   for (let y = 0; y < h; y++) {
     grezzi.push(0);
-    const riga = Math.floor(y / scala) * LARGHEZZA;
+    const riga = Math.floor(y / scala) * t.w;
     for (let x = 0; x < w; x++) grezzi.push(t.px[riga + Math.floor(x / scala)]);
   }
   const zip = [0x78, 0x01];
