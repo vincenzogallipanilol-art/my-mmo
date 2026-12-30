@@ -3,7 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { ValutaBox } from './ValutaBox';
 import { CerchioStat } from '../Condivisi/CerchioStat';
 import { altezzaAvvisi, SOPRA_AVVISI } from './AvvisiDrop';
-import { LARGHEZZA_BUSSOLA } from './Bussola';
+import { ALTEZZA_BUSSOLA, LARGHEZZA_BUSSOLA } from './Bussola';
 import { P } from "@/src/theme";
 import { norm, useOrizzontale } from "@/src/schermo";
 
@@ -36,5 +36,5 @@ const styles = StyleSheet.create({
   statsWrap: { position: 'absolute', top: SOPRA_AVVISI + altezzaAvvisi(false), left: norm(10), gap: norm(10) },
   statsOrizzontale: { top: SOPRA_AVVISI + altezzaAvvisi(true), flexDirection: 'row' },
   valuteOrizzontale: { top: norm(8), right: LARGHEZZA_BUSSOLA + norm(18) },
-  valute: { position: 'absolute', top: norm(72), right: norm(10), gap: norm(5), alignItems: 'flex-end' },
+  valute: { position: 'absolute', top: ALTEZZA_BUSSOLA + norm(14), right: norm(10), gap: norm(5), alignItems: 'flex-end' },
 });

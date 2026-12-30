@@ -6,15 +6,18 @@
 import { ALYSEUM, luoghiVisibili, regioneAlPunto, type Regione } from "../data/alyseum";
 import { INSEDIAMENTI, MAP_COLS, MAP_ROWS, UNITA } from "./rilievo";
 import { TILE_SIZE } from "./mondo";
+import { LATO_VISTO } from "./minimappa";
+import type { TipoLuogo } from "../data/iconeMappa";
 
 export type Rotta = { x: number; y: number; dirX: number; dirY: number; nemici: { x: number; y: number }[] };
-export type Segno = { chiave: string; tipo: "insediamento" | "speciale" | "nemico"; nome?: string; gradi: number; passi: number };
+// dx e dy sono la distanza dall'eroe, in caselle
+export type Segno = { chiave: string; tipo: TipoLuogo | "nemico"; nome?: string; dx: number; dy: number; gradi: number; passi: number };
 
 const CASELLE_PER_PASSO = 2;   // come nei drop: un passo sono due caselle
-const RAGGIO_LUOGHI = 640;     // caselle entro cui un luogo compare sulla bussola
-const RAGGIO_NEMICI = 14;      // caselle entro cui compare un nemico
+const RAGGIO_LUOGHI = 640;     // caselle entro cui un luogo viene segnato, anche fuori dalla minimappa
+const RAGGIO_NEMICI = 40;      // caselle entro cui compare un nemico
 const MAX_LUOGHI = 4;          // borghi segnati insieme, i più vicini; capitali e luoghi speciali si vedono sempre
-const CAPITALE = Math.max(...INSEDIAMENTI.map((e) => e.raggio));
+const VILLAGGIO = Math.min(...INSEDIAMENTI.map((e) => e.raggio)), CAPITALE = Math.max(...INSEDIAMENTI.map((e) => e.raggio));
 const TRATTO = 8;              // unità della mappa tra un controllo e l'altro lungo la rotta
 const DAVANTI = 25;            // gradi entro cui un luogo è considerato davanti
 
@@ -57,15 +60,16 @@ export function segniVicini({ x, y, nemici }: Rotta): Segno[] {
   const luoghi = INSEDIAMENTI
     .map((e) => ({ e, d: Math.hypot(e.x - x, e.y - y) }))
     .filter(({ e, d }) => d < RAGGIO_LUOGHI && (!speciali.has(e.nome) || visibili.has(e.nome)))
-    .sort((a, b) => a.d - b.d).filter(({ e }, i) => i < MAX_LUOGHI || e.raggio === CAPITALE)
+    .sort((a, b) => a.d - b.d).filter(({ e }, i) => i < MAX_LUOGHI || e.raggio === CAPITALE || Math.max(Math.abs(e.x - x), Math.abs(e.y - y)) < LATO_VISTO / 2)
     .map(({ e, d }): Segno => ({
-      chiave: `${e.nome} ${e.x}`, tipo: speciali.has(e.nome) ? "speciale" : "insediamento", nome: e.nome,
+      chiave: `${e.nome} ${e.x}`, nome: e.nome, dx: e.x - x, dy: e.y - y,
+      tipo: speciali.has(e.nome) ? "speciale" : e.raggio === CAPITALE ? "capitale" : e.raggio === VILLAGGIO ? "villaggio" : "citta",
       gradi: gradiDi(e.x - x, e.y - y), passi: d <= e.raggio + 1 ? 0 : Math.max(1, Math.round((d - e.raggio) / CASELLE_PER_PASSO)),
     }));
   const vicini = nemici
     .map((n, i) => ({ i, dx: n.x / TILE_SIZE - x, dy: n.y / TILE_SIZE - y }))
     .filter(({ dx, dy }) => Math.hypot(dx, dy) < RAGGIO_NEMICI)
-    .map(({ i, dx, dy }): Segno => ({ chiave: `nemico ${i}`, tipo: "nemico", gradi: gradiDi(dx, dy), passi: Math.round(Math.hypot(dx, dy) / CASELLE_PER_PASSO) }));
+    .map(({ i, dx, dy }): Segno => ({ chiave: `nemico ${i}`, tipo: "nemico", dx, dy, gradi: gradiDi(dx, dy), passi: Math.round(Math.hypot(dx, dy) / CASELLE_PER_PASSO) }));
   return [...luoghi, ...vicini];
 }
 
