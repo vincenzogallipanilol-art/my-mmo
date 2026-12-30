@@ -7,6 +7,9 @@ import { creaEroe } from '../../lib/game/eroe';
 import { GameEngine, TILE_SIZE, type Soggetto } from '../../lib/game/engine';
 import { creaVista, type Vista } from '../../lib/game/vista';
 import type { Rotta } from '../../lib/game/rotta';
+import { EMOTE, disegnaFreccia, disegnaFumetto, mossaEmote } from '../../lib/game/guida';
+import { creaGuida } from '../../lib/game/posti';
+import type { Obiettivo } from '../../lib/logic/traccia';
 
 const { GOLD } = P;
 
@@ -16,19 +19,24 @@ const CORSA_LEVA = 30;          // quanto si sposta al massimo il pomello dal ce
 const ZONA_MORTA = 6;           // sotto questa distanza la leva è considerata ferma
 const PASSO_MS = 1000 / 60;     // durata di un aggiornamento: stessa velocità su ogni schermo
 const AVVISO_POSIZIONE = 500;   // ogni quanti millisecondi si comunica dove si trova l'eroe
+const ARRIVATO = 3;             // caselle dalla meta entro cui la freccia sparisce
 const RIDUCI_FOTO = 0.6;        // misura della fotografia del mondo usata come sfondo degli incontri
 
 type Punto = { x: number; y: number }; // in caselle del mondo
 // Azioni che le altre schermate possono chiedere al mondo
-export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void; teletrasporta: (p: Punto) => void };
+export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void; teletrasporta: (p: Punto) => void;
+  emote: (id: string) => void; gira: (gradi: number) => void; scatta: () => Promise<string> };
+// Modalità foto: la visuale si avvicina e il mondo smette di muoversi, tranne l'eroe
+export type Posa = { zoom: number };
 // Fotografie del mondo al momento dell'incontro: con e senza i due personaggi
 export type Fotografie = { piena: string; vuota: string };
-type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; esausto?: boolean; comandi?: React.MutableRefObject<Comandi | null>; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onPronto?: () => void };
+type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; esausto?: boolean; comandi?: React.MutableRefObject<Comandi | null>; obiettivo?: Obiettivo | null; guida?: boolean; scia?: string[][] | null; posa?: Posa | null; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onPronto?: () => void };
 
 // Mondo di gioco con la leva di movimento: è una sola, compare dove si tocca e sparisce quando si alza il dito.
 // Accanto alla leva compare il pulsante per interagire con chi è vicino; "fermo" blocca il mondo durante un incontro;
+// "obiettivo" è ciò che la freccia indica, se "guida" è accesa; "scia" il disegno lasciato camminando; "posa" la modalità foto;
 // "esausto" dice che l'eroe è senza HP: i nemici lo lasciano stare
-export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, esausto = false, comandi, onIncontro, onPronto }: Props) {
+export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, esausto = false, comandi, obiettivo = null, guida = true, scia = null, posa = null, onIncontro, onPronto }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const keysRef = useRef<{ [key: string]: boolean }>({});
   const levaRef = useRef({ x: 0, y: 0 });
@@ -54,6 +62,11 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   esaustoRef.current = esausto;
   const onIncontroRef = useRef(onIncontro);
   onIncontroRef.current = onIncontro;
+
+  const mondoRef = useRef({ obiettivo, guida, scia, posa });    // ciò che si disegna in più, sempre aggiornato
+  mondoRef.current = { obiettivo, guida, scia, posa };
+  const emoteRef = useRef<{ id: string; da: number } | null>(null);
+  const scattoRef = useRef<((foto: string) => void) | null>(null); // foto richiesta: si scatta al prossimo disegno
 
   // Posizione del pomello rispetto al centro della leva
   const knobAnim = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
@@ -154,13 +167,21 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       onPosizioneRef.current({ x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE });
     };
 
-    // Copia il mondo disegnato in un'immagine più piccola
-    const fotografa = (): string => {
+    // Copia il mondo disegnato in un'immagine, più piccola o a grandezza piena
+    const fotografa = (riduci: number = RIDUCI_FOTO): string => {
       const foto = document.createElement('canvas');
-      foto.width = Math.max(1, Math.round(canvas.width * RIDUCI_FOTO));
-      foto.height = Math.max(1, Math.round(canvas.height * RIDUCI_FOTO));
+      foto.width = Math.max(1, Math.round(canvas.width * riduci));
+      foto.height = Math.max(1, Math.round(canvas.height * riduci));
       foto.getContext('2d')?.drawImage(canvas, 0, 0, foto.width, foto.height);
       return foto.toDataURL('image/jpeg', 0.85);
+    };
+
+    const segui = creaGuida();
+    // Trova la meta dell'obiettivo: il nemico più vicino con quel nome, o il punto indicato
+    const trovaMeta = (o: Obiettivo | null): Punto | null => {
+      const vicini = o?.nemico ? engine.enemies.filter((e) => e.name.toLowerCase() === o.nemico!.toLowerCase()) : [];
+      const [q] = vicini.sort((a, b) => Math.hypot(a.x - eroe.x, a.y - eroe.y) - Math.hypot(b.x - eroe.x, b.y - eroe.y));
+      return q ? { x: q.x / TILE_SIZE, y: q.y / TILE_SIZE } : o?.meta ?? null;
     };
 
     // Segnala quando cambia chi è a portata
@@ -171,7 +192,10 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       setVicino(s);
     };
 
-    if (comandi) comandi.current = { togli: (s) => engine.togli(s), allontana: (s) => engine.allontana(s), teletrasporta: (p) => { engine.porta(p); prima = { x: eroe.x, y: eroe.y }; avvisato = 0; } };
+    if (comandi) comandi.current = { togli: (s) => engine.togli(s), allontana: (s) => engine.allontana(s), teletrasporta: (p) => { engine.porta(p); prima = { x: eroe.x, y: eroe.y }; avvisato = 0; },
+      emote: (id) => { emoteRef.current = { id, da: performance.now() }; },
+      gira: (gradi) => { const a = Math.atan2(eroe.dirY, eroe.dirX) - (gradi * Math.PI) / 180; eroe.dirX = Math.cos(a); eroe.dirY = Math.sin(a); },
+      scatta: () => new Promise((fatto) => { scattoRef.current = fatto; }) };
 
     // Ciclo di gioco: recupera il tempo passato e ridisegna, con l'eroe a metà strada tra due aggiornamenti
     const render = (ora: number) => {
@@ -180,13 +204,35 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       if (fermoRef.current) { precedente = ora; arretrato = 0; prima = { x: eroe.x, y: eroe.y }; return; }
       arretrato = Math.min(arretrato + (precedente ? ora - precedente : 0), 100);
       precedente = ora;
+      const { obiettivo, guida, scia, posa } = mondoRef.current;
+      engine.chiama(obiettivo?.sfida ?? null);
+      // In posa per una foto il mondo resta fermo e nessuno attacca
+      if (posa) { arretrato = 0; eroe.vx = eroe.vy = 0; prima = { x: eroe.x, y: eroe.y }; engine.daiTregua(); }
       while (arretrato >= PASSO_MS) { aggiorna(); arretrato -= PASSO_MS; }
       avvisa(ora);
-      rotta.current = { x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE, dirX: eroe.dirX, dirY: eroe.dirY, nemici: engine.enemies };
+      rotta.current = { x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE, dirX: eroe.dirX, dirY: eroe.dirY, nemici: engine.enemies, meta: trovaMeta(obiettivo) };
       const k = arretrato / PASSO_MS, stato = { vx: eroe.vx, vy: eroe.vy, dirX: eroe.dirX, dirY: eroe.dirY, tempoMs: ora };
       const qui = { x: prima.x + (eroe.x - prima.x) * k, y: prima.y + (eroe.y - prima.y) * k + eroe.height / 2 };
       const figure = [...engine.abitanti, ...engine.enemies];
-      vista?.disegna(ora, qui, figure, (ctx, x, piedi) => eroeRef.current?.disegna(ctx, x, piedi, stato));
+
+      const io = { x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE }, meta = guida && !posa ? rotta.current.meta ?? null : null;
+      const lontano = !!meta && Math.hypot(meta.x - io.x, meta.y - io.y) > ARRIVATO;
+      const strada = meta && lontano ? segui(io, meta) : null;
+
+      // L'emote finisce da sola o appena si cammina
+      const e = emoteRef.current, tipo = e && EMOTE.find((q) => q.id === e.id), ms = e ? ora - e.da : 0;
+      if (e && (!tipo || ms > tipo.durata || Math.hypot(eroe.vx, eroe.vy) > 0.3)) emoteRef.current = null;
+      const inEmote = emoteRef.current && tipo ? tipo : null, mossa = inEmote ? mossaEmote(inEmote.id, Math.max(0, ms)) : null;
+      if (mossa) Object.assign(stato, { dirX: mossa.dirX ?? stato.dirX, dirY: mossa.dirY ?? stato.dirY, vx: mossa.passo });
+      // Dipinge l'eroe con freccia e fumetto
+      const dipingi = (ctx: CanvasRenderingContext2D, x: number, piedi: number) => {
+        if (strada) disegnaFreccia(ctx, x, piedi, strada.x - io.x, strada.y - io.y, ora);
+        eroeRef.current?.disegna(ctx, x + (mossa?.dx ?? 0), piedi + (mossa?.dy ?? 0), stato);
+        if (inEmote) disegnaFumetto(ctx, x, piedi, inEmote, Math.max(0, ms));
+      };
+      vista?.disegna(ora, qui, figure, dipingi, { zoom: posa?.zoom, scia, segnale: meta && { x: meta.x * TILE_SIZE, y: meta.y * TILE_SIZE + eroe.height / 2 } });
+      if (scattoRef.current) { scattoRef.current(fotografa(1)); scattoRef.current = null; }
+      if (posa) return;
       if (!disegnato) { disegnato = true; onPronto?.(); }
       cercaVicino();
       if (esaustoRef.current) engine.daiTregua(60);
@@ -245,7 +291,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       </View>
 
       {/* Pulsante per interagire, in alto a destra della leva: compare solo vicino a qualcuno */}
-      {vicino && !fermo && (
+      {vicino && !fermo && !posa && (
         <Pressable
           onPress={() => { rilasciaLeva(); scattaRef.current = vicino; }}
           accessibilityRole="button"

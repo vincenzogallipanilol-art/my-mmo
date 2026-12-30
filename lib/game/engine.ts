@@ -1,5 +1,5 @@
 import { Player } from './player';
-import { Enemy } from './enemy';
+import { CREATURA, Enemy } from './enemy';
 import { abitantiVicino, type Abitante } from './abitanti';
 import { casella, TILE_SIZE, zona, ZONA } from './mondo';
 import { insediamentoVicino, MAP_COLS, MAP_ROWS } from './rilievo';
@@ -12,6 +12,8 @@ const INGOMBRO = 25;     // distanza minima tra due corpi, in unità del mondo: 
 const A_PORTATA = 62;    // distanza entro cui si può interagire
 const ASSALTO = 34;      // distanza a cui un nemico che insegue ferma l'eroe
 const TREGUA_AVVIO = 240, TREGUA_INCONTRO = 480; // aggiornamenti (60 al secondo) in cui nessuno insegue: all'apertura e dopo un incontro
+const RITORNO = 480;     // aggiornamenti prima che una creatura delle missioni ricompaia
+const PRESENTE = 60;     // caselle dall'eroe entro cui una creatura delle missioni è in gioco
 const ARRETRA = 90;      // quanto ci si allontana dopo una fuga
 
 export type Soggetto = Enemy | Abitante;
@@ -22,6 +24,9 @@ export class GameEngine {
   enemies: Enemy[] = [];
   abitanti: Abitante[] = [];
   private branchi = new Map<string, Enemy[]>();
+  private sfida: { nome: string; x: number; y: number } | null = null; // creatura chiesta da una missione e il suo posto, in caselle
+  private sfidante: Enemy | null = null;
+  private attesaSfida = 0;
   private zonaEroe = '';
   private tregua = TREGUA_AVVIO;
 
@@ -92,10 +97,36 @@ export class GameEngine {
     this.tregua = Math.max(this.tregua, durata);
   }
 
+  // Chiede una creatura in un punto del mondo, in caselle; null la toglie
+  chiama(sfida: { nome: string; x: number; y: number } | null) {
+    const q = this.sfida;
+    if (q?.nome === sfida?.nome && q?.x === sfida?.x && q?.y === sfida?.y) return;
+    this.sfida = sfida;
+    this.sfidante = null;
+    this.attesaSfida = 0;
+    this.raduna();
+  }
+
+  // Fa comparire la creatura della missione quando l'eroe è abbastanza vicino, e la fa tornare dopo un po' se è stata sconfitta
+  private seguiSfida() {
+    if (!this.sfida || this.sfidante) return;
+    if (this.attesaSfida > 0) { this.attesaSfida--; return; }
+    if (Math.hypot(this.sfida.x - this.player.x / TILE_SIZE, this.sfida.y - this.player.y / TILE_SIZE) > PRESENTE) return;
+    this.sfidante = new Enemy(this.sfida.x * TILE_SIZE, this.sfida.y * TILE_SIZE, CREATURA + this.sfida.nome);
+    this.raduna();
+  }
+
+  // Mette insieme i nemici delle zone attorno e la creatura della missione
+  private raduna() {
+    this.enemies = [...this.branchi.values()].flat();
+    if (this.sfidante) this.enemies.push(this.sfidante);
+  }
+
   // Toglie dal mondo un nemico sconfitto o convinto ad andarsene
   togli(nemico: Soggetto) {
     for (const [k, branco] of this.branchi) this.branchi.set(k, branco.filter((e) => e !== nemico));
-    this.enemies = [...this.branchi.values()].flat();
+    if (nemico === this.sfidante) { this.sfidante = null; this.attesaSfida = RITORNO; }
+    this.raduna();
   }
 
   // Fa arretrare l'eroe da qualcuno, fin dove trova spazio
@@ -121,7 +152,7 @@ export class GameEngine {
       vicini.set(k, this.branchi.get(k) ?? zona(c, r).tane.map((t) => new Enemy(t.x, t.y, t.tipo)));
     }
     this.branchi = vicini;
-    this.enemies = [...vicini.values()].flat();
+    this.raduna();
     this.abitanti = abitantiVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE);
   }
 
@@ -140,6 +171,7 @@ export class GameEngine {
     this.player.muovi(dx / len, dy / len, this.libero);
 
     this.chiamaNemici();
+    this.seguiSfida();
     // Anche i nemici si fermano davanti all'eroe e agli NPC
     const corpi = [this.player, ...this.abitanti];
     if (this.tregua > 0) this.tregua--;

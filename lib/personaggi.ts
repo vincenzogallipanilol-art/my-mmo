@@ -5,6 +5,7 @@ import { limitaVitali } from "@/components/Condivisi/Formulario";
 import { equipIniziale } from "./data/vestitiIniziali";
 import type { IdClasse } from "./data/classi";
 import type { Aspetto } from "./data/aspetto";
+import type { Traccia } from "./logic/traccia";
 
 export type Personaggio = {
   id: string;
@@ -16,6 +17,8 @@ export type Personaggio = {
   loc_attuale: string;
   posizione?: { x: number; y: number }; // punto esatto nel mondo, in unità della mappa di Alyseum
   luoghi_visitati?: string[];           // insediamenti in cui è entrato (chiavi di lib/game/luoghi.ts): solo lì ci si teletrasporta
+  tutorial?: number;        // tappa dei primi passi (lib/logic/tutorial.ts); assente nei personaggi creati prima
+  traccia?: Traccia | null; // missione o luogo indicato dalla freccia nel mondo
   livello: number;
   exp: number;
   hp: number;
@@ -293,6 +296,7 @@ export function nuovoPersonaggioBase(
     nome_razza: razza.nome,
     ...(aspetto ? { aspetto } : {}),
     loc_attuale: razza.loc_nascita,
+    tutorial: 0,
     livello: 1,
     exp: 0,
     hp: razza.hp,

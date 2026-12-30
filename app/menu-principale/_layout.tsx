@@ -6,6 +6,7 @@ import HeaderRPG from "@/components/Condivisi/HeaderRPG";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { norm, useOrizzontale } from "@/src/schermo";
+import { useModoFoto } from "@/src/modoFoto";
 import { Nuvole, useNuvole } from "@/components/UI/Nuvole";
 import { MAPPA_IMG } from "@/lib/data/alyseum";
 import { FinestraScorrevole } from "@/components/UI/Adattivi";
@@ -33,8 +34,9 @@ function Schermate() {
   const pathname = usePathname();
   const viaggia = useNuvole();
 
-  // Nascondi la barra di navigazione SOLO in battaglia
-  const isBattaglia = pathname === "/menu-principale/Battaglia";
+  // Nascondi la barra di navigazione in battaglia e nella modalità foto
+  const foto = useModoFoto();
+  const isBattaglia = pathname === "/menu-principale/Battaglia" || foto;
 
   // Sale tra le nuvole fino alla mappa del mondo; se è già aperta non fa nulla
   function apriMappa() {
@@ -45,7 +47,7 @@ function Schermate() {
   return (
     <>
       {/* Header RPG visibile in tutto il menu principale: nella Home sta trasparente sopra il mondo, accanto ai tasti laterali */}
-      <HeaderRPG sopraMondo={pathname === "/menu-principale/Home"} sinistra={orizzontale ? TAB_BAR_WIDTH : 0} />
+      {!foto && <HeaderRPG sopraMondo={pathname === "/menu-principale/Home"} sinistra={orizzontale ? TAB_BAR_WIDTH : 0} />}
 
       <Tabs
         safeAreaInsets={{ left: 0, right: 0 }}

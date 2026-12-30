@@ -14,9 +14,12 @@ import { fetchMappaFromSupabase, Luogo } from "@/lib/data/Mappa";
 import { chiediTeletrasporto, luoghiVisitati, type Meta } from "@/lib/game/luoghi";
 import { CercaMappa, datiMeta, type Voce } from "@/components/UI/CercaMappa";
 import { ConfermaViaggio, Requisiti } from "@/components/UI/ConfermaViaggio";
+import { PulsanteTraccia } from "@/components/UI/PulsanteTraccia";
 import { EtichettaBordo } from "@/components/UI/EtichettaBordo";
+import { piazzaDelLuogo } from "@/lib/game/mondo";
+import { UNITA } from "@/lib/game/rilievo";
 import { FASCE, calcolaViaggio, doveSiTrova, nellaFascia } from "@/lib/logic/viaggio";
-import { ALYSEUM, COLORE_BIOMA, MAPPA_IMG, STEMMI, LuogoSpeciale, Regione, luoghiVisibili, regioneAlPunto, regionePerNome } from "@/lib/data/alyseum";
+import { ALYSEUM, COLORE_BIOMA, MAPPA_IMG, STEMMI, LuogoSpeciale, Regione, luoghiVisibili, regioneAlPunto, regionePerNome, TERRE_SELVAGGE } from "@/lib/data/alyseum";
 
 const ZOOM_MAX = 5;
 const LARGHEZZA_ELENCO = 96; // elenco dei luoghi, a destra in orizzontale
@@ -396,6 +399,8 @@ function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasp
   const arrivo = meta ?? (speciale ? undefined : [...visitati].sort((a, b) => Math.hypot(a.x - regione.x, a.y - regione.y) - Math.hypot(b.x - regione.x, b.y - regione.y))[0]);
   const punto = arrivo ?? speciale ?? regione, viaggio = calcolaViaggio(qui ?? punto, punto);
   const requisiti = <Requisiti luogo={luogo} viaggio={viaggio} livello={livello} argento={argento} visitato={!!arrivo} />;
+  // La freccia porta al luogo scelto, o alla capitale della regione
+  const piazza = piazzaDelLuogo(regione.id ?? TERRE_SELVAGGE), traccia = speciale ? { nome: speciale.nome, x: speciale.x, y: speciale.y } : { nome: regione.capitale || regione.nome, x: piazza.x / UNITA, y: piazza.y / UNITA };
   if (meta && !speciale) return (
     <View style={[s.scheda, misure]}>
       <View style={s.testa}>
@@ -408,7 +413,7 @@ function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasp
           <Ionicons name="close" size={22} color={P.TEXT} />
         </Pressable>
       </View>
-      <View style={s.corpo}>{requisiti}<Teletrasporto vai={() => teletrasporta(meta)} /></View>
+      <View style={s.corpo}>{requisiti}<Teletrasporto vai={() => teletrasporta(meta)} /><PulsanteTraccia nome={meta.nome} x={meta.x} y={meta.y} /></View>
     </View>
   );
   const descrizione = luogo?.descrizione || regione.descrizione;
@@ -431,6 +436,7 @@ function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasp
       <ScrollView contentContainerStyle={s.corpo}>
         {requisiti}
         {arrivo && <Teletrasporto nome={speciale ? undefined : arrivo.nome} vai={() => teletrasporta(arrivo)} />}
+        <PulsanteTraccia {...traccia} />
         {!!descrizione && <Text style={s.descr}>{descrizione}</Text>}
         {speciale && <Riga nome="Tipo" valore={luogo?.tipo} />}
         {speciale && <Riga nome="Regione" valore={regione.nome} />}

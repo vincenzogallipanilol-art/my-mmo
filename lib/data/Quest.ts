@@ -1,4 +1,5 @@
 import { leggiRaccolta } from "../supabase";
+import { QUEST_RAZZA } from "./questRazza";
 
 // ─────────────────────────────────────────────────────────────
 // TIPI
@@ -36,6 +37,8 @@ export type Quest = {
   id_catena: string | null;
   attiva: boolean;
   sblocca_npc?: string;           // NPC le cui missioni si aprono riscuotendo questa (lib/data/accoglienza.ts)
+  dopo?: string;                  // missione da chiudere prima che questa compaia
+  vicino_a?: string;              // NPC vicino a cui compaiono le creature da sconfiggere
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -99,6 +102,8 @@ export const fetchQuestsFromSupabase = async (): Promise<Quest[]> => {
       });
     });
 
+    fetched.push(...QUEST_RAZZA);
+
     // ordina: Principale → Secondaria → Giornaliera, poi per ordine_catena
     const ordTipo: Record<Quest["tipo"], number> = { Principale: 0, Secondaria: 1, Giornaliera: 2 };
     fetched.sort((a, b) => {
@@ -144,6 +149,7 @@ export function getQuestDisponibili(
   return questsAll.filter(q => {
     if (quest_attive.includes(q.id)) return false;
     if (q.cooldown_ore === 0 && quest_completate.includes(q.id)) return false;
+    if (q.dopo && !quest_completate.includes(q.dopo)) return false;
     if (q.livello_min > livello) return false;
     if (q.razze_abilitate && !q.razze_abilitate.includes(id_razza)) return false;
     if (q.npc_assegnatore && !npc_parlati.includes(q.npc_assegnatore)) return false;

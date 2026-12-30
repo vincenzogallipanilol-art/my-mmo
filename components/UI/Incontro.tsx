@@ -10,6 +10,7 @@ import type { NpcRecord } from "@/lib/data/Npc";
 import { OBIETTIVO_ICONA, QUESTS } from "@/lib/data/Quest";
 import { adattaQuest } from "@/lib/data/accoglienza";
 import type { Soggetto } from "@/lib/game/engine";
+import { CREATURA } from "@/lib/game/enemy";
 import { giocatoreDiProfilo, soggettoDiFronte, type PrimoPiano } from "@/lib/game/primoPiano";
 import { accettaDaNpc, chiudiQuest, iniziaDialogo, probabilitaPersuasione, questDellNpc, type QuestNpc } from "@/lib/logic/incontri";
 import { getProgressoTesto } from "@/lib/logic/questLogic";
@@ -29,6 +30,8 @@ type Props = { soggetto: Soggetto; foto: Fotografie; personaggio: Personaggio; a
 // Frasi dei nemici all'inizio dell'incontro e dopo ogni tentativo
 const FRASI: Record<string, { inizio: string; convinto: string; offeso: string }> = {
   bandit: { inizio: "Fermo lì. Questa strada è mia: o la borsa, o la vita.", convinto: "…Va bene, va bene. Non ti ho mai visto. Sparisci.", offeso: "Belle parole. Peccato che non riempiano la pancia." },
+  bestia: { inizio: "Ti fissa, pronto a scattare.", convinto: "Ti annusa, si calma e si allontana.", offeso: "Non si fida: mostra i denti." },
+  "creatura:Coboldo": { inizio: "Mio! Tutto mio! Tu via, grosso!", convinto: "Uff… Coboldo va. Ma tiene il sacco!", offeso: "Bla bla bla. Coboldo morde." },
   draugr: { inizio: "Chi… osa… svegliare i morti?", convinto: "Il giuramento… è compiuto. Torno alla terra.", offeso: "Le parole dei vivi… sono cenere." },
 };
 
@@ -102,7 +105,7 @@ function DialogoNpc({ npc, personaggio, aggiorna, fine }: { npc: NpcRecord } & P
 
 // Incontro con un nemico: non si chiude senza scegliere se combattere, scappare o persuaderlo
 function SceltaNemico({ soggetto, personaggio, aggiorna, fine }: Omit<Props, "foto">) {
-  const nome = "name" in soggetto ? soggetto.name : "", frasi = FRASI[soggetto.type] ?? FRASI.bandit;
+  const nome = "name" in soggetto ? soggetto.name : "", frasi = FRASI[soggetto.type] ?? (soggetto.type.startsWith(CREATURA) ? FRASI.bestia : FRASI.bandit), parla = frasi !== FRASI.bestia;
   const nemico = getCreaturaByNome(nome), stat = calcolaStatTotali(personaggio);
   const [battuta, setBattuta] = useState(frasi.inizio);
   const [esito, setEsito] = useState<{ testo: string; buono: boolean; fine?: FineIncontro } | null>(null);
@@ -129,7 +132,7 @@ function SceltaNemico({ soggetto, personaggio, aggiorna, fine }: Omit<Props, "fo
 
   return (
     <>
-      <Text style={s.battuta}>«{battuta}»</Text>
+      <Text style={s.battuta}>{parla ? `«${battuta}»` : battuta}</Text>
       {esito && <Text style={[s.esito, { color: esito.buono ? VERDE : ROSSO }]}>{esito.testo}</Text>}
       {esito?.fine ? (
         <View style={s.scelte}><Scelta testo="Continua" onPress={() => fine(esito.fine!)} /></View>
