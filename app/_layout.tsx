@@ -118,7 +118,7 @@ export default function RootLayout() {
     <ErrorBoundary>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <AuthProvider>
-          <Head><title>Alysium</title></Head>
+          <Head><title>Alyseum</title></Head>
           <RootLayoutNav />
         </AuthProvider>
       </GestureHandlerRootView>

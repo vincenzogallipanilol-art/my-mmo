@@ -9,7 +9,10 @@ import { useOrizzontale } from "@/src/schermo";
 import { useNuvole } from "@/components/UI/Nuvole";
 import { useAuth } from "@/contexts/AuthContext";
 import { chiediTeletrasporto, esiste, luoghiVisitati, type Meta } from "@/lib/game/luoghi";
-import { MAPPA_IMG, STEMMI } from "@/lib/data/alyseum";
+import { ConfermaViaggio } from "@/components/UI/ConfermaViaggio";
+import { calcolaViaggio, doveSiTrova } from "@/lib/logic/viaggio";
+import { getLuogoById } from "@/lib/data/Mappa";
+import { MAPPA_IMG, STEMMI, luoghiVisibili, regionePerNome } from "@/lib/data/alyseum";
 import { Insediamento, Sottomappa as Dati, sottomappaDi, Tribu } from "@/lib/data/sottomappe";
 
 const ZOOM_ARRIVO = 1.25; // zoom a cui si ferma la caduta tra le nuvole
@@ -152,9 +155,13 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
     viaggia("su", () => router.replace("/menu-principale/Mappa"), MAPPA_IMG);
   }
 
-  // Cade tra le nuvole e ricompare nel luogo scelto
+  const [partenza, setPartenza] = useState<Meta | null>(null); // viaggio da confermare
+  const qui = doveSiTrova(personaggioAttivo);
+
+  // Dopo la conferma paga il viaggio, cade tra le nuvole e ricompare nel luogo scelto
   function teletrasporta(m: Meta) {
-    viaggia("giu", () => { chiediTeletrasporto(m); router.replace("/menu-principale/Home"); });
+    setPartenza(null);
+    viaggia("giu", () => { chiediTeletrasporto(m, calcolaViaggio(qui ?? m, m).costo); router.replace("/menu-principale/Home"); });
   }
 
   const stileMappa = useAnimatedStyle(() => ({
@@ -162,6 +169,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
   }));
 
   const meta = scelto && visitato(scelto);
+  const arrivo = partenza && getLuogoById(luoghiVisibili().find((l) => l.nome === partenza.nome)?.id ?? regionePerNome(partenza.regione)?.id ?? "");
   const tribu = scelto && dati.tribu?.find((t) => t.nome === scelto.tribu);
 
   return (
@@ -208,7 +216,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
             <Text style={s.tipo}>{scelto.tipo}, {scelto.tribu ? `tribù ${scelto.tribu}` : regione}</Text>
             {tribu && <Text style={s.descr}>{tribu.descrizione}</Text>}
             {meta
-              ? <Pressable style={({ pressed }) => [s.teletrasporto, pressed && { opacity: 0.8 }]} onPress={() => teletrasporta(meta)} accessibilityRole="button">
+              ? <Pressable style={({ pressed }) => [s.teletrasporto, pressed && { opacity: 0.8 }]} onPress={() => setPartenza(meta)} accessibilityRole="button">
                   <Ionicons name="sparkles" size={18} color="#1A1205" />
                   <Text style={s.teletrasportoTxt}>Teletrasportati qui</Text>
                 </Pressable>
@@ -219,6 +227,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
           </Pressable>
         </View>
       )}
+      {partenza && <ConfermaViaggio nome={partenza.nome} luogo={arrivo ?? undefined} viaggio={calcolaViaggio(qui ?? partenza, partenza)} livello={personaggioAttivo?.livello ?? 1} argento={personaggioAttivo?.argento ?? 0} visitato conferma={() => teletrasporta(partenza)} annulla={() => setPartenza(null)} />}
     </View>
   );
 }

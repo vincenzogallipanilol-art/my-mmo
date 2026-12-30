@@ -17,7 +17,7 @@ const headInject = `
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Alysium">
+  <meta name="apple-mobile-web-app-title" content="Alyseum">
   <link rel="icon" type="image/png" href="${base}/icons/app-192.png">
   <link rel="apple-touch-icon" href="${base}/icons/app-192.png">
   <script>
@@ -51,7 +51,7 @@ function preparaPagine(cartella) {
     const pagina = fs.readFileSync(pieno, 'utf-8');
     if (pagina.includes('rel="manifest"')) continue;
     fs.writeFileSync(pieno, pagina.replace(/<meta name="viewport"[^>]*>/, senzaZoom)
-      .replace(/<title[^>]*>\s*<\/title>/, '<title data-rh="true">Alysium</title>').replace('</head>', headInject + '\n</head>'));
+      .replace(/<title[^>]*>\s*<\/title>/, '<title data-rh="true">Alyseum</title>').replace('</head>', headInject + '\n</head>'));
   }
 }
 preparaPagine(distDir);
@@ -68,8 +68,8 @@ console.log('✓ Icons copied to dist/icons/');
 
 // 3. Write manifest.json
 const manifest = {
-  name: 'Alysium - Cronache del Destino',
-  short_name: 'Alysium',
+  name: 'Alyseum - Cronache del Destino',
+  short_name: 'Alyseum',
   description: 'RPG browser game - esplora, combatti, commercia',
   id: `${base}/`,
   lang: 'it',

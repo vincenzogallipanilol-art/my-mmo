@@ -9,6 +9,7 @@ import { useAltezzaBarra } from "@/components/Condivisi/HeaderRPG";
 import { UpBar } from "@/components/UI/UpBar";
 import { AvvisiDrop, MAX_AVVISI, type Avviso } from "@/components/UI/AvvisiDrop";
 import { Bussola } from "@/components/UI/Bussola";
+import { Sociale } from "@/components/UI/Sociale";
 import { Stendardo } from "@/components/UI/Stendardo";
 import { Incontro, type FineIncontro } from "@/components/UI/Incontro";
 import { SchermataCaricamento } from "@/components/UI/SchermataCaricamento";
@@ -193,8 +194,8 @@ export default function Home() {
 
   // Tornando dalla mappa esegue il teletrasporto richiesto, solo verso un luogo già visitato
   useEffect(() => {
-    const meta = aSchermo && p ? prendiTeletrasporto() : null;
-    if (!meta || !visitatiRef.current.includes(meta.chiave)) return;
+    const richiesta = aSchermo && p ? prendiTeletrasporto() : null, meta = richiesta?.meta;
+    if (!richiesta || !meta || !visitatiRef.current.includes(meta.chiave)) return;
     const arrivo = { x: meta.x * UNITA, y: meta.y * UNITA };
     esploratore.azzera();
     setStendardi([]);
@@ -202,6 +203,8 @@ export default function Home() {
     doveRef.current = { loc_attuale: luogoAlPunto(arrivo.x, arrivo.y) ?? doveRef.current?.loc_attuale ?? p!.loc_attuale, posizione: { x: meta.x, y: meta.y } };
     setLuogoQui(doveRef.current.loc_attuale);
     daSpostare.current = true;
+    // Il costo del viaggio si salva insieme al nuovo posto
+    if (richiesta.costo) { raccoltoRef.current = { ...raccoltoRef.current, argento: raccoltoRef.current.argento - richiesta.costo }; setRaccolto(raccoltoRef.current); }
     if (comandiRef.current) comandiRef.current.teletrasporta(arrivo);
     else setPartenzaForzata(arrivo);
     salva.current();
@@ -275,9 +278,8 @@ export default function Home() {
       
       {/* Informazioni sotto la barra in alto: lasciano passare il tocco, così la leva si apre anche lì */}
       <View style={[s.informazioni, { top: sottoBarra }]} pointerEvents="none">
-      {/* In alto a sinistra quello che si trova, in alto a destra la bussola */}
+      {/* In alto a sinistra quello che si trova */}
       <AvvisiDrop avvisi={avvisi} togli={togliAvviso} />
-      <Bussola rotta={rottaRef} />
       {/* Nome del luogo in cui si entra */}
       {stendardi[0] && !incontro && mondoPronto === p.id && <Stendardo key={stendardi[0].n} insegna={stendardi[0]} fine={() => setStendardi((s) => s.slice(1))} />}
 
@@ -288,6 +290,12 @@ export default function Home() {
         vigPerc={calcolaPercVitale(p.vigore ?? 0, statTotali.vigore_max)} 
         manaPerc={calcolaPercVitale(p.mana ?? 0, statTotali.mana_max)} 
       />
+      </View>
+
+      {/* Parti che si toccano: bussola con legenda, chat e giocatori vicini */}
+      <View style={[s.informazioni, { top: sottoBarra }, incontro && { display: "none" }]} pointerEvents="box-none">
+        <Bussola rotta={rottaRef} />
+        <Sociale pgId={p.id} rotta={rottaRef} attivo={aSchermo} />
       </View>
     </View>
   );

@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Image, Platform, StyleSheet, Text, View } from "react-native";
+import { Animated, Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
 import { norm } from "@/src/schermo";
 import { STEMMI } from "@/lib/data/alyseum";
 import { ICONE_LUOGHI } from "@/lib/data/iconeMappa";
+import { LegendaBussola } from "@/components/UI/LegendaBussola";
 import { creaMinimappa, LATO_VISTO } from "@/lib/game/minimappa";
 import { gradiDi, luogoDaMostrare, scarto, segniVicini, territorioDavanti, type Rotta, type Segno } from "@/lib/game/rotta";
 
@@ -22,11 +23,12 @@ const NOMI = ["Nord", "Nord-Est", "Est", "Sud-Est", "Sud", "Sud-Ovest", "Ovest",
 
 type Dintorni = { verso: string | null; punto: number; segni: Segno[]; luogo: Segno | null };
 
-// Bussola quadrata: minimappa dei dintorni al centro, punti cardinali attorno, territorio e luogo vicino sotto
+// Bussola quadrata: minimappa dei dintorni al centro, punti cardinali attorno, territorio e luogo vicino sotto; toccandola si apre la legenda
 export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null> }) {
   const tela = useRef<HTMLCanvasElement>(null);
   const giro = useRef(new Animated.Value(0)).current;
   const [dintorni, setDintorni] = useState<Dintorni | null>(null);
+  const [legenda, setLegenda] = useState(false);
 
   // Segue l'eroe: ridisegna la minimappa, gira la freccia con dolcezza e ogni tanto ricontrolla cosa c'è attorno
   useEffect(() => {
@@ -59,6 +61,7 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
     return () => cancelAnimationFrame(fotogramma);
   }, []);
 
+  const nemici = dintorni?.segni.filter((q) => q.tipo === "nemico" && Math.max(Math.abs(q.dx), Math.abs(q.dy)) < LATO_VISTO / 2).length ?? 0;
   const luogo = dintorni?.luogo, punto = dintorni?.punto ?? -1;
   const meta = !dintorni ? "" : dintorni.verso ? `Verso ${dintorni.verso}` : "Verso il mare aperto";
   const vicino = !luogo ? "" : luogo.passi === 0 ? `Sei a ${luogo.nome}` : `${luogo.nome}, ${luogo.passi} ${luogo.passi === 1 ? "passo" : "passi"}`;
@@ -67,8 +70,11 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
   const cardinale = (i: number) => [s.cardinale, Math.abs(scarto(i * 45, punto * 45)) <= 45 && punto >= 0 && s.acceso];
 
   return (
-    <View style={s.bussola} pointerEvents="none" accessible accessibilityLabel={[NOMI[punto], meta, vicino].filter(Boolean).join(". ")}>
-      <Text style={cardinale(0)}>N</Text>
+    <>
+    {legenda && <LegendaBussola chiudi={() => setLegenda(false)} />}
+    <Pressable style={s.bussola} onPress={() => setLegenda(true)} accessibilityRole="button" accessibilityLabel={[NOMI[punto], meta, vicino, nemici ? `Nemici vicini: ${nemici}` : "", "Apri la legenda"].filter(Boolean).join(". ")}>
+      <Text style={[s.cardinale, s.nord]}>▲ N</Text>
+      <View style={s.aiuto}><Text style={s.aiutoTxt}>?</Text></View>
       <View style={s.centro}>
         <Text style={cardinale(6)}>O</Text>
         <View style={s.mappa}>
@@ -80,6 +86,7 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
               <Path d="M6 0.8 L10.4 11 L6 8.6 L1.6 11 Z" fill="#FFFFFF" stroke="#120E05" strokeWidth={1.2} strokeLinejoin="round" />
             </Svg>
           </Animated.View>
+          {nemici > 0 && <Text style={s.nemiciTxt}>{nemici} {nemici === 1 ? "nemico" : "nemici"}</Text>}
         </View>
         <Text style={cardinale(2)}>E</Text>
       </View>
@@ -88,7 +95,8 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
         <Text style={s.verso} numberOfLines={1}>{meta}</Text>
         <Text style={s.vicino} numberOfLines={1}>{vicino}</Text>
       </View>
-    </View>
+    </Pressable>
+    </>
   );
 }
 
@@ -113,6 +121,10 @@ const s = StyleSheet.create({
   centro:    { flexDirection: "row", alignItems: "center" },
   cardinale: { width: CORNICE, height: CORNICE, textAlign: "center", color: "#BDB6A6", fontSize: norm(9), lineHeight: CORNICE, fontWeight: "800" },
   acceso:    { color: P.GOLD_LT, fontSize: norm(11) },
+  nord:      { width: norm(40), color: P.GOLD_LT, fontSize: norm(11), fontWeight: "900" },
+  aiuto:     { position: "absolute", top: norm(2), right: norm(2), width: norm(15), height: norm(15), borderRadius: norm(8), backgroundColor: P.GOLD, alignItems: "center", justifyContent: "center", zIndex: 2 },
+  aiutoTxt:  { color: "#1A1206", fontSize: norm(10), lineHeight: norm(14), fontWeight: "900" },
+  nemiciTxt: { position: "absolute", left: norm(3), bottom: norm(2), color: "#FF8A7A", fontSize: norm(9), lineHeight: norm(12), fontWeight: "800", textShadowColor: "#000", textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } },
   mappa:     { width: MAPPA, height: MAPPA, overflow: "hidden", borderRadius: norm(3), outlineWidth: 1, outlineColor: "rgba(201,168,76,0.6)", outlineStyle: "solid" },
   segno:     { position: "absolute" },
   simbolo:   { textShadowColor: "#000", textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } },

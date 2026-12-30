@@ -119,8 +119,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
     let fotogramma = 0, precedente = 0, arretrato = 0, percorso = 0, avvisato = 0;
     let prima = { x: eroe.x, y: eroe.y };
 
-    // Segna il tasto come premuto
-    const handleKeyDown = (e: KeyboardEvent) => { keysRef.current[e.key.toLowerCase()] = true; };
+    // Segna il tasto come premuto, tranne mentre si scrive in un campo di testo
+    const handleKeyDown = (e: KeyboardEvent) => { if (!/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) keysRef.current[e.key.toLowerCase()] = true; };
     // Segna il tasto come rilasciato
     const handleKeyUp = (e: KeyboardEvent) => { keysRef.current[e.key.toLowerCase()] = false; };
     // Lascia tutti i tasti quando si cambia finestra, così l'eroe non continua da solo

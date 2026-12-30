@@ -87,13 +87,13 @@ export function creaEsploratore(entrato: (insegna: Insegna, meta?: Meta) => void
 }
 
 // ── Richiesta di teletrasporto: la mappa la lascia qui, il mondo la esegue appena torna a schermo ──
-let richiesta: Meta | null = null;
+let richiesta: { meta: Meta; costo: number } | null = null;
 
-// Chiede di spostare l'eroe in un luogo
-export function chiediTeletrasporto(meta: Meta) { richiesta = meta; }
+// Chiede di spostare l'eroe in un luogo, pagando il viaggio in argento
+export function chiediTeletrasporto(meta: Meta, costo: number = 0) { richiesta = { meta, costo }; }
 
 // Ritira la richiesta in attesa, se c'è
-export function prendiTeletrasporto(): Meta | null {
+export function prendiTeletrasporto(): { meta: Meta; costo: number } | null {
   const r = richiesta;
   richiesta = null;
   return r;
