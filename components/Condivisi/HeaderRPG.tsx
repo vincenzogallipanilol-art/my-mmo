@@ -11,8 +11,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
 import { eliminaPersonaggio } from "@/lib/personaggi";
 import { leggiRaccolta } from "@/lib/supabase";
-import { RARITA_COLOR, ITEMS, Item, getCategoriaIcon } from "@/lib/data/items";
-import { calcolaExpPerc, calcolaExpMax } from "@/components/Condivisi/Formulario";
+import { RARITA_COLOR, ITEMS, Item, getIconaItem } from "@/lib/data/items";
+import { calcolaExpPerc, calcolaExpMax, calcolaStatTotali } from "@/components/Condivisi/Formulario";
 import { ConfirmPopUp } from "@/components/Condivisi/Pop-Up";
 import { getRotazioneNpc, trovaNpcPerItem, type RotazioneNpc } from "@/lib/data/npcRotazione";
 import { NPCS } from "@/lib/data/Npc";
@@ -146,6 +146,7 @@ export default function HeaderRPG() {
   };
 
   const livelloAttuale = p.livello || 1;
+  const statTotali = calcolaStatTotali(p);
 
   // Calcola la percentuale EXP usando Formulario — coerente con checkLevelUp
   const expMax = (p.expMax ?? 0) > 0 ? p.expMax! : calcolaExpMax(livelloAttuale);
@@ -403,7 +404,7 @@ export default function HeaderRPG() {
                           activeOpacity={0.75}
                         >
                           <View style={[ss.rarityIndicator, { backgroundColor: colorRarity }]} />
-                          <Text style={ss.itemEmoji}>{getCategoriaIcon(catVal)}</Text>
+                          <Text style={ss.itemEmoji}>{getIconaItem({ nome: nomeVal, categoria: catVal })}</Text>
                           <View style={{ flex: 1 }}>
                             <Text style={[ss.itemName, { color: colorRarity }]} numberOfLines={1}>{nomeVal}</Text>
                             <Text style={[ss.itemRarita, { color: colorRarity }]}>
@@ -439,7 +440,7 @@ export default function HeaderRPG() {
               return (
                 <View style={ss.itemDetailCard}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: norm(12), marginBottom: norm(10) }}>
-                    <Text style={{ fontSize: norm(32) }}>{getCategoriaIcon(catVal)}</Text>
+                    <Text style={{ fontSize: norm(32) }}>{getIconaItem({ nome: nomeVal, categoria: catVal })}</Text>
                     <View style={{ flex: 1 }}>
                       <Text style={[ss.itemName, { fontSize: norm(14), color: colorRarity }]}>{nomeVal}</Text>
                       <Text style={[ss.itemRarita, { color: colorRarity }]}>{raritaVal.toUpperCase()}</Text>
@@ -516,14 +517,14 @@ export default function HeaderRPG() {
               </View>
 
               {/* — Sezione Stats Base — */}
-              <Text style={si.sectionLabel}>⚔️ STATISTICHE BASE</Text>
+              <Text style={si.sectionLabel}>⚔️ STATISTICHE</Text>
               <View style={si.statsGrid}>
                 {[
-                  { k: "FOR", v: p.for ?? 0,  color: "#E74C3C" },
-                  { k: "INT", v: p.int ?? 0,  color: "#3498DB" },
-                  { k: "VEL", v: p.vel ?? 0,  color: "#2ECC71" },
-                  { k: "COS", v: p.cos ?? 0,  color: "#E67E22" },
-                  { k: "LUK", v: p.luk ?? 0,  color: "#9B59B6" },
+                  { k: "FOR", v: statTotali.for,  color: "#E74C3C" },
+                  { k: "INT", v: statTotali.int,  color: "#3498DB" },
+                  { k: "VEL", v: statTotali.vel,  color: "#2ECC71" },
+                  { k: "COS", v: statTotali.cos,  color: "#E67E22" },
+                  { k: "LUK", v: statTotali.luk,  color: "#9B59B6" },
                 ].map(({ k, v, color }) => (
                   <View key={k} style={si.statPill}>
                     <Text style={[si.statPillKey, { color }]}>{k}</Text>

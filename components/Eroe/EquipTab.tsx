@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { Personaggio } from "@/lib/personaggi";
-import { ITEMS, RARITA_COLOR, SLOT_MAP, getCategoriaIcon } from "@/lib/data/items";
+import { ITEMS, RARITA_COLOR, SLOT_MAP, getIconaItem } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import { getRazzaById } from "@/lib/data/razze";
 import { formatBonus } from "@/components/Condivisi/Formulario";
@@ -107,7 +107,7 @@ export default function EquipTab({
               activeOpacity={0.75}
             >
               <View style={[eq.iconBox, item ? { backgroundColor: rc + "22" } : {}]}>
-                <Text style={eq.slotIcon}>{item ? getCategoriaIcon(item.categoria) : sl.icon}</Text>
+                <Text style={eq.slotIcon}>{item ? getIconaItem(item) : sl.icon}</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={eq.slotLabel}>{sl.label}</Text>

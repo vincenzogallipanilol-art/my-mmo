@@ -5,6 +5,8 @@ import {
   Inter_700Bold,
   useFonts,
 } from "@expo-google-fonts/inter";
+import { Ionicons } from "@expo/vector-icons";
+import Head from "expo-router/head";
 import { router, Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { Asset } from "expo-asset";
@@ -71,6 +73,8 @@ export default function RootLayout() {
     Inter_700Bold,
   });
 
+  useFonts(Ionicons.font); // icone scaricate subito, senza far aspettare l'avvio
+
   const [imageLoaded, setImageLoaded] = useState(false);
 
   useEffect(() => {
@@ -107,6 +111,7 @@ export default function RootLayout() {
     <ErrorBoundary>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <AuthProvider>
+          <Head><title>Alysium</title></Head>
           <RootLayoutNav />
         </AuthProvider>
       </GestureHandlerRootView>
