@@ -58,7 +58,7 @@ export class Player {
     this.y = y;
     this.width = 24;
     this.height = 24;
-    this.speed = 2.6;
+    this.speed = 2.47;
     this.vx = 0;
     this.vy = 0;
 
