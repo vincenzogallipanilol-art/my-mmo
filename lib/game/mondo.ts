@@ -14,6 +14,7 @@ export const CASELLA_PX = 56;                 // pixel disegnati per casella: st
 export const GRANA = CASELLA_PX / TILE_SIZE;  // pixel disegnati per ogni unità del mondo
 export const ZONA = 16;                       // caselle per lato di una zona
 const ZONE_IN_MEMORIA = 160;
+const NEMICI_PER_ZONA = 0.1;                  // probabilità che una zona abbia un nemico: 75% in meno di prima (0.4)
 
 // Un elemento della mappa: tipo, variante e punto d'appoggio in pixel disegnati
 export type Oggetto = { tipo: Tipo; variante: number; x: number; y: number };
@@ -190,7 +191,7 @@ function creaZona(zc: number, zr: number): Zona {
   // Qualche nemico lontano dalle piazze: draugr nelle terre fredde e nelle paludi, banditi altrove
   sfuma(C0 + ZONA / 2, R0 + ZONA / 2, pesi);
   const bioma = pesi.indexOf(Math.max(...pesi)), freddo = [2, 9, 10, 11, 12].includes(bioma);
-  if (a() < 0.4) for (let prova = 0; prova < 6; prova++) {
+  if (a() < NEMICI_PER_ZONA) for (let prova = 0; prova < 6; prova++) {
     const r = Math.floor(a() * ZONA), c = Math.floor(a() * ZONA);
     if (!libera(r, c) || insediamentoVicino(C0 + c, R0 + r)) continue;
     tane.push({ x: (C0 + c + 0.5) * TILE_SIZE, y: (R0 + r + 0.5) * TILE_SIZE, tipo: freddo ? "draugr" : "bandit" });

@@ -23,12 +23,13 @@ type Punto = { x: number; y: number }; // in caselle del mondo
 export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void };
 // Fotografie del mondo al momento dell'incontro: con e senza i due personaggi
 export type Fotografie = { piena: string; vuota: string };
-type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; comandi?: React.MutableRefObject<Comandi | null>; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onPronto?: () => void };
+type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; esausto?: boolean; comandi?: React.MutableRefObject<Comandi | null>; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onPronto?: () => void };
 
 // Mondo di gioco con la leva di movimento, messa dove ha scelto il giocatore nel menu;
 // senza scelta sta al centro in verticale e a sinistra in orizzontale.
-// Accanto alla leva compare il pulsante per interagire con chi è vicino; "fermo" blocca il mondo durante un incontro
-export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, comandi, onIncontro, onPronto }: Props) {
+// Accanto alla leva compare il pulsante per interagire con chi è vicino; "fermo" blocca il mondo durante un incontro;
+// "esausto" dice che l'eroe è senza HP: i nemici lo lasciano stare
+export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, esausto = false, comandi, onIncontro, onPronto }: Props) {
   const orizzontale = useOrizzontale();
   const scelta = posizioneController.usa();
   const posizione = scelta !== "auto" ? scelta : orizzontale ? "sinistra" : "centro";
@@ -51,6 +52,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   const scattaRef = useRef<Soggetto | null>(null);             // incontro richiesto: al prossimo disegno si fotografa il mondo
   const fermoRef = useRef(fermo);
   fermoRef.current = fermo;
+  const esaustoRef = useRef(esausto);
+  esaustoRef.current = esausto;
   const onIncontroRef = useRef(onIncontro);
   onIncontroRef.current = onIncontro;
 
@@ -178,9 +181,14 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       vista?.disegna(ora, qui, figure, (ctx, x, piedi) => eroeRef.current?.disegna(ctx, x, piedi, stato));
       if (!disegnato) { disegnato = true; onPronto?.(); }
       cercaVicino();
+      if (esaustoRef.current) engine.daiTregua(60);
+      // Un nemico che raggiunge l'eroe fa partire l'incontro da solo
+      const assalitore = scattaRef.current ? null : engine.assalitore();
+      if (assalitore) { rilasciaLeva(); scattaRef.current = assalitore; }
       const soggetto = scattaRef.current;
       if (!soggetto) return;
       scattaRef.current = null;
+      engine.daiTregua();
       eroe.vx = eroe.vy = 0;
       const piena = fotografa();
       vista?.disegna(ora, qui, figure.filter((f) => f !== soggetto), null);
