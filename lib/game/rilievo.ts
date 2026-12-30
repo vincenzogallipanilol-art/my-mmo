@@ -135,9 +135,12 @@ export function profondita(x: number, y: number): number {
   const fiume = dentroLinea(FIUMI, x, y);
   if (fiume.q > -1.5) {
     // I fiumi grandi sono profondi al centro, tranne nei guadi
-    const guado = fiume.l < 3 || macchie(x, y, 22, 209) > 0.52;
+    const guado = fiume.l < 3 || macchie(x, y, 22, 209) > 0.46;
     p = Math.max(p, Math.min(guado ? 0.17 : 0.6, fiume.q * (fiume.q > 0 ? 0.8 : 0.35)));
   }
+  // Le piazze restano sempre all'asciutto: coste e fiumi si fermano al loro bordo
+  const e = insediamentoVicino(x, y);
+  if (e) p = Math.min(p, -0.25 + Math.max(0, -nellaPiazza(e, x, y) - 0.6) * 0.3);
   return p;
 }
 
