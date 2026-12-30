@@ -1,16 +1,23 @@
 import { Player } from './player';
 import { Enemy } from './enemy';
+import { abitantiVicino, type Abitante } from './abitanti';
 import { casella, TILE_SIZE, zona, ZONA } from './mondo';
 import { MAP_COLS, MAP_ROWS } from './rilievo';
 
 export { TILE_SIZE, MAP_COLS, MAP_ROWS };
 
 const RAGGIO_NEMICI = 2; // zone attorno all'eroe in cui i nemici sono presenti
+const INGOMBRO = 25;     // distanza minima tra due corpi, in unità del mondo: non ci si passa attraverso
+const A_PORTATA = 62;    // distanza entro cui si può interagire
+const ARRETRA = 90;      // quanto ci si allontana dopo una fuga
+
+export type Soggetto = Enemy | Abitante;
 
 // Motore del mondo: eroe, nemici vicini e collisioni su tutta la mappa di Alyseum
 export class GameEngine {
   player: Player;
   enemies: Enemy[] = [];
+  abitanti: Abitante[] = [];
   private branchi = new Map<string, Enemy[]>();
   private zonaEroe = '';
 
@@ -35,7 +42,47 @@ export class GameEngine {
     return [[left, top], [right, top], [left, bottom], [right, bottom]].some(([c, r]) => casella(c, r) % 2 === 1);
   }
 
-  // Tiene in gioco solo i nemici delle zone attorno all'eroe
+  // Dice se andando in quel punto si finisce addosso a qualcuno; chi è già troppo vicino può solo allontanarsi
+  private addosso(x: number, y: number, daX: number, daY: number, corpi: { x: number; y: number }[]): boolean {
+    return corpi.some((q) => {
+      const dopo = Math.hypot(q.x - x, q.y - y);
+      return dopo < INGOMBRO && dopo < Math.hypot(q.x - daX, q.y - daY);
+    });
+  }
+
+  // Dice se l'eroe può stare in quel punto: niente ostacoli, NPC o nemici
+  private libero = (x: number, y: number): boolean =>
+    !this.checkTileCollision(x, y) && !this.addosso(x, y, this.player.x, this.player.y, this.abitanti) && !this.addosso(x, y, this.player.x, this.player.y, this.enemies);
+
+  // Trova l'NPC o il nemico più vicino con cui si può interagire
+  vicino(): Soggetto | null {
+    let scelto: Soggetto | null = null, minima = A_PORTATA;
+    for (const q of [...this.abitanti, ...this.enemies]) {
+      const d = Math.hypot(q.x - this.player.x, q.y - this.player.y);
+      if (d < minima) { minima = d; scelto = q; }
+    }
+    return scelto;
+  }
+
+  // Toglie dal mondo un nemico sconfitto o convinto ad andarsene
+  togli(nemico: Soggetto) {
+    for (const [k, branco] of this.branchi) this.branchi.set(k, branco.filter((e) => e !== nemico));
+    this.enemies = [...this.branchi.values()].flat();
+  }
+
+  // Fa arretrare l'eroe da qualcuno, fin dove trova spazio
+  allontana(da: Soggetto) {
+    const p = this.player, dx = p.x - da.x, dy = p.y - da.y, n = Math.hypot(dx, dy) || 1;
+    p.vx = p.vy = 0;
+    for (let k = 0; k < ARRETRA; k += 2) {
+      const x = p.x + (dx / n) * 2, y = p.y + (dy / n) * 2;
+      if (this.libero(x, p.y)) p.x = x;
+      if (this.libero(p.x, y)) p.y = y;
+    }
+    p.dirX = dx / n; p.dirY = dy / n;
+  }
+
+  // Tiene in gioco solo NPC e nemici delle zone attorno all'eroe
   private chiamaNemici() {
     const zc = Math.floor(this.player.x / TILE_SIZE / ZONA), zr = Math.floor(this.player.y / TILE_SIZE / ZONA), qui = zc + ',' + zr;
     if (qui === this.zonaEroe) return;
@@ -47,6 +94,7 @@ export class GameEngine {
     }
     this.branchi = vicini;
     this.enemies = [...vicini.values()].flat();
+    this.abitanti = abitantiVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE);
   }
 
   // Fa avanzare il mondo di un passo: la leva dà direzione e velocità (da -1 a 1), i tasti vanno sempre al massimo
@@ -61,9 +109,11 @@ export class GameEngine {
 
     // Oltre 1 riduce, così in diagonale non si corre più veloci
     const len = Math.max(1, Math.hypot(dx, dy));
-    this.player.muovi(dx / len, dy / len, (x, y) => !this.checkTileCollision(x, y));
+    this.player.muovi(dx / len, dy / len, this.libero);
 
     this.chiamaNemici();
-    this.enemies.forEach((enemy) => enemy.update(this.checkTileCollision));
+    // Anche i nemici si fermano davanti all'eroe e agli NPC
+    const corpi = [this.player, ...this.abitanti];
+    this.enemies.forEach((enemy) => enemy.update((x, y, w, h) => this.checkTileCollision(x, y, w, h) || this.addosso(x, y, enemy.x, enemy.y, corpi)));
   }
 }

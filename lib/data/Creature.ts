@@ -35,6 +35,15 @@ function toCreatura(r: Razza): CreaturaBattaglia {
 }
 
 // ─────────────────────────────────────────────────────────────
+// NEMICI DEL MONDO — quelli che si incontrano camminando
+// ─────────────────────────────────────────────────────────────
+
+export const NEMICI_MONDO: CreaturaBattaglia[] = [
+  { nome: "Bandito",         emoji: "🗡️", hp_max: 45, mana_max: 0,  vigore_max: 50, forza: 7, costituzione: 5, velocita: 9, luk: 5 },
+  { nome: "Draugr Inquieto", emoji: "💀", hp_max: 80, mana_max: 10, vigore_max: 60, forza: 9, costituzione: 7, velocita: 5, luk: 3 },
+];
+
+// ─────────────────────────────────────────────────────────────
 // QUERY
 // ─────────────────────────────────────────────────────────────
 
@@ -125,6 +134,8 @@ export function getCreaturaBoss(lv: number): CreaturaBattaglia {
  * Se il nome non corrisponde a nessuna razza NPC, ritorna una creatura generica.
  */
 export function getCreaturaByNome(nome: string): CreaturaBattaglia {
+  const delMondo = NEMICI_MONDO.find((n) => n.nome === nome);
+  if (delMondo) return delMondo;
   const found = RAZZE.find((r) => (r.tipo === "Nemico" || r.tipo === "Animale") && r.nome === nome);
   if (found) return toCreatura(found);
 

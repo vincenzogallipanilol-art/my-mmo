@@ -1,11 +1,12 @@
-import React, { useRef, useEffect } from 'react';
-import { Platform, View, StyleSheet, PanResponder, Animated } from 'react-native';
+import React, { useRef, useEffect, useState } from 'react';
+import { Platform, Pressable, Text, View, StyleSheet, PanResponder, Animated } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { P } from "@/src/theme";
 import { useOrizzontale } from "@/src/schermo";
 import { posizioneController } from "@/src/preferenze";
 import type { Aspetto, Specie } from '../../lib/data/aspetto';
 import { creaEroe } from '../../lib/game/eroe';
-import { GameEngine, TILE_SIZE } from '../../lib/game/engine';
+import { GameEngine, TILE_SIZE, type Soggetto } from '../../lib/game/engine';
 import { creaVista, type Vista } from '../../lib/game/vista';
 import type { Rotta } from '../../lib/game/rotta';
 
@@ -15,13 +16,19 @@ const CORSA_LEVA = 30;          // quanto si sposta al massimo il pomello dal ce
 const ZONA_MORTA = 6;           // sotto questa distanza la leva è considerata ferma
 const PASSO_MS = 1000 / 60;     // durata di un aggiornamento: stessa velocità su ogni schermo
 const AVVISO_POSIZIONE = 500;   // ogni quanti millisecondi si comunica dove si trova l'eroe
+const RIDUCI_FOTO = 0.6;        // misura della fotografia del mondo usata come sfondo degli incontri
 
 type Punto = { x: number; y: number }; // in caselle del mondo
-type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto };
+// Azioni che le altre schermate possono chiedere al mondo
+export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void };
+// Fotografie del mondo al momento dell'incontro: con e senza i due personaggi
+export type Fotografie = { piena: string; vuota: string };
+type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; comandi?: React.MutableRefObject<Comandi | null>; onIncontro?: (s: Soggetto, foto: Fotografie) => void };
 
 // Mondo di gioco con la leva di movimento, messa dove ha scelto il giocatore nel menu;
-// senza scelta sta al centro in verticale e a sinistra in orizzontale
-export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto }: Props) {
+// senza scelta sta al centro in verticale e a sinistra in orizzontale.
+// Accanto alla leva compare il pulsante per interagire con chi è vicino; "fermo" blocca il mondo durante un incontro
+export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, comandi, onIncontro }: Props) {
   const orizzontale = useOrizzontale();
   const scelta = posizioneController.usa();
   const posizione = scelta !== "auto" ? scelta : orizzontale ? "sinistra" : "centro";
@@ -38,6 +45,14 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   onPassoRef.current = onPasso;
   const onPosizioneRef = useRef(onPosizione);
   onPosizioneRef.current = onPosizione;
+
+  const [vicino, setVicino] = useState<Soggetto | null>(null); // con chi si può interagire adesso
+  const vicinoRef = useRef<Soggetto | null>(null);
+  const scattaRef = useRef<Soggetto | null>(null);             // incontro richiesto: al prossimo disegno si fotografa il mondo
+  const fermoRef = useRef(fermo);
+  fermoRef.current = fermo;
+  const onIncontroRef = useRef(onIncontro);
+  onIncontroRef.current = onIncontro;
 
   // Posizione del pomello rispetto al centro della leva
   const knobAnim = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
@@ -127,8 +142,30 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       onPosizioneRef.current({ x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE });
     };
 
+    // Copia il mondo disegnato in un'immagine più piccola
+    const fotografa = (): string => {
+      const foto = document.createElement('canvas');
+      foto.width = Math.max(1, Math.round(canvas.width * RIDUCI_FOTO));
+      foto.height = Math.max(1, Math.round(canvas.height * RIDUCI_FOTO));
+      foto.getContext('2d')?.drawImage(canvas, 0, 0, foto.width, foto.height);
+      return foto.toDataURL('image/jpeg', 0.85);
+    };
+
+    // Segnala quando cambia chi è a portata
+    const cercaVicino = () => {
+      const s = engine.vicino();
+      if (s === vicinoRef.current) return;
+      vicinoRef.current = s;
+      setVicino(s);
+    };
+
+    if (comandi) comandi.current = { togli: (s) => engine.togli(s), allontana: (s) => engine.allontana(s) };
+
     // Ciclo di gioco: recupera il tempo passato e ridisegna, con l'eroe a metà strada tra due aggiornamenti
     const render = (ora: number) => {
+      fotogramma = requestAnimationFrame(render);
+      // Durante un incontro il mondo resta fermo
+      if (fermoRef.current) { precedente = ora; arretrato = 0; prima = { x: eroe.x, y: eroe.y }; return; }
       arretrato = Math.min(arretrato + (precedente ? ora - precedente : 0), 100);
       precedente = ora;
       while (arretrato >= PASSO_MS) { aggiorna(); arretrato -= PASSO_MS; }
@@ -136,13 +173,24 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       rotta.current = { x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE, dirX: eroe.dirX, dirY: eroe.dirY, nemici: engine.enemies };
       const k = arretrato / PASSO_MS, stato = { vx: eroe.vx, vy: eroe.vy, dirX: eroe.dirX, dirY: eroe.dirY, tempoMs: ora };
       const qui = { x: prima.x + (eroe.x - prima.x) * k, y: prima.y + (eroe.y - prima.y) * k + eroe.height / 2 };
-      vista?.disegna(ora, qui, engine.enemies, (ctx, x, piedi) => eroeRef.current?.disegna(ctx, x, piedi, stato));
-      fotogramma = requestAnimationFrame(render);
+      const figure = [...engine.abitanti, ...engine.enemies];
+      vista?.disegna(ora, qui, figure, (ctx, x, piedi) => eroeRef.current?.disegna(ctx, x, piedi, stato));
+      cercaVicino();
+      const soggetto = scattaRef.current;
+      if (!soggetto) return;
+      scattaRef.current = null;
+      eroe.vx = eroe.vy = 0;
+      const piena = fotografa();
+      vista?.disegna(ora, qui, figure.filter((f) => f !== soggetto), null);
+      const vuota = fotografa();
+      vista?.disegna(ora, qui, figure, (ctx, x, piedi) => eroeRef.current?.disegna(ctx, x, piedi, stato));
+      onIncontroRef.current?.(soggetto, { piena, vuota });
     };
     fotogramma = requestAnimationFrame(render);
 
     return () => {
       cancelAnimationFrame(fotogramma);
+      if (comandi) comandi.current = null;
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', lasciaTasti);
@@ -151,19 +199,37 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
     };
   }, []);
 
+  const nemico = !!vicino && !('scheda' in vicino);
+  const nome = !vicino ? '' : 'scheda' in vicino ? vicino.scheda.nome : vicino.name;
+
   return (
     <View style={styles.mondo}>
       <canvas id="gameCanvas" ref={canvasRef} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }} />
 
       {/* Leva di movimento in tutte le direzioni */}
+      <View style={[styles.joystickContainer, orizzontale && styles.joystickOrizzontale, styles[posizione]]} pointerEvents="box-none">
       <View
         ref={baseRef}
-        style={[styles.joystickContainer, orizzontale && styles.joystickOrizzontale, styles[posizione], Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as object) : null]}
+        style={[Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as object) : null]}
         {...panResponder.panHandlers}
       >
         <View style={styles.joystickBase}>
           <Animated.View style={[styles.joystickKnob, { transform: knobAnim.getTranslateTransform() }]} />
         </View>
+      </View>
+
+      {/* Pulsante per interagire, in alto a destra della leva: compare solo vicino a qualcuno */}
+      {vicino && !fermo && (
+        <Pressable
+          onPress={() => { rilasciaLeva(); scattaRef.current = vicino; }}
+          accessibilityRole="button"
+          accessibilityLabel={nemico ? `Affronta ${nome}` : `Parla con ${nome}`}
+          style={({ pressed }) => [styles.interagisci, posizione === 'destra' && styles.interagisciBordo, nemico && styles.interagisciNemico, pressed && { opacity: 0.75 }]}
+        >
+          <Ionicons name={nemico ? 'alert' : 'chatbubble-ellipses'} size={26} color={nemico ? '#FFFFFF' : '#1A1206'} />
+          <Text style={[styles.interagisciNome, posizione === 'destra' && styles.interagisciNomeBordo]} numberOfLines={1}>{nome}</Text>
+        </Pressable>
+      )}
       </View>
     </View>
   );
@@ -191,6 +257,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  interagisci: {
+    position: 'absolute',
+    top: -34,
+    left: 92,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: GOLD,
+    borderWidth: 2,
+    borderColor: '#FFF1C9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  interagisciBordo: { top: -64, left: 54 },
+  interagisciNemico: { backgroundColor: '#A32A2A', borderColor: '#FFB3A8' },
+  interagisciNome: {
+    position: 'absolute',
+    bottom: 56,
+    left: -50,
+    width: 150,
+    maxWidth: 150,
+    textAlign: 'center',
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+    textShadowColor: '#000000',
+    textShadowRadius: 4,
+    textShadowOffset: { width: 0, height: 1 },
+  },
+  interagisciNomeBordo: { left: -98, textAlign: 'right' },
   joystickKnob: {
     width: 40,
     height: 40,

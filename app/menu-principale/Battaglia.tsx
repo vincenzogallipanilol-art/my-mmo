@@ -166,7 +166,7 @@ export default function Battaglia() {
   const orizzontale = useOrizzontale();
   const insets = useSafeAreaInsets();
   const { personaggio, aggiornaStat } = useAuth();
-  const { nome, torneo: torneoParam, boss: bossParam, boss_lv: bossLvParam } = useLocalSearchParams<{ nome: string; torneo?: string; boss?: string; boss_lv?: string }>();
+  const { nome, torneo: torneoParam, boss: bossParam, boss_lv: bossLvParam, scontro } = useLocalSearchParams<{ nome: string; torneo?: string; boss?: string; boss_lv?: string; scontro?: string }>();
   const isTorneo = torneoParam === "true";
   const isBoss   = bossParam   === "true";
   const bossLvCombat = parseInt(bossLvParam ?? "1", 10);
@@ -214,7 +214,7 @@ export default function Battaglia() {
   // ── CALCOLO STATISTICHE TOTALI (BASE + EQUIP) ──
   const statTotali = p ? calcolaStatTotali(p) : null;
 
-  // ── Reset completo quando cambia il nemico (nome PvE o livello boss) ──
+  // ── Reset completo quando cambia il nemico (nome PvE o livello boss) o inizia un nuovo scontro nel mondo ──
   useEffect(() => {
     nemicoHpRef.current = creatura.hp_max;
     setNemicoHp(creatura.hp_max);
@@ -230,9 +230,9 @@ export default function Battaglia() {
     setAbilitaUsata(false);
     setTurnCount(0);
     dannoTot.current = 0;
-  }, [nome, bossLvParam]);
+  }, [nome, bossLvParam, scontro]);
 
-  // ── Al mount: determina chi attacca per primo in base alla velocità ──
+  // ── All'inizio di ogni scontro: determina chi attacca per primo in base alla velocità ──
   useEffect(() => {
     if (!p || !statTotali) return;
     if (creatura.velocita > statTotali.vel) {
@@ -241,7 +241,7 @@ export default function Battaglia() {
     } else {
       addLog(`⚔️ Inizi tu (VEL ${statTotali.vel} ≥ ${creatura.velocita}). Attacca!`);
     }
-  }, []);
+  }, [scontro]);
 
   // Sync ref per evitare stale closure nel loop auto
   useEffect(() => { autoModeRef.current = autoMode; }, [autoMode]);
