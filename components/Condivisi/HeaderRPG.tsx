@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 export const APP_VERSION = "1.00.00";
 import {
@@ -16,6 +16,7 @@ import { calcolaExpPerc, calcolaExpMax } from "@/components/Condivisi/Formulario
 import { ConfirmPopUp } from "@/components/Condivisi/Pop-Up";
 import { getRotazioneNpc, trovaNpcPerItem, type RotazioneNpc } from "@/lib/data/npcRotazione";
 import { NPCS } from "@/lib/data/Npc";
+import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { norm, useOrizzontale } from "@/src/schermo";
 import { cambiaRotazione, useSceltaOrizzontale } from "@/src/rotazione";
 import { DueColonne, FinestraScorrevole, Griglia } from "@/components/UI/Adattivi";
@@ -55,10 +56,17 @@ export default function HeaderRPG() {
   const [indagaResult,   setIndagaResult]   = useState<string | null>(null);
   const [indagaLoading,  setIndagaLoading]  = useState(false);
 
+  const [, setLuoghiPronti] = useState(false);
+
+  // Carica i luoghi, per mostrare il nome di quello attuale
+  useEffect(() => { fetchMappaFromSupabase().then(() => setLuoghiPronti(true)); }, []);
+
   const sceltaOrizzontale = useSceltaOrizzontale();
   const [rotazioneNegata, setRotazioneNegata] = useState(false);
 
   if (!p) return null;
+
+  const luogo = getLuogoById(p.loc_attuale);
 
   // Gira il gioco in orizzontale o in verticale; se il dispositivo non lo permette lo scrive nel menu
   const giraSchermo = async () => {
@@ -184,7 +192,7 @@ export default function HeaderRPG() {
           </View>
         </TouchableOpacity>
 
-        {/* CENTRO: livello ed esperienza sopra la barra, nome sotto */}
+        {/* CENTRO: livello ed esperienza sopra la barra, luogo attuale sotto (verde = zona sicura, rosso = pericolosa) */}
         <View style={s.centro}>
           <Text style={s.lvLabel} numberOfLines={1}>
             LIV. {livelloAttuale}
@@ -195,7 +203,10 @@ export default function HeaderRPG() {
               <View style={s.expGlow} />
             </View>
           </View>
-          <Text style={s.charName} numberOfLines={1}>{p.nome ?? "Eroe"}</Text>
+          <View style={s.luogo} accessible accessibilityLabel={luogo ? `${luogo.nome}, ${luogo.safe_zone ? "zona sicura" : "zona pericolosa"}` : undefined}>
+            {luogo && <View style={[s.puntoZona, { backgroundColor: luogo.safe_zone ? "#2ECC71" : ROSSO }]} />}
+            <Text style={s.luogoTxt} numberOfLines={1}>{luogo?.nome ?? " "}</Text>
+          </View>
         </View>
 
         {/* DESTRA: Avatar personaggio */}
@@ -620,7 +631,9 @@ const s = StyleSheet.create({
   avatarEmoji:  { fontSize: norm(14) },
   lvLabel:      { color: GOLD, fontSize: norm(11), lineHeight: norm(13), fontWeight: "900", letterSpacing: 0.8, textAlign: "center" },
   expNumber:    { color: PLAT, fontSize: norm(10), fontWeight: "700", letterSpacing: 0.3 },
-  charName:     { color: "#9A9AB0", fontSize: norm(9), lineHeight: norm(11), fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "center" },
+  luogo:        { flexDirection: "row", alignItems: "center", gap: norm(5), maxWidth: "100%" },
+  puntoZona:    { width: norm(6), height: norm(6), borderRadius: norm(3) },
+  luogoTxt:     { color: PLAT, fontSize: norm(11), lineHeight: norm(13), fontWeight: "700", letterSpacing: 0.3, flexShrink: 1 },
   expTrack: {
     width: "100%", height: norm(6), backgroundColor: "#090A0E", borderRadius: norm(3), overflow: "hidden",
     borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
