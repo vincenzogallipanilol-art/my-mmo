@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 import { EquipSlots, EQUIP_VUOTO, ItemInventario } from "./data/items";
+import type { Aspetto } from "./data/aspetto";
 
 export type Personaggio = {
   id: string;
@@ -7,6 +8,7 @@ export type Personaggio = {
   nome: string;
   id_razza: string;
   nome_razza: string;
+  aspetto?: Aspetto;        // scelte del menu di creazione; assente nei personaggi creati prima
   loc_attuale: string;
   livello: number;
   exp: number;
@@ -253,7 +255,8 @@ export function nuovoPersonaggioBase(
     id: string; nome: string; hp: number; mana: number; vigore: number;
     carico: number; for: number; int: number; vel: number; cos: number;
     luk: number; loc_nascita: string; abilita: [string, string, string];
-  }
+  },
+  aspetto?: Aspetto
 ): Personaggio {
   const now = Date.now();
   const id = now.toString() + Math.random().toString(36).substr(2, 9);
@@ -263,6 +266,7 @@ export function nuovoPersonaggioBase(
     nome,
     id_razza: razza.id,
     nome_razza: razza.nome,
+    ...(aspetto ? { aspetto } : {}),
     loc_attuale: razza.loc_nascita,
     livello: 1,
     exp: 0,
