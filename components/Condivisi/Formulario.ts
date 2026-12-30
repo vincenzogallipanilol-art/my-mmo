@@ -276,6 +276,22 @@ export type LootVittoria = {
 const EXP_BASE_VITTORIA = 50;
 
 /**
+ * Elenca gli oggetti che il giocatore può trovare: livello_min <= livello giocatore + 10.
+ * Esclude consumabili e oggetti da zaino (non equipaggiabili), e i vestiti iniziali.
+ * Usata in generaLoot e nei drop camminando (lib/data/drop.ts).
+ */
+export function itemTrovabili(livelloGiocatore: number): Item[] {
+  return ITEMS.filter(
+    (i) =>
+      !i.iniziale &&
+      i.livello_min <= livelloGiocatore + 10 &&
+      i.slot_equip !== "SLOT_CONSUMABILE" &&
+      i.slot_equip !== "SLOT_MAGIA" &&
+      i.slot_equip !== "SLOT_ZAINO"
+  );
+}
+
+/**
  * Genera il loot di vittoria proporzionale al livello del giocatore.
  * - EXP e valute scalano con il livello (+8% per livello sopra il 1).
  * - Gli item droppabili sono casuali, limitati a livello_min <= livelloGiocatore + 10.
@@ -298,17 +314,7 @@ export function generaLoot(
   // Bonus argento scalato per livello (+2 argento per livello sopra il 1)
   const argentoExtra = Math.floor((Math.max(1, livelloGiocatore) - 1) * 2);
 
-  // Filtro item: solo item con livello_min <= livello giocatore + 10
-  // Esclude consumabili e oggetti da zaino (non equipaggiabili), e i vestiti iniziali
-  const livelloCap = livelloGiocatore + 10;
-  const itemEligibili = ITEMS.filter(
-    (i) =>
-      !i.iniziale &&
-      i.livello_min <= livelloCap &&
-      i.slot_equip !== "SLOT_CONSUMABILE" &&
-      i.slot_equip !== "SLOT_MAGIA" &&
-      i.slot_equip !== "SLOT_ZAINO"
-  );
+  const itemEligibili = itemTrovabili(livelloGiocatore);
 
   // Item casuale dal pool eligibile per il livello
   const itemId = itemEligibili.length > 0
