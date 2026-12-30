@@ -16,6 +16,7 @@ import { CercaMappa, datiMeta, type Voce } from "@/components/UI/CercaMappa";
 import { ConfermaViaggio, Requisiti } from "@/components/UI/ConfermaViaggio";
 import { PulsanteTraccia } from "@/components/UI/PulsanteTraccia";
 import { EtichettaBordo } from "@/components/UI/EtichettaBordo";
+import { puntoCalpestabile } from "@/lib/game/posti";
 import { piazzaDelLuogo } from "@/lib/game/mondo";
 import { UNITA } from "@/lib/game/rilievo";
 import { FASCE, calcolaViaggio, doveSiTrova, nellaFascia } from "@/lib/logic/viaggio";
@@ -24,8 +25,8 @@ import { ALYSEUM, COLORE_BIOMA, MAPPA_IMG, STEMMI, LuogoSpeciale, Regione, luogh
 const ZOOM_MAX = 5;
 const LARGHEZZA_ELENCO = 96; // elenco dei luoghi, a destra in orizzontale
 
-// Ciò che è selezionato: una regione, ed eventualmente un luogo speciale o un insediamento già visitato al suo interno
-type Scelta = { regione: Regione; luogo?: LuogoSpeciale; meta?: Meta };
+// Ciò che è selezionato: una regione, ed eventualmente un luogo speciale, un insediamento già visitato o il punto toccato al suo interno
+type Scelta = { regione: Regione; luogo?: LuogoSpeciale; meta?: Meta; punto?: { x: number; y: number } };
 
 // Schermata mappa: Alyseum esplorabile, con la scheda della regione toccata
 export default function Mappa() {
@@ -59,6 +60,7 @@ export default function Mappa() {
   const visitati = useMemo(() => luoghiVisitati(personaggio?.luoghi_visitati), [personaggio?.luoghi_visitati]);
   const idQui = personaggio?.loc_attuale;
   const qui = useMemo(() => doveSiTrova(personaggio), [personaggio?.posizione, personaggio?.loc_attuale]);
+  const bandiera = personaggio?.traccia?.luogo; // meta impostata
   const livello = personaggio?.livello ?? 1, argento = personaggio?.argento ?? 0;
   // Tutto ciò che si può cercare, e le regioni e i luoghi fuori dal filtro di livello
   const voci = useMemo<Voce[]>(() => [...ALYSEUM.regioni.map((regione) => ({ regione })), ...speciali.map((l) => ({ regione: regionePerNome(l.regione)!, luogo: l }))], [speciali]);
@@ -87,7 +89,7 @@ export default function Mappa() {
   useEffect(() => {
     if (!area.w) return;
     copri(!!scelta);
-    vaiA(scelta?.luogo ?? scelta?.meta ?? scelta?.regione ?? qui ?? ALYSEUM.regioni[0], scelta ? zoom.value : 1, false);
+    vaiA(scelta?.luogo ?? scelta?.meta ?? scelta?.punto ?? scelta?.regione ?? qui ?? ALYSEUM.regioni[0], scelta ? zoom.value : 1, false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [area.w, area.h, qui?.x, qui?.y, orizzontale]);
 
@@ -113,7 +115,7 @@ export default function Mappa() {
   function apri(nuova: Scelta) {
     setScelta(nuova);
     copri(true);
-    vaiA(nuova.luogo ?? nuova.meta ?? nuova.regione, zoom.value);
+    vaiA(nuova.luogo ?? nuova.meta ?? nuova.punto ?? nuova.regione, zoom.value);
   }
 
   // Chiude la scheda e rimette la mappa dentro i suoi bordi
@@ -155,7 +157,12 @@ export default function Mappa() {
     const [meta] = visitati.map((m) => ({ m, d: Math.hypot(m.x - x, m.y - y) })).filter((q) => q.d < raggio).sort((a, b) => a.d - b.d);
     if (meta) { scegliMeta(meta.m); return; }
     const regione = regioneAlPunto(x, y);
-    if (regione) apri({ regione }); else chiudi();
+    if (!regione) { chiudi(); return; }
+    // Vicino alla capitale vale la capitale, altrove il punto esatto
+    const c = piazzaDelLuogo(regione.id ?? TERRE_SELVAGGE);
+    if (Math.hypot(c.x / UNITA - x, c.y / UNITA - y) < raggio) { apri({ regione }); return; }
+    const a = puntoCalpestabile({ x: x * UNITA, y: y * UNITA });
+    apri({ regione, punto: { x: a.x / UNITA, y: a.y / UNITA } });
   }
 
   // Doppio tocco: cade tra le nuvole dentro la regione; se la sottomappa non c'è ancora, ingrandisce la zona
@@ -229,6 +236,7 @@ export default function Mappa() {
 
   // I segni sulla mappa restano della stessa grandezza a ogni zoom
   const stileSegno = useAnimatedStyle(() => ({ transform: [{ scale: 1 / zoom.value }] }));
+  const stileSpillo = useAnimatedStyle(() => ({ transform: [{ translateY: 11 * (1 / zoom.value - 1) }, { scale: 1 / zoom.value }] })); // la punta resta sul punto
   const stileQui = useAnimatedStyle(() => ({ transform: [{ translateY: 18 * (1 / zoom.value - 1) }, { scale: 1 / zoom.value }] }));
 
   return (
@@ -265,6 +273,9 @@ export default function Mappa() {
                     <View style={[s.visitato, scelta?.meta?.chiave === m.chiave && s.visitatoScelto]} />
                   </Animated.View>
                 ))}
+                {/* Punto appena toccato e meta impostata */}
+                {scelta?.punto && <Animated.View pointerEvents="none" style={[s.spillo, { left: scelta.punto.x * base.k - 13, top: scelta.punto.y * base.k - 24 }, stileSpillo]}><Ionicons name="location" size={26} color={P.TEXT} style={s.ombra} /></Animated.View>}
+                {bandiera && <Animated.View pointerEvents="none" style={[s.spillo, { left: bandiera.x * base.k - 13, top: bandiera.y * base.k - 24 }, stileSpillo]}><Ionicons name="flag" size={24} color={P.GOLD_LT} style={s.ombra} /></Animated.View>}
                 {/* Segnaposto del personaggio */}
                 {qui && (
                   <Animated.View pointerEvents="none" style={[s.qui, { left: Math.max(2, Math.min(qui.x * base.k - 32, base.w - 66)), top: qui.y * base.k - 46 }, stileQui]}>
@@ -367,6 +378,7 @@ function Legenda({ alta }: { alta: number }) {
     <ScrollView style={[s.legenda, { maxHeight: alta }]} contentContainerStyle={{ gap: 4 }}>
       <Text style={s.legendaTit}>Simboli</Text>
       <Simbolo testo="La tua posizione"><Ionicons name="caret-down" size={16} color={P.GOLD_LT} /></Simbolo>
+      <Simbolo testo="La tua meta"><Ionicons name="flag" size={15} color={P.GOLD_LT} /></Simbolo>
       <Simbolo testo="Luogo già visitato"><View style={s.visitato} /></Simbolo>
       <Simbolo testo="Dungeon, montagna o foresta"><View style={s.rombo} /></Simbolo>
       <Simbolo testo="Stemma della regione"><Image source={STEMMI["Mythalia"]} style={{ width: 18, height: 18 }} resizeMode="contain" /></Simbolo>
@@ -394,13 +406,13 @@ function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasp
   scelta: Scelta; luogo?: Luogo; misure: ViewStyle; chiudi: () => void; visitati: Meta[]; scegliMeta: (m: Meta) => void; teletrasporta: (m: Meta) => void;
   qui: { x: number; y: number } | null; livello: number; argento: number;
 }) {
-  const { regione, luogo: speciale, meta } = scelta;
+  const { regione, luogo: speciale, meta, punto: toccato } = scelta;
   // Dove si arriva: il luogo scelto, o quello visitato più vicino al centro della regione
   const arrivo = meta ?? (speciale ? undefined : [...visitati].sort((a, b) => Math.hypot(a.x - regione.x, a.y - regione.y) - Math.hypot(b.x - regione.x, b.y - regione.y))[0]);
   const punto = arrivo ?? speciale ?? regione, viaggio = calcolaViaggio(qui ?? punto, punto);
   const requisiti = <Requisiti luogo={luogo} viaggio={viaggio} livello={livello} argento={argento} visitato={!!arrivo} />;
-  // La freccia porta al luogo scelto, o alla capitale della regione
-  const piazza = piazzaDelLuogo(regione.id ?? TERRE_SELVAGGE), traccia = speciale ? { nome: speciale.nome, x: speciale.x, y: speciale.y } : { nome: regione.capitale || regione.nome, x: piazza.x / UNITA, y: piazza.y / UNITA };
+  // La meta è il luogo scelto, il punto toccato o la capitale della regione
+  const piazza = piazzaDelLuogo(regione.id ?? TERRE_SELVAGGE), traccia = speciale ? { nome: speciale.nome, x: speciale.x, y: speciale.y } : toccato ? { nome: `Punto in ${regione.nome}`, ...toccato } : { nome: regione.capitale || regione.nome, x: piazza.x / UNITA, y: piazza.y / UNITA };
   if (meta && !speciale) return (
     <View style={[s.scheda, misure]}>
       <View style={s.testa}>
@@ -436,7 +448,7 @@ function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasp
       <ScrollView contentContainerStyle={s.corpo}>
         {requisiti}
         {arrivo && <Teletrasporto nome={speciale ? undefined : arrivo.nome} vai={() => teletrasporta(arrivo)} />}
-        <PulsanteTraccia {...traccia} />
+        <PulsanteTraccia {...traccia} scrivi={!speciale && !toccato} />
         {!!descrizione && <Text style={s.descr}>{descrizione}</Text>}
         {speciale && <Riga nome="Tipo" valore={luogo?.tipo} />}
         {speciale && <Riga nome="Regione" valore={regione.nome} />}
@@ -496,6 +508,8 @@ const s = StyleSheet.create({
   biomaTxt:   { color: P.TEXT, fontSize: 13, lineHeight: 19 },
   biomi:      { flex: 1, gap: 2 },
   comandi:    { position: "absolute", right: 12, bottom: 12, gap: 8 },
+  spillo:     { position: "absolute", width: 26, height: 26, alignItems: "center", justifyContent: "flex-end" },
+  ombra:      { textShadowColor: "#000", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   qui:        { position: "absolute", width: 64, alignItems: "center" },
   quiTxt:     { color: "#1A1205", backgroundColor: P.GOLD_LT, fontSize: 11, fontWeight: "700", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4, overflow: "hidden" },
   punto:      { position: "absolute", width: 14, height: 14, alignItems: "center", justifyContent: "center" },

@@ -23,6 +23,10 @@ export function LegendaBussola({ chiudi }: { chiudi: () => void }) {
               <Riga largo={orizzontale} testo="Tu: la punta indica dove stai andando">
                 <Svg width={18} height={18} viewBox="0 0 12 12"><Path d="M6 0.8 L10.4 11 L6 8.6 L1.6 11 Z" fill="#FFFFFF" stroke="#120E05" strokeWidth={1.2} /></Svg>
               </Riga>
+              <Riga largo={orizzontale} testo="La tua meta: la freccia sul bordo indica da che parte andare">
+                <Svg width={18} height={18} viewBox="0 0 12 12"><Path d="M6 0.6 L11.3 11.2 L6 9 L0.7 11.2 Z" fill={P.GOLD_LT} stroke="#120E05" strokeWidth={0.9} /></Svg>
+              </Riga>
+              <Riga largo={orizzontale} testo="La tua meta, quando è vicina"><Ionicons name="flag" size={16} color={P.GOLD_LT} /></Riga>
               <Riga largo={orizzontale} testo="Nemico: se lo tocchi inizia lo scontro"><View style={s.nemico} /></Riga>
               <Riga largo={orizzontale} testo="Capitale, con lo stemma della regione"><Image source={STEMMI.Mythalia} style={s.stemma} resizeMode="contain" /></Riga>
               {NOMI_LUOGHI.map(([tipo, nome]) => (

@@ -41,7 +41,7 @@ export function Tracciatore({ obiettivo, rotta, guida, cambiaGuida, salta, smett
           </Pressable>
         )}
         {obiettivo.tutorial && <Pressable style={s.pulsante} onPress={salta} accessibilityRole="button" accessibilityLabel="Salta i primi passi"><Text style={s.pulsanteTxt}>Salta</Text></Pressable>}
-        {smetti && <Pressable style={s.pulsante} onPress={smetti} accessibilityRole="button" accessibilityLabel="Smetti di tracciare questo luogo"><Text style={s.pulsanteTxt}>Smetti</Text></Pressable>}
+        {smetti && <Pressable style={s.pulsante} onPress={smetti} accessibilityRole="button" accessibilityLabel="Togli la meta"><Text style={s.pulsanteTxt}>Togli</Text></Pressable>}
       </View>}
     </View>
   );

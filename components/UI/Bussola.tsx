@@ -8,7 +8,7 @@ import { STEMMI } from "@/lib/data/alyseum";
 import { ICONE_LUOGHI } from "@/lib/data/iconeMappa";
 import { LegendaBussola } from "@/components/UI/LegendaBussola";
 import { creaMinimappa, LATO_VISTO } from "@/lib/game/minimappa";
-import { gradiDi, luogoDaMostrare, scarto, segniVicini, territorioDavanti, type Rotta, type Segno } from "@/lib/game/rotta";
+import { gradiDi, luogoDaMostrare, scarto, segniVicini, territorioDavanti, versoMeta, type Rotta, type Segno } from "@/lib/game/rotta";
 
 const CORNICE = norm(13);          // fascia con i punti cardinali
 const MAPPA = norm(98);            // lato della minimappa
@@ -21,10 +21,13 @@ const NITIDEZZA = 2;               // punti della tela per ogni punto dello sche
 
 const NOMI = ["Nord", "Nord-Est", "Est", "Sud-Est", "Sud", "Sud-Ovest", "Ovest", "Nord-Ovest"];
 
-type Dintorni = { verso: string | null; punto: number; segni: Segno[]; luogo: Segno | null };
+type Dintorni = { verso: string | null; punto: number; segni: Segno[]; luogo: Segno | null; meta: ReturnType<typeof versoMeta> | null };
 
-// Bussola quadrata: minimappa dei dintorni al centro, punti cardinali attorno, territorio e luogo vicino sotto; toccandola si apre la legenda
-export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null> }) {
+// Bussola quadrata: minimappa dei dintorni al centro, punti cardinali attorno, territorio e luogo vicino sotto; toccandola si apre la legenda.
+// Con una meta scelta sulla mappa indica da che parte andare e quanto manca
+export function Bussola({ rotta, meta }: { rotta: React.MutableRefObject<Rotta | null>; meta: { x: number; y: number } | null }) {
+  const metaRef = useRef(meta);
+  metaRef.current = meta;
   const tela = useRef<HTMLCanvasElement>(null);
   const giro = useRef(new Animated.Value(0)).current;
   const [dintorni, setDintorni] = useState<Dintorni | null>(null);
@@ -41,16 +44,16 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
       const r = rotta.current;
       if (!r) return;
       disegna(r.x, r.y);
-      const meta = gradiDi(r.dirX, r.dirY);
-      const manca: number = gradi === null ? 0 : scarto(gradi, meta);
+      const rivolto = gradiDi(r.dirX, r.dirY);
+      const manca: number = gradi === null ? 0 : scarto(gradi, rivolto);
       if (gradi === null || Math.abs(manca) > 0.1) {
-        gradi = gradi === null || Math.abs(manca) < 0.5 ? meta : (gradi + manca * 0.14 + 360) % 360;
+        gradi = gradi === null || Math.abs(manca) < 0.5 ? rivolto : (gradi + manca * 0.14 + 360) % 360;
         giro.setValue(gradi);
       }
       if (ora - controllato < AGGIORNA) return;
       controllato = ora;
       const segni = segniVicini(r);
-      const nuovi = { verso: territorioDavanti(r.x, r.y, meta), punto: Math.round(meta / 45) % 8, segni, luogo: luogoDaMostrare(segni, meta) };
+      const nuovi = { verso: territorioDavanti(r.x, r.y, rivolto), punto: Math.round(rivolto / 45) % 8, segni, luogo: luogoDaMostrare(segni, rivolto), meta: metaRef.current && versoMeta(r, metaRef.current) };
       // Aggiorna icone e scritte solo se è cambiato qualcosa di visibile
       const impronta = JSON.stringify(nuovi, (_k, v) => (typeof v === "number" ? Math.round(v) : v));
       if (impronta === precedente) return;
@@ -63,8 +66,13 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
 
   const nemici = dintorni?.segni.filter((q) => q.tipo === "nemico" && Math.max(Math.abs(q.dx), Math.abs(q.dy)) < LATO_VISTO / 2).length ?? 0;
   const luogo = dintorni?.luogo, punto = dintorni?.punto ?? -1;
-  const meta = !dintorni ? "" : dintorni.verso ? `Verso ${dintorni.verso}` : "Verso il mare aperto";
+  const verso = !dintorni ? "" : dintorni.verso ? `Verso ${dintorni.verso}` : "Verso il mare aperto";
   const vicino = !luogo ? "" : luogo.passi === 0 ? `Sei a ${luogo.nome}` : `${luogo.nome}, ${luogo.passi} ${luogo.passi === 1 ? "passo" : "passi"}`;
+
+  // Con una meta le due righe dicono direzione e passi che mancano
+  const guida = meta && dintorni?.meta, arrivato = !!guida && guida.passi < 2;
+  const riga1 = !guida ? verso : arrivato ? "Sei arrivato" : `Vai a ${NOMI[Math.round(guida.gradi / 45) % 8]}`;
+  const riga2 = !guida ? vicino : arrivato ? "alla tua meta" : `Meta a ${guida.passi.toLocaleString("it-IT")} passi`;
 
   // Stile di un punto cardinale: acceso se è verso dove si cammina (i = 0 Nord, 2 Est, 4 Sud, 6 Ovest)
   const cardinale = (i: number) => [s.cardinale, Math.abs(scarto(i * 45, punto * 45)) <= 45 && punto >= 0 && s.acceso];
@@ -72,7 +80,7 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
   return (
     <>
     {legenda && <LegendaBussola chiudi={() => setLegenda(false)} />}
-    <Pressable style={s.bussola} onPress={() => setLegenda(true)} accessibilityRole="button" accessibilityLabel={[NOMI[punto], meta, vicino, nemici ? `Nemici vicini: ${nemici}` : "", "Apri la legenda"].filter(Boolean).join(". ")}>
+    <Pressable style={s.bussola} onPress={() => setLegenda(true)} accessibilityRole="button" accessibilityLabel={[NOMI[punto], riga1, riga2, nemici ? `Nemici vicini: ${nemici}` : "", "Apri la legenda"].filter(Boolean).join(". ")}>
       <Text style={[s.cardinale, s.nord]}>▲ N</Text>
       <View style={s.aiuto}><Text style={s.aiutoTxt}>?</Text></View>
       <View style={s.centro}>
@@ -81,6 +89,7 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
           {Platform.OS === "web" && <canvas ref={tela} width={MAPPA * NITIDEZZA} height={MAPPA * NITIDEZZA} style={{ width: "100%", height: "100%", opacity: 0.8 }} />}
           {/* Prima i luoghi lontani, così quelli vicini restano sopra */}
           {dintorni && [...dintorni.segni].reverse().map((q) => <SegnoMappa key={q.chiave} segno={q} />)}
+          {guida && <SegnoMeta {...guida} />}
           <Animated.View style={[s.eroe, { transform: [{ rotate: giro.interpolate({ inputRange: [0, 360], outputRange: ["0deg", "360deg"] }) }] }]}>
             <Svg width="100%" height="100%" viewBox="0 0 12 12">
               <Path d="M6 0.8 L10.4 11 L6 8.6 L1.6 11 Z" fill="#FFFFFF" stroke="#120E05" strokeWidth={1.2} strokeLinejoin="round" />
@@ -92,8 +101,8 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
       </View>
       <Text style={cardinale(4)}>S</Text>
       <View style={s.righe}>
-        <Text style={s.verso} numberOfLines={1}>{meta}</Text>
-        <Text style={s.vicino} numberOfLines={1}>{vicino}</Text>
+        <Text style={s.verso} numberOfLines={1}>{riga1}</Text>
+        <Text style={s.vicino} numberOfLines={1}>{riga2}</Text>
       </View>
     </Pressable>
     </>
@@ -112,6 +121,19 @@ function SegnoMappa({ segno }: { segno: Segno }) {
       {immagine
         ? <Image source={immagine} style={s.immagine} resizeMode="contain" />
         : <Ionicons name={icona.simbolo as any} size={lato} color={icona.colore} style={s.simbolo} />}
+    </View>
+  );
+}
+
+// La meta sulla minimappa: una bandierina se è nei dintorni, altrimenti una freccia sul bordo che indica da che parte andare
+function SegnoMeta({ dx, dy, gradi }: { dx: number; dy: number; gradi: number }) {
+  const mezzo = MAPPA / 2, x = dx * K, y = dy * K, lontano = Math.max(Math.abs(x), Math.abs(y)), lato = norm(18);
+  const fuori = lontano > mezzo - lato / 2, stringi = fuori ? (mezzo - lato / 2) / lontano : 1;
+  return (
+    <View style={[s.segno, { width: lato, height: lato, left: mezzo + x * stringi - lato / 2, top: mezzo + y * stringi - lato / 2 }, fuori && { transform: [{ rotate: `${gradi}deg` }] }]}>
+      {fuori
+        ? <Svg width="100%" height="100%" viewBox="0 0 12 12"><Path d="M6 0.6 L11.3 11.2 L6 9 L0.7 11.2 Z" fill={P.GOLD_LT} stroke="#120E05" strokeWidth={0.9} strokeLinejoin="round" /></Svg>
+        : <Ionicons name="flag" size={lato} color={P.GOLD_LT} style={s.simbolo} />}
     </View>
   );
 }

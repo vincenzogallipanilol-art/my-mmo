@@ -17,6 +17,7 @@ const TEMPO_GUIDA = 2;        // millisecondi per fotogramma dedicati alla ricer
 const DAVANTI = 8;            // quante caselle più avanti punta la freccia
 const SPOSTATA = 4;           // caselle di cui può muoversi la meta prima di ricominciare la ricerca
 const PERSA = 10;             // caselle di distanza dalla strada oltre cui se ne cerca un'altra
+const RAGGIO_META = 160;      // caselle attorno a un punto toccato in cui si cerca dove poggiare i piedi
 const LARGO = 100000;         // moltiplicatore per scrivere una casella in un solo numero
 
 // Dice se una casella si attraversa senza urtare nulla
@@ -41,6 +42,20 @@ export function postoLuogo(id: string): Punto {
 export function postoBorgo(nome: string, da: Punto): Punto | null {
   const [e] = INSEDIAMENTI.filter((q) => q.nome === nome).sort((a, b) => Math.hypot(a.x - da.x, a.y - da.y) - Math.hypot(b.x - da.x, b.y - da.y));
   return e ? { x: e.x, y: e.y } : null;
+}
+
+// Trova il punto calpestabile più vicino a uno toccato sulla mappa, allargandosi ad anello; se non c'è lascia il punto com'è
+export function puntoCalpestabile(p: Punto): Punto {
+  const c = Math.floor(p.x), r = Math.floor(p.y);
+  for (let raggio = 0; raggio <= RAGGIO_META; raggio++) {
+    let migliore: Punto | null = null, minima = Infinity;
+    for (let i = -raggio; i <= raggio; i++) for (const [dc, dr] of [[i, -raggio], [i, raggio], [-raggio, i], [raggio, i]]) {
+      const d = Math.hypot(dc, dr);
+      if (d < minima && libera(c + dc, r + dr)) { minima = d; migliore = { x: c + dc + 0.5, y: r + dr + 0.5 }; }
+    }
+    if (migliore) return migliore;
+  }
+  return p;
 }
 
 const fuori = new Map<string, Punto>();

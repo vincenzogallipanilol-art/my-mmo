@@ -18,6 +18,13 @@ export type Traccia = { quest?: string; luogo?: { nome: string; x: number; y: nu
 // "meta" è dove andare, in caselle; "nemico" è la creatura da cercare; "sfida" quella da far comparire vicino a un punto
 export type Obiettivo = { chiave: string; sopra: string; titolo: string; testo: string; meta: Punto | null; nemico?: string; sfida?: Punto & { nome: string }; tutorial?: boolean };
 
+const META = "luogo"; // inizio della chiave di un obiettivo scelto sulla mappa
+
+// Punto da mostrare sulla bussola: la meta scelta sulla mappa, in caselle; null se l'obiettivo è un altro
+export function metaScelta(o: Obiettivo | null): Punto | null {
+  return o?.chiave.startsWith(`${META} `) ? o.meta : null;
+}
+
 // Punto in cui si trova un NPC, o niente se non esiste
 function versoNpc(id: string | null): Punto | null {
   const n = id ? postoNpc(id) : null;
@@ -57,7 +64,7 @@ export function obiettivoAttuale(p: Personaggio, quests: Quest[], passi: number)
     };
   }
   const { luogo, quest } = p.traccia ?? {};
-  if (luogo) return { chiave: `luogo ${luogo.nome}`, sopra: "Luogo tracciato", titolo: luogo.nome, testo: "Segui la freccia dorata", meta: { x: luogo.x * UNITA, y: luogo.y * UNITA } };
+  if (luogo) return { chiave: `${META} ${luogo.nome} ${luogo.x} ${luogo.y}`, sopra: "La tua meta", titolo: luogo.nome, testo: "Segui la freccia dorata", meta: { x: luogo.x * UNITA, y: luogo.y * UNITA } };
   const attive = quests.filter((q) => p.quest_attive?.includes(q.id)), scelta = attive.find((q) => q.id === quest) ?? attive[0];
   if (scelta) return { chiave: scelta.id, sopra: "Missione", titolo: scelta.titolo, ...versoQuest(p, scelta) };
   // Nessuna missione in corso: indica chi ha la prossima del popolo, anche se non ci si è ancora parlato
