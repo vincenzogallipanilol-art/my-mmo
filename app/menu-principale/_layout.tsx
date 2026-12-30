@@ -6,6 +6,7 @@ import HeaderRPG from "@/components/Condivisi/HeaderRPG";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { norm, useOrizzontale } from "@/src/schermo";
+import { Nuvole } from "@/components/UI/Nuvole";
 import { FinestraScorrevole } from "@/components/UI/Adattivi";
 
 type TabIconProps = { color: string; size: number; focused: boolean };
@@ -76,6 +77,8 @@ export default function TabLayout() {
         </View>
       </Modal>
 
+      {/* Tutto il menu sta dentro le nuvole, che lo coprono nei passaggi verso la mappa */}
+      <Nuvole>
       {/* Header RPG fisso e visibile in tutto il cluster del menu principale */}
       <HeaderRPG />
 
@@ -169,8 +172,10 @@ export default function TabLayout() {
 
         {/* Schermate nascoste dalla bottom bar */}
         <Tabs.Screen name="Mappa"     options={{ href: null }} />
+        <Tabs.Screen name="Sottomappa" options={{ href: null }} />
         <Tabs.Screen name="Battaglia" options={{ href: null }} />
       </Tabs>
+      </Nuvole>
     </View>
   );
 }
