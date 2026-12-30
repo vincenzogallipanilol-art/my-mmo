@@ -5,7 +5,7 @@
 
 // Una figura pronta: pixel già colorati e punto d'appoggio a terra (ax, ay)
 export type Figura = { w: number; h: number; ax: number; ay: number; px: Uint32Array };
-type Rampa = number[];
+export type Rampa = number[];
 type Lobo = [number, number, number, number]; // centro x, centro y, raggio x, raggio y
 type Caso = () => number;
 
@@ -79,12 +79,12 @@ export function macchie(x: number, y: number, passo: number, seme = 0): number {
 }
 
 // Crea una figura vuota con il punto d'appoggio indicato
-function vuota(w: number, h: number, ay = h - 8, ax = w >> 1): Figura {
+export function vuota(w: number, h: number, ay = h - 8, ax = w >> 1): Figura {
   return { w, h, ax, ay, px: new Uint32Array(w * h) };
 }
 
 // Colora un pixel se cade dentro la figura
-function punto(f: Figura, x: number, y: number, c: number) {
+export function punto(f: Figura, x: number, y: number, c: number) {
   x = Math.round(x); y = Math.round(y);
   if (x >= 0 && y >= 0 && x < f.w && y < f.h) f.px[y * f.w + x] = c;
 }
@@ -96,12 +96,12 @@ function luce(nx: number, ny: number): number {
 }
 
 // Trasforma la luce (0-1) in uno dei toni della scala
-function tono(l: number): number {
+export function tono(l: number): number {
   return l < 0.16 ? 0 : l < 0.34 ? 1 : l < 0.53 ? 2 : l < 0.73 ? 3 : l < 0.9 ? 4 : 5;
 }
 
 // Aggiunge il contorno scuro attorno alla figura
-function contorna(f: Figura) {
+export function contorna(f: Figura) {
   const p = f.px.slice(), { w, h } = f;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
@@ -111,7 +111,7 @@ function contorna(f: Figura) {
 }
 
 // Stende l'ombra a terra sotto la figura, spostata verso destra
-function ombra(f: Figura, rx: number, ry: number, dx = 4) {
+export function ombra(f: Figura, rx: number, ry: number, dx = 4) {
   for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
     const px = Math.round(f.ax + dx + x), py = Math.round(f.ay + y), i = py * f.w + px;
     if (px < 0 || py < 0 || px >= f.w || py >= f.h || f.px[i]) continue;
@@ -123,7 +123,7 @@ function ombra(f: Figura, rx: number, ry: number, dx = 4) {
 // ── Pezzi di base ─────────────────────────────────────────────
 
 // Disegna un ramo o un tronco: tubo con venature di corteccia, più stretto da un capo se serve
-function ramo(f: Figura, x0: number, y0: number, r0: number, x1: number, y1: number, r1: number, col: Rampa, seme = 0) {
+export function ramo(f: Figura, x0: number, y0: number, r0: number, x1: number, y1: number, r1: number, col: Rampa, seme = 0) {
   const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, m = Math.max(r0, r1) + 1;
   // Il lato in luce è quello rivolto verso l'alto a sinistra
   const verso = (-dy / l) * -0.6 + (dx / l) * -0.8 > 0 ? 1 : -1;
@@ -172,7 +172,7 @@ function chioma(f: Figura, lobi: Lobo[], col: Rampa, a: Caso, r = 4, passo = 6) 
 }
 
 // Disegna una foglia lunga e curva con la nervatura chiara: felci ed erba alta
-function lama(f: Figura, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, largo: number, col: Rampa, t: number) {
+export function lama(f: Figura, x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, largo: number, col: Rampa, t: number) {
   const n = Math.ceil((Math.hypot(x1 - x0, y1 - y0) + Math.hypot(x2 - x1, y2 - y1)) * 1.5);
   for (let i = 0; i <= n; i++) {
     const k = i / n, q = 1 - k;
@@ -188,7 +188,7 @@ function lama(f: Figura, x0: number, y0: number, x1: number, y1: number, x2: num
 }
 
 // Disegna un masso sfaccettato tagliando un solido con piani casuali
-function masso(f: Figura, cx: number, cy: number, rx: number, ry: number, col: Rampa, a: Caso) {
+export function masso(f: Figura, cx: number, cy: number, rx: number, ry: number, col: Rampa, a: Caso) {
   const piani: number[][] = [[0, 1, 0.05, 0.72], [-0.12, -0.62, 0.77, 0.6 + a() * 0.16]];
   for (let i = 0; i < 17; i++) {
     const g = ((i + a() * 0.8) / 17) * Math.PI * 2 * 3, nz = i < 7 ? a() * 0.25 : 0.25 + a() * 0.6, s = Math.sqrt(1 - nz * nz);
@@ -217,7 +217,7 @@ function masso(f: Figura, cx: number, cy: number, rx: number, ry: number, col: R
 }
 
 // Copre di muschio la parte alta di ciò che è già disegnato
-function muschio(f: Figura, quanto: number, seme: number, y1 = f.h, col = TAVOLOZZA.foglia) {
+export function muschio(f: Figura, quanto: number, seme: number, y1 = f.h, col = TAVOLOZZA.foglia) {
   const copia = f.px.slice();
   for (let y = 2; y < y1; y++) for (let x = 0; x < f.w; x++) {
     const i = y * f.w + x;
@@ -531,14 +531,3 @@ export const CATALOGO = {
   funghi: [() => funghi(81)],
   sassi: [() => sassi(91, roccia), () => sassi(92, rocciaBruna), () => sassi(93, rocciaRossa), () => sassi(94, ghiaccio)],
 };
-export type Tipo = keyof typeof CATALOGO;
-
-const pronte = new Map<string, Figura>();
-
-// Restituisce una figura del catalogo; ognuna viene disegnata una volta sola
-export function figura(tipo: Tipo, variante: number): Figura {
-  const chiave = tipo + variante;
-  let f = pronte.get(chiave);
-  if (!f) { f = CATALOGO[tipo][variante % CATALOGO[tipo].length](); pronte.set(chiave, f); }
-  return f;
-}

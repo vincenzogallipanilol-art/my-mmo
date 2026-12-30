@@ -6,6 +6,7 @@ import { MAP_COLS, MAP_ROWS } from './rilievo';
 export { TILE_SIZE, MAP_COLS, MAP_ROWS };
 
 const RAGGIO_NEMICI = 2; // zone attorno all'eroe in cui i nemici sono presenti
+const SOTTILE = 3;       // mezzo spessore di un ostacolo sottile, in unità del mondo
 
 // Motore del mondo: eroe, nemici vicini e collisioni su tutta la mappa di Alyseum
 export class GameEngine {
@@ -32,7 +33,12 @@ export class GameEngine {
     const top = Math.floor((y - h / 2) / TILE_SIZE);
     const bottom = Math.floor((y + h / 2) / TILE_SIZE);
     if (left < 0 || right >= MAP_COLS || top < 0 || bottom >= MAP_ROWS) return true;
-    return [[left, top], [right, top], [left, bottom], [right, bottom]].some(([c, r]) => casella(c, r) % 2 === 1);
+    return [[left, top], [right, top], [left, bottom], [right, bottom]].some(([c, r]) => {
+      const q = casella(c, r);
+      // Tronchi, sassi e pali fermano solo al centro della casella: ci si passa accanto senza incastrarsi
+      if (q === 4) return Math.abs(x - (c + 0.5) * TILE_SIZE) < w / 2 + SOTTILE && Math.abs(y - (r + 0.6) * TILE_SIZE) < h / 2 + SOTTILE;
+      return q % 2 === 1;
+    });
   }
 
   // Tiene in gioco solo i nemici delle zone attorno all'eroe
