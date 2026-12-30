@@ -5,6 +5,7 @@ import { P } from "@/src/theme";
 import { precarica } from "@/components/UI/Nuvole";
 import { MAPPA_IMG } from "@/lib/data/alyseum";
 import { CanvasWrapper, type Comandi, type Fotografie } from "@/components/Condivisi/CanvasWrapper";
+import { useAltezzaBarra } from "@/components/Condivisi/HeaderRPG";
 import { UpBar } from "@/components/UI/UpBar";
 import { AvvisiDrop, MAX_AVVISI, type Avviso } from "@/components/UI/AvvisiDrop";
 import { Bussola } from "@/components/UI/Bussola";
@@ -47,6 +48,7 @@ export default function Home() {
   const { personaggio, aggiornaStat } = useAuth();
   const aSchermo = usePathname() === "/menu-principale/Home";
   useSistemaGioco();
+  const sottoBarra = useAltezzaBarra(); // la barra in alto sta sopra il mondo: le altre informazioni partono da qui
 
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [tappe, setTappe] = useState(0);                          // raccolte di dati già arrivate
@@ -231,6 +233,8 @@ export default function Home() {
       {/* Faccia a faccia con un NPC o un nemico */}
       {incontro && <Incontro soggetto={incontro.soggetto} foto={incontro.foto} personaggio={p} aggiorna={aggiornaStat} fine={chiudiIncontro} />}
       
+      {/* Informazioni sotto la barra in alto: lasciano passare il tocco, così la leva si apre anche lì */}
+      <View style={[s.informazioni, { top: sottoBarra }]} pointerEvents="none">
       {/* In alto a sinistra quello che si trova, in alto a destra la bussola */}
       <AvvisiDrop avvisi={avvisi} togli={togliAvviso} />
       <Bussola rotta={rottaRef} />
@@ -242,6 +246,7 @@ export default function Home() {
         vigPerc={calcolaPercVitale(p.vigore ?? 0, statTotali.vigore_max)} 
         manaPerc={calcolaPercVitale(p.mana ?? 0, statTotali.mana_max)} 
       />
+      </View>
     </View>
   );
 }
@@ -249,4 +254,5 @@ export default function Home() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0b0b0e" },
   canvasContainer: { flex: 1 },
+  informazioni: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 11 },
 });

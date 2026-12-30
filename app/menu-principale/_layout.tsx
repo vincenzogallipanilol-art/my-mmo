@@ -16,6 +16,9 @@ type TabIconProps = { color: string; size: number; focused: boolean };
 const GOLD = "#E6A15C";
 const INACTIVE_COLOR = "#52526B";
 
+// Larghezza della barra laterale in orizzontale
+const TAB_BAR_WIDTH = norm(66);
+
 // Altezza della bottom bar in base alla piattaforma
 const TAB_BAR_HEIGHT = Platform.OS === "web" ? 72 : 128;
 
@@ -41,8 +44,8 @@ function Schermate() {
 
   return (
     <>
-      {/* Header RPG fisso e visibile in tutto il cluster del menu principale */}
-      <HeaderRPG />
+      {/* Header RPG visibile in tutto il menu principale: nella Home sta trasparente sopra il mondo, accanto ai tasti laterali */}
+      <HeaderRPG sopraMondo={pathname === "/menu-principale/Home"} sinistra={orizzontale ? TAB_BAR_WIDTH : 0} />
 
       <Tabs
         safeAreaInsets={{ left: 0, right: 0 }}
@@ -200,7 +203,7 @@ export default function TabLayout() {
 }
 
 const s = StyleSheet.create({
-  barraOrizzontale: { width: norm(66), minWidth: 0, backgroundColor: "#111116", borderRightWidth: 1, borderColor: "rgba(230,161,92,0.12)", paddingTop: 0, paddingBottom: 0, paddingStart: 0, paddingEnd: 0 },
+  barraOrizzontale: { width: TAB_BAR_WIDTH, minWidth: 0, backgroundColor: "#111116", borderRightWidth: 1, borderColor: "rgba(230,161,92,0.12)", paddingTop: 0, paddingBottom: 0, paddingStart: 0, paddingEnd: 0 },
   voceOrizzontale:  { flex: 1, marginVertical: 1, marginHorizontal: norm(4) },
   voceLaterale:     { flex: 1, padding: 0, alignItems: "center", justifyContent: "center" },
 });

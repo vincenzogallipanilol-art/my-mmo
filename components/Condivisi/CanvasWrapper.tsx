@@ -2,8 +2,6 @@ import React, { useRef, useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View, StyleSheet, PanResponder, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { P } from "@/src/theme";
-import { useOrizzontale } from "@/src/schermo";
-import { posizioneController } from "@/src/preferenze";
 import type { Aspetto, Specie } from '../../lib/data/aspetto';
 import { creaEroe } from '../../lib/game/eroe';
 import { GameEngine, TILE_SIZE, type Soggetto } from '../../lib/game/engine';
@@ -12,6 +10,8 @@ import type { Rotta } from '../../lib/game/rotta';
 
 const { GOLD } = P;
 
+const LATO_LEVA = 100;          // larghezza della base della leva
+const LATO_PULSANTE = 54;       // larghezza del pulsante per interagire
 const CORSA_LEVA = 30;          // quanto si sposta al massimo il pomello dal centro
 const ZONA_MORTA = 6;           // sotto questa distanza la leva è considerata ferma
 const PASSO_MS = 1000 / 60;     // durata di un aggiornamento: stessa velocità su ogni schermo
@@ -25,20 +25,18 @@ export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) =
 export type Fotografie = { piena: string; vuota: string };
 type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; esausto?: boolean; comandi?: React.MutableRefObject<Comandi | null>; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onPronto?: () => void };
 
-// Mondo di gioco con la leva di movimento, messa dove ha scelto il giocatore nel menu;
-// senza scelta sta al centro in verticale e a sinistra in orizzontale.
+// Mondo di gioco con la leva di movimento: è una sola, compare dove si tocca e sparisce quando si alza il dito.
 // Accanto alla leva compare il pulsante per interagire con chi è vicino; "fermo" blocca il mondo durante un incontro;
 // "esausto" dice che l'eroe è senza HP: i nemici lo lasciano stare
 export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, esausto = false, comandi, onIncontro, onPronto }: Props) {
-  const orizzontale = useOrizzontale();
-  const scelta = posizioneController.usa();
-  const posizione = scelta !== "auto" ? scelta : orizzontale ? "sinistra" : "centro";
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const keysRef = useRef<{ [key: string]: boolean }>({});
   const levaRef = useRef({ x: 0, y: 0 });
-  const baseRef = useRef<View>(null);
+  const campoRef = useRef<View>(null);                          // zona del mondo che si può toccare
+  const [campo, setCampo] = useState({ larghezza: 0, altezza: 0 });
+  const [leva, setLeva] = useState<{ x: number; y: number; attiva: boolean } | null>(null); // dov'è, o dov'era, la leva nel mondo
   const centroRef = useRef({ x: 0, y: 0 });
-  const toccataRef = useRef(false);
+  const ditoRef = useRef<string | number | null>(null);         // dito che comanda la leva: gli altri non contano
   const eroeRef = useRef<ReturnType<typeof creaEroe> | null>(null);
 
   // Tiene l'ultima versione delle funzioni, così il mondo non riparte da capo a ogni passo
@@ -69,10 +67,12 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
     levaRef.current = distanza < ZONA_MORTA ? { x: 0, y: 0 } : { x: (dx * k) / CORSA_LEVA, y: (dy * k) / CORSA_LEVA };
   }).current;
 
-  // Ferma l'eroe e riporta il pomello al centro
+  // Ferma l'eroe e fa sparire la leva
   const rilasciaLeva = useRef(() => {
     levaRef.current = { x: 0, y: 0 };
-    Animated.spring(knobAnim, { toValue: { x: 0, y: 0 }, useNativeDriver: false }).start();
+    ditoRef.current = null;
+    knobAnim.setValue({ x: 0, y: 0 });
+    setLeva((l) => l && { ...l, attiva: false });
   }).current;
 
   const panResponder = useRef(
@@ -80,19 +80,27 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
-      // Al tocco misura dov'è la leva sullo schermo, che cambia ruotando il telefono
-      onPanResponderGrant: (_e, gesture) => {
-        centroRef.current = { x: gesture.x0, y: gesture.y0 };
-        baseRef.current?.measureInWindow((x, y, larghezza, altezza) => {
-          centroRef.current = { x: x + larghezza / 2, y: y + altezza / 2 };
-          // Se il dito si è già alzato non muove più nulla
-          if (toccataRef.current) muoviLeva(gesture.moveX || gesture.x0, gesture.moveY || gesture.y0);
+      // Al tocco la leva nasce sotto il dito; la misura serve perché il mondo non parte sempre dall'angolo dello schermo
+      onPanResponderGrant: (e) => {
+        const { identifier, pageX, pageY } = e.nativeEvent.changedTouches[0] ?? e.nativeEvent;
+        ditoRef.current = identifier;
+        centroRef.current = { x: pageX, y: pageY };
+        campoRef.current?.measureInWindow((x, y) => {
+          // Se il dito si è già alzato la leva non compare
+          if (ditoRef.current === identifier) setLeva({ x: pageX - x, y: pageY - y, attiva: true });
         });
-        toccataRef.current = true;
       },
-      onPanResponderMove: (_e, gesture) => muoviLeva(gesture.moveX, gesture.moveY),
-      onPanResponderRelease: () => { toccataRef.current = false; rilasciaLeva(); },
-      onPanResponderTerminate: () => { toccataRef.current = false; rilasciaLeva(); },
+      // Segue solo il dito che ha aperto la leva
+      onPanResponderMove: (e) => {
+        const dito = e.nativeEvent.touches.find((t) => t.identifier === ditoRef.current);
+        if (dito) muoviLeva(dito.pageX, dito.pageY);
+      },
+      // Si ferma quando si alza quel dito, anche se ne resta appoggiato un altro
+      onPanResponderEnd: (e) => {
+        if (e.nativeEvent.changedTouches.some((t) => t.identifier === ditoRef.current)) rilasciaLeva();
+      },
+      onPanResponderRelease: () => rilasciaLeva(),
+      onPanResponderTerminate: () => rilasciaLeva(),
     })
   ).current;
 
@@ -210,22 +218,30 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   }, []);
 
   const nemico = !!vicino && !('scheda' in vicino);
+  // Il pulsante sta in alto a destra della leva; prima del primo tocco conta il centro in basso. Non esce dallo schermo né copre la bussola
+  const centro = leva ?? { x: campo.larghezza / 2, y: campo.altezza - 100 };
+  const postoPulsante = {
+    left: Math.max(56, Math.min(centro.x + 42, campo.larghezza - LATO_PULSANTE - 56)),
+    top: Math.max(campo.altezza * 0.55, Math.min(centro.y - 84, campo.altezza - LATO_PULSANTE - 16)),
+  };
   const nome = !vicino ? '' : 'scheda' in vicino ? vicino.scheda.nome : vicino.name;
 
   return (
     <View style={styles.mondo}>
       <canvas id="gameCanvas" ref={canvasRef} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }} />
 
-      {/* Leva di movimento in tutte le direzioni */}
-      <View style={[styles.joystickContainer, orizzontale && styles.joystickOrizzontale, styles[posizione]]} pointerEvents="box-none">
+      {/* Zona da toccare: grande quanto il mondo, la leva compare sotto il dito */}
       <View
-        ref={baseRef}
-        style={[Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as object) : null]}
+        ref={campoRef}
+        onLayout={({ nativeEvent: { layout } }) => setCampo({ larghezza: layout.width, altezza: layout.height })}
+        style={[StyleSheet.absoluteFill, Platform.OS === "web" ? ({ touchAction: "none", userSelect: "none" } as object) : null]}
         {...panResponder.panHandlers}
       >
-        <View style={styles.joystickBase}>
-          <Animated.View style={[styles.joystickKnob, { transform: knobAnim.getTranslateTransform() }]} />
-        </View>
+        {leva?.attiva && (
+          <View style={[styles.joystickBase, { left: leva.x - LATO_LEVA / 2, top: leva.y - LATO_LEVA / 2 }]} pointerEvents="none">
+            <Animated.View style={[styles.joystickKnob, { transform: knobAnim.getTranslateTransform() }]} />
+          </View>
+        )}
       </View>
 
       {/* Pulsante per interagire, in alto a destra della leva: compare solo vicino a qualcuno */}
@@ -234,33 +250,23 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
           onPress={() => { rilasciaLeva(); scattaRef.current = vicino; }}
           accessibilityRole="button"
           accessibilityLabel={nemico ? `Affronta ${nome}` : `Parla con ${nome}`}
-          style={({ pressed }) => [styles.interagisci, posizione === 'destra' && styles.interagisciBordo, nemico && styles.interagisciNemico, pressed && { opacity: 0.75 }]}
+          style={({ pressed }) => [styles.interagisci, postoPulsante, nemico && styles.interagisciNemico, pressed && { opacity: 0.75 }]}
         >
           <Ionicons name={nemico ? 'alert' : 'chatbubble-ellipses'} size={26} color={nemico ? '#FFFFFF' : '#1A1206'} />
-          <Text style={[styles.interagisciNome, posizione === 'destra' && styles.interagisciNomeBordo]} numberOfLines={1}>{nome}</Text>
+          <Text style={styles.interagisciNome} numberOfLines={1}>{nome}</Text>
         </Pressable>
       )}
-      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   mondo: { flex: 1, position: 'relative', width: '100%', height: '100%', overflow: 'hidden' },
-  joystickContainer: {
-    position: 'absolute',
-    bottom: 50,
-    alignSelf: 'center',
-    zIndex: 100,
-  },
-  joystickOrizzontale: { bottom: 14 },
-  sinistra: { alignSelf: 'auto', left: 16 },
-  centro: { alignSelf: 'center' },
-  destra: { alignSelf: 'auto', right: 16 },
   joystickBase: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+    position: 'absolute',
+    width: LATO_LEVA,
+    height: LATO_LEVA,
+    borderRadius: LATO_LEVA / 2,
     backgroundColor: 'rgba(0,0,0,0.5)',
     borderWidth: 2,
     borderColor: GOLD,
@@ -269,18 +275,16 @@ const styles = StyleSheet.create({
   },
   interagisci: {
     position: 'absolute',
-    top: -34,
-    left: 92,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    zIndex: 100,
+    width: LATO_PULSANTE,
+    height: LATO_PULSANTE,
+    borderRadius: LATO_PULSANTE / 2,
     backgroundColor: GOLD,
     borderWidth: 2,
     borderColor: '#FFF1C9',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  interagisciBordo: { top: -64, left: 54 },
   interagisciNemico: { backgroundColor: '#A32A2A', borderColor: '#FFB3A8' },
   interagisciNome: {
     position: 'absolute',
@@ -296,7 +300,6 @@ const styles = StyleSheet.create({
     textShadowRadius: 4,
     textShadowOffset: { width: 0, height: 1 },
   },
-  interagisciNomeBordo: { left: -98, textAlign: 'right' },
   joystickKnob: {
     width: 40,
     height: 40,
