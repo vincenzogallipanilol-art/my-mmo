@@ -231,9 +231,12 @@ export function getFusioniDa(comp1: string, comp2: string): Elemento[] {
 
 import type { Personaggio } from "../personaggi";
 
+// Livello in cui l'eroe sceglie il suo elemento magico
+export const LIVELLO_ELEMENTO = 10;
+
 /** Verifica se il personaggio può scegliere il suo primo elemento */
 export function puoSbloccare(p: Personaggio): boolean {
-  return p.livello >= 10 && !p.elemento_a;
+  return p.livello >= LIVELLO_ELEMENTO && !p.elemento_a;
 }
 
 /** Mappa keyword delle quest → ID elemento suggerito */

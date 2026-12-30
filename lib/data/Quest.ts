@@ -35,6 +35,7 @@ export type Quest = {
   ordine_catena: number;          // 0 = standalone, 1,2,3... = sequenza in catena
   id_catena: string | null;
   attiva: boolean;
+  sblocca_npc?: string;           // NPC le cui missioni si aprono riscuotendo questa (lib/data/accoglienza.ts)
 };
 
 // ─────────────────────────────────────────────────────────────

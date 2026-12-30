@@ -12,7 +12,7 @@ import { fetchAbilitaFromSupabase, getAbilitaNome } from "@/lib/data/abilita";
 import {
   Aspetto, Categoria, EMBLEMI, Opzione, SPECIE, Specie, aspettoIniziale, bestiale, cambiaAspetto, opzioniAspetto,
 } from "@/lib/data/aspetto";
-import { CLASSI, IdClasse } from "@/lib/data/classi";
+import { CLASSI, IdClasse, leggiBonusClasse } from "@/lib/data/classi";
 import { nuovoPersonaggioBase } from "@/lib/personaggi";
 import { useAuth } from "@/contexts/AuthContext";
 import { RitrattoPersonaggio } from "@/components/UI/RitrattoPersonaggio";
@@ -89,6 +89,11 @@ function InfoRazza({ razza }: { razza: Razza }) {
   );
 }
 
+// Riduce un nome alla forma usata per il confronto: niente maiuscole né spazi doppi
+function pulisciNome(nome: string): string {
+  return (nome ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("it");
+}
+
 // Riquadro di una classe, con le specializzazioni che si sceglieranno in gioco
 function CartaClasse({ classe, scelta, onPress }: { classe: (typeof CLASSI)[number]; scelta: boolean; onPress: () => void }) {
   return (
@@ -100,6 +105,7 @@ function CartaClasse({ classe, scelta, onPress }: { classe: (typeof CLASSI)[numb
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={[s.classeNome, scelta && { color: P.GOLD_LT }]}>{classe.nome}</Text>
         <Text style={s.abilita}>{classe.descrizione}</Text>
+        {classe.bonus ? <Text style={s.bonus}>▲ {leggiBonusClasse(classe)}</Text> : null}
         {classe.specializzazioni ? <Text style={s.aiuto}>In gioco: {classe.specializzazioni.join(", ")}</Text> : null}
       </View>
     </TouchableOpacity>
@@ -189,7 +195,7 @@ export default function CreazionePersonaggio() {
   const insets = useSafeAreaInsets();
   const orizzontale = useOrizzontale();
   const { height } = useWindowDimensions();
-  const { creaPersonaggio, utente } = useAuth();
+  const { creaPersonaggio, utente, personaggi } = useAuth();
 
   const [scheda, setScheda] = useState<Scheda>("razza");
   const [razze, setRazze] = useState<Razza[]>([]);
@@ -217,9 +223,10 @@ export default function CreazionePersonaggio() {
   const opzioni = useMemo(() => opzioniAspetto(specie, aspetto), [specie, aspetto]);
 
   const nomeValido = /^[A-Za-zÀ-ÿ0-9 ]{2,20}$/.test(nome.trim());
+  const nomeUsato = personaggi.some((p) => pulisciNome(p.nome) === pulisciNome(nome));
   const indice = SCHEDE.indexOf(scheda);
   const ultima = scheda === "nome";
-  const bloccato = !razza?.completa || salvando || (scheda === "classe" && !classe) || (ultima && (!nomeValido || !classe));
+  const bloccato = !razza?.completa || salvando || (scheda === "classe" && !classe) || (ultima && (!nomeValido || nomeUsato || !classe));
   const primoPiano = scheda === "volto" || scheda === "capelli";
 
   // Tiene visibile la scheda aperta nella barra che scorre
@@ -240,7 +247,7 @@ export default function CreazionePersonaggio() {
 
   // Salva il personaggio con razza, classe, aspetto e nome, poi entra nel gioco
   const crea = async () => {
-    if (!utente || !razza?.completa || !nomeValido || !classe) return;
+    if (!utente || !razza?.completa || !nomeValido || nomeUsato || !classe) return;
     setSalvando(true);
     try {
       await creaPersonaggio(nuovoPersonaggioBase(utente.uid, nome.trim(), razza, aspetto, classe));
@@ -328,7 +335,7 @@ export default function CreazionePersonaggio() {
           ) : scheda === "nome" ? (
             <>
               <TextInput
-                style={s.campo}
+                style={[s.campo, nomeUsato && { borderColor: "#E2705F" }]}
                 placeholder="Il tuo nome nell'avventura"
                 placeholderTextColor={TENUE}
                 value={nome}
@@ -336,6 +343,7 @@ export default function CreazionePersonaggio() {
                 maxLength={20}
               />
               <Text style={s.aiuto}>{nome.length}/20, da 2 caratteri: lettere, numeri e spazi</Text>
+              {nomeUsato ? <Text style={s.malus}>Hai già un personaggio con questo nome: scegline un altro.</Text> : null}
               {classe ? null : <Text style={s.malus}>Scegli prima la classe.</Text>}
             </>
           ) : (

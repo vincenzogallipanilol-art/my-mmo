@@ -88,7 +88,7 @@ export type ItemInventario = {
 export const CATEGORIA_ICON: Record<string, string> = {
   ARMA:           "🗡️",
   SCUDO:          "🛡️",
-  ELMO:           "⛑️",
+  ELMO:           "🪖",
   CORAZZA:        "🦺",
   GUANTI:         "🧤",
   GAMBALI:        "🦵",
@@ -104,6 +104,37 @@ export const CATEGORIA_ICON: Record<string, string> = {
 /** Restituisce l'icona base della categoria; fallback 📦 */
 export function getCategoriaIcon(categoria: string): string {
   return CATEGORIA_ICON[categoria.toUpperCase().trim()] ?? "📦";
+}
+
+// Parole nel nome che danno un'icona più precisa di quella della categoria: vince la prima trovata
+const ICONE_NOME: [RegExp, string][] = [
+  [/\b(arco|balestra)\b/, "🏹"], [/\bascia\b/, "🪓"], [/\bbastone\b/, "🪄"], [/\b(martello|mazza)\b/, "🔨"], [/\blancia\b/, "🔱"],
+  [/\b(grimorio|libro)\b/, "📖"], [/\b(sfera|globo)\b/, "🔮"], [/\bcuore\b/, "❤️"], [/\bdiario\b/, "📔"],
+  [/\bspada\b/, "🗡️"], [/\bcandela\b/, "🕯️"], [/\blanterna\b/, "🏮"], [/\berba\b/, "🌿"], [/\bchiave\b/, "🗝️"],
+  [/\bmappa\b/, "🗺️"], [/\bpergamena\b/, "📜"], [/\bpiuma\b/, "🪶"], [/\blingotto\b/, "🧱"], [/\bborsa\b/, "💰"], [/\bmoneta\b/, "🪙"],
+  [/\b(osso|ossa)\b/, "🦴"], [/\bcranio\b/, "💀"], [/\bdente\b/, "🦷"], [/\buovo\b/, "🥚"], [/\bcorno\b/, "📯"], [/\bartiglio\b/, "🐾"],
+  [/\bscaglia\b/, "🐉"], [/\bpelle\b/, "🐺"], [/\bmantello\b/, "🧥"], [/\bocchiali\b/, "🥽"], [/\bmedaglione\b/, "🏅"],
+  [/\borologio\b/, "⌚"], [/\btelescopio\b/, "🔭"], [/\bcompasso\b/, "🧭"], [/\bingranaggio\b/, "⚙️"], [/\bscacchiere\b/, "♟️"],
+  [/\b(carillon|arpa)\b/, "🎵"], [/\bbambola\b/, "🧸"], [/\bstatunetta\b/, "🗿"], [/\bmodellino\b/, "🏰"], [/\bsigillo\b/, "🔖"],
+  [/\bspecchio\b/, "🪞"], [/\brosa\b/, "🌹"], [/\bboccale\b/, "🍺"], [/\bcalice\b/, "🏆"], [/\bmurales\b/, "🖼️"], [/\bportale\b/, "🌀"],
+  [/\bferro\b/, "🔩"], [/\bstelle\b/, "✨"], [/\bfuoco\b/, "🔥"], [/\bvuoto\b/, "🌌"], [/\blacrima\b/, "💧"], [/\bfiala\b/, "🧪"],
+  [/\bpietra\b/, "🪨"], [/\bpane\b/, "🍞"], [/\bacqua\b/, "💧"], [/\bbalsamo\b/, "🧴"],
+];
+// Lo stesso per i vestiti, dove parole come "ferro" o "drago" indicano solo il materiale
+const ICONE_VESTITI: Record<string, [RegExp, string][]> = {
+  ELMO:    [[/\b(corona|tiara|diadema)\b/, "👑"], [/\b(maschera|volto)\b/, "🎭"], [/\b(cappuccio|cappello|copricapo|cuffia|bandana|fascia|cercine)\b/, "🧢"]],
+  CORAZZA: [[/\b(tunica|veste|camicia|abito|casacca|farsetto|gubba)\b/, "👕"], [/\b(mantello|manto|giacca|gilet)\b/, "🧥"]],
+  GAMBALI: [[/\b(pantaloni|braghe|brache|calze|gonna|gonnellino)\b/, "👖"]],
+  STIVALI: [[/\bsandali\b/, "🩴"], [/\bscarpe\b/, "👞"]],
+};
+const CATEGORIE_CON_NOME = ["ARMA", "COLLEZIONABILE", "CONSUMABILE", "UTILITA'", "UTILITA"];
+
+/** Restituisce l'icona di un oggetto: quella nel database, poi quella del nome, poi quella della categoria */
+export function getIconaItem(item: { nome?: string; categoria?: string; emoji?: string }): string {
+  if (item.emoji) return item.emoji;
+  const categoria = (item.categoria ?? "").toUpperCase().trim(), nome = (item.nome ?? "").toLowerCase();
+  const trovata = (CATEGORIE_CON_NOME.includes(categoria) ? ICONE_NOME : ICONE_VESTITI[categoria])?.find(([parola]) => parola.test(nome));
+  return trovata?.[1] ?? getCategoriaIcon(categoria);
 }
 
 // --- LOGICA DI CARICAMENTO ---

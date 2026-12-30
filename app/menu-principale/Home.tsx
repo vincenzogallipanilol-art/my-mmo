@@ -9,9 +9,10 @@ import { UpBar } from "@/components/UI/UpBar";
 import { AvvisiDrop, MAX_AVVISI, type Avviso } from "@/components/UI/AvvisiDrop";
 import { Bussola } from "@/components/UI/Bussola";
 import { Incontro, type FineIncontro } from "@/components/UI/Incontro";
+import { SchermataCaricamento } from "@/components/UI/SchermataCaricamento";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSistemaGioco } from "@/hooks/useSistemaGioco";
-import { ITEMS, RARITA_COLOR, fetchItemsFromSupabase, getCategoriaIcon } from "@/lib/data/items";
+import { ITEMS, RARITA_COLOR, fetchItemsFromSupabase, getIconaItem } from "@/lib/data/items";
 import { PASSI_PER_TIRO, tiraDrop, type Drop } from "@/lib/data/drop";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { aggiungiItem, calcolaPercVitale, calcolaStatTotali, checkLevelUp } from "@/components/Condivisi/Formulario";
@@ -25,6 +26,7 @@ import type { Rotta } from "@/lib/game/rotta";
 
 const ATTESA_SALVATAGGIO = 1500; // millisecondi: i drop si salvano a gruppi, non uno per uno
 const ATTESA_POSIZIONE = 15000;  // millisecondi tra un salvataggio e l'altro della posizione, mentre si cammina
+const TAPPE = 5;                 // passi del caricamento: quattro raccolte di dati e il primo disegno del mondo
 const NIENTE: Drop = { exp: 0, argento: 0, oro: 0, oggetti: [] };
 
 // Trasforma quello che è stato trovato in righe di avviso, una per tipo
@@ -35,7 +37,7 @@ function righeDrop(d: Drop): Omit<Avviso, "volta">[] {
   if (d.exp) righe.push({ chiave: "exp", emoji: "✨", nome: "EXP", quanti: d.exp, colore: "#B9A5FF" });
   for (const id of d.oggetti) {
     const i = ITEMS.find((q) => q.id === id);
-    if (i) righe.push({ chiave: id, emoji: getCategoriaIcon(i.categoria), nome: i.nome, quanti: 1, colore: RARITA_COLOR[i.rarita] ?? P.TEXT });
+    if (i) righe.push({ chiave: id, emoji: getIconaItem(i), nome: i.nome, quanti: 1, colore: RARITA_COLOR[i.rarita] ?? P.TEXT });
   }
   return righe;
 }
@@ -47,6 +49,8 @@ export default function Home() {
   useSistemaGioco();
 
   const [itemsLoaded, setItemsLoaded] = useState(false);
+  const [tappe, setTappe] = useState(0);                          // raccolte di dati già arrivate
+  const [mondoPronto, setMondoPronto] = useState<string | null>(null); // personaggio per cui il mondo è già disegnato
   const [raccolto, setRaccolto] = useState(NIENTE); // già trovato, non ancora salvato
   const raccoltoRef = useRef(NIENTE);               // stesso valore, sempre aggiornato: evita di salvarlo due volte
   const passiRef = useRef(0);                       // passi fatti dall'ultimo tiro
@@ -71,7 +75,7 @@ export default function Home() {
         fetchMappaFromSupabase(),
         fetchNpcsFromSupabase(),
         fetchQuestsFromSupabase(),
-      ]);
+      ].map((raccolta) => raccolta.then(() => setTappe((n) => n + 1))));
       setItemsLoaded(true);
       precarica(MAPPA_IMG);
     })();
@@ -208,14 +212,21 @@ export default function Home() {
     setAvvisi((prima) => prima.filter((a) => a.chiave !== chiave || a.volta !== volta));
   }
 
-  if (!p || !itemsLoaded) return <View style={s.container} />;
+  // Copre lo schermo finché il mondo non è disegnato, così non si vede mai il nero con le sole barre
+  const caricamento = p && aSchermo ? (
+    <SchermataCaricamento key={`caricamento-${p.id}`} progresso={mondoPronto === p.id ? 1 : tappe / TAPPE}
+      testo={mondoPronto === p.id ? "Si parte!" : itemsLoaded ? "Il mondo prende forma…" : "Carico oggetti, luoghi e missioni…"} />
+  ) : null;
+
+  if (!p || !itemsLoaded) return <View style={s.container}>{caricamento}</View>;
 
   const statTotali = calcolaStatTotali(p);
 
   return (
     <View style={s.canvasContainer}>
       <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto}
-        fermo={!!incontro} comandi={comandiRef} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} />
+        fermo={!!incontro} comandi={comandiRef} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
+      {caricamento}
 
       {/* Faccia a faccia con un NPC o un nemico */}
       {incontro && <Incontro soggetto={incontro.soggetto} foto={incontro.foto} personaggio={p} aggiorna={aggiornaStat} fine={chiudiIncontro} />}

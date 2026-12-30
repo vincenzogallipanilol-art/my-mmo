@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
 import { BottoneInstalla } from "@/components/UI/BottoneInstalla";
 import { useOrizzontale } from "@/src/schermo";
+import { calcolaStatTotali } from "@/components/Condivisi/Formulario";
 
 const BG     = "#000000";
 const GOLD   = "#D4AF37";
@@ -98,6 +99,7 @@ export default function SelezionePersonaggio() {
                   // Slot occupato: mostra i dati del personaggio
                   if (pg) {
                     const loading = caricando === pg.id;
+                    const tot = calcolaStatTotali(pg);
                     return (
                       <View key={pg.id} style={[s.card, orizzontale && s.cardOrizzontale]}>
                         <View style={s.cardHeader}>
@@ -113,9 +115,9 @@ export default function SelezionePersonaggio() {
                           </View>
                         </View>
                         <View style={s.statRow}>
-                          <Text style={s.statTxt}>❤️ {(!pg.hp || isNaN(pg.hp)) ? (pg.hp_max ?? 0) : pg.hp} / {pg.hp_max ?? 0}</Text>
-                          <Text style={s.statTxt}>⚡ {(!pg.vigore || isNaN(pg.vigore)) ? (pg.vigore_max ?? 0) : pg.vigore}</Text>
-                          <Text style={s.statTxt}>💧 {(!pg.mana || isNaN(pg.mana)) ? (pg.mana_max ?? 0) : pg.mana}</Text>
+                          <Text style={s.statTxt}>❤️ {Math.round(pg.hp ?? tot.hp_max)} / {tot.hp_max}</Text>
+                          <Text style={s.statTxt}>⚡ {Math.round(pg.vigore ?? tot.vigore_max)} / {tot.vigore_max}</Text>
+                          <Text style={s.statTxt}>💧 {Math.round(pg.mana ?? tot.mana_max)} / {tot.mana_max}</Text>
                         </View>
                         <TouchableOpacity
                           style={[s.btnGioca, (loading || caricando !== null) && { opacity: 0.6 }]}

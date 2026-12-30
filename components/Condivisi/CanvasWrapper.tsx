@@ -23,12 +23,12 @@ type Punto = { x: number; y: number }; // in caselle del mondo
 export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void };
 // Fotografie del mondo al momento dell'incontro: con e senza i due personaggi
 export type Fotografie = { piena: string; vuota: string };
-type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; comandi?: React.MutableRefObject<Comandi | null>; onIncontro?: (s: Soggetto, foto: Fotografie) => void };
+type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; comandi?: React.MutableRefObject<Comandi | null>; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onPronto?: () => void };
 
 // Mondo di gioco con la leva di movimento, messa dove ha scelto il giocatore nel menu;
 // senza scelta sta al centro in verticale e a sinistra in orizzontale.
 // Accanto alla leva compare il pulsante per interagire con chi è vicino; "fermo" blocca il mondo durante un incontro
-export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, comandi, onIncontro }: Props) {
+export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, comandi, onIncontro, onPronto }: Props) {
   const orizzontale = useOrizzontale();
   const scelta = posizioneController.usa();
   const posizione = scelta !== "auto" ? scelta : orizzontale ? "sinistra" : "centro";
@@ -101,7 +101,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   // Avvia il mondo una volta sola: tastiera, movimento e disegno
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (Platform.OS !== 'web' || !canvas) return;
+    if (Platform.OS !== 'web' || !canvas) { onPronto?.(); return; }
+    let disegnato = false; // diventa vero al primo fotogramma: da lì il mondo si può mostrare
     const engine = new GameEngine(partenza), eroe = engine.player;
     let vista: Vista | null = creaVista(canvas);
     let fotogramma = 0, precedente = 0, arretrato = 0, percorso = 0, avvisato = 0;
@@ -175,6 +176,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       const qui = { x: prima.x + (eroe.x - prima.x) * k, y: prima.y + (eroe.y - prima.y) * k + eroe.height / 2 };
       const figure = [...engine.abitanti, ...engine.enemies];
       vista?.disegna(ora, qui, figure, (ctx, x, piedi) => eroeRef.current?.disegna(ctx, x, piedi, stato));
+      if (!disegnato) { disegnato = true; onPronto?.(); }
       cercaVicino();
       const soggetto = scattaRef.current;
       if (!soggetto) return;
