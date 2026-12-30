@@ -9,13 +9,13 @@ import { norm, useOrizzontale } from "@/src/schermo";
 
 const { GOLD, ROSSO, ROSSO_LT, VERDE_LT } = P;
 
-// Informazioni sopra il mondo di gioco: stato a sinistra, valute a destra sotto la bussola
+// Informazioni sopra il mondo di gioco: stato a sinistra, valute a destra sotto la bussola; lascia passare il tocco
 export function UpBar({ personaggio, statTotali, hpPerc, vigPerc, manaPerc }: any) {
   const orizzontale = useOrizzontale();
   return (
-    <View style={styles.container} pointerEvents="box-none">
+    <View style={styles.container} pointerEvents="none">
       {/* Barre vitali, sotto lo spazio degli avvisi */}
-      <View style={[styles.statsWrap, orizzontale && styles.statsOrizzontale]} pointerEvents="box-none">
+      <View style={[styles.statsWrap, orizzontale && styles.statsOrizzontale]} pointerEvents="none">
         <CerchioStat label="HP"  val={personaggio.hp ?? 0}     max={statTotali.hp_max}     perc={hpPerc}   color={hpPerc < 25 ? ROSSO_LT : ROSSO} />
         <CerchioStat label="VIG" val={personaggio.vigore ?? 0}  max={statTotali.vigore_max}  perc={vigPerc}  color={VERDE_LT} />
         <CerchioStat label="MAN" val={personaggio.mana ?? 0}    max={statTotali.mana_max}    perc={manaPerc} color="#4A90D9" />
