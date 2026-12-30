@@ -2,8 +2,10 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { norm } from "@/src/schermo";
+import { formatNum } from "./Formulario";
 
 
+// Contatore rotondo: valore attuale, massimo e anello che si svuota in proporzione
 export function CerchioStat({ label, val, max, perc, color }: { label: string; val: number; max: number; perc: number; color: string }) {
   const size = norm(52);
   const strokeWidth = norm(4);
@@ -19,9 +21,9 @@ export function CerchioStat({ label, val, max, perc, color }: { label: string; v
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke="rgba(0,0,0,0.5)"
+            stroke={color + "33"}
             strokeWidth={strokeWidth}
-            fill="none"
+            fill="rgba(0,0,0,0.6)"
           />
           <Circle
             cx={size / 2}
@@ -33,11 +35,11 @@ export function CerchioStat({ label, val, max, perc, color }: { label: string; v
             strokeDasharray={circumference}
             strokeDashoffset={strokeDashoffset}
             strokeLinecap="round"
-            rotation="-90"
-            origin={`${size / 2}, ${size / 2}`}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
           />
         </Svg>
-        <Text style={[styles.valTxt]}>{Math.round(val)}</Text>
+        <Text style={styles.valTxt}>{formatNum(val)}</Text>
+        <Text style={styles.maxTxt}>/{formatNum(max)}</Text>
       </View>
       <Text style={[styles.label, { color: color + "CC" }]}>{label}</Text>
     </View>
@@ -46,6 +48,7 @@ export function CerchioStat({ label, val, max, perc, color }: { label: string; v
 
 const styles = StyleSheet.create({
   container: { alignItems: 'center', gap: 4 },
-  valTxt: { fontSize: 10, fontWeight: 'bold', color: '#fff' },
+  valTxt: { fontSize: norm(12), lineHeight: norm(14), fontWeight: 'bold', color: '#fff' },
+  maxTxt: { fontSize: norm(9), lineHeight: norm(11), fontWeight: '600', color: '#B8B8C8' },
   label: { fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
 });
