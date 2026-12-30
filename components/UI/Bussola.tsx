@@ -1,42 +1,55 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
+import { Animated, Image, Platform, StyleSheet, Text, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
+import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
 import { norm } from "@/src/schermo";
+import { STEMMI } from "@/lib/data/alyseum";
+import { ICONE_LUOGHI } from "@/lib/data/iconeMappa";
+import { creaMinimappa, LATO_VISTO } from "@/lib/game/minimappa";
 import { gradiDi, luogoDaMostrare, scarto, segniVicini, territorioDavanti, type Rotta, type Segno } from "@/lib/game/rotta";
 
-export const LARGHEZZA_BUSSOLA = norm(150);
-const GRADO = norm(100) / 100;     // larghezza di un grado sulla striscia
-const AGGIORNA = 400;              // millisecondi tra un controllo dei dintorni e l'altro
-const GIRI = [-360, 0, 360];       // la striscia si ripete, così passando da Nord non si vede il salto
+const CORNICE = norm(13);          // fascia con i punti cardinali
+const MAPPA = norm(98);            // lato della minimappa
+const RIGHE = norm(33);            // spazio delle due righe di testo
+export const LARGHEZZA_BUSSOLA = MAPPA + CORNICE * 2;
+export const ALTEZZA_BUSSOLA = LARGHEZZA_BUSSOLA + RIGHE;
+const K = MAPPA / LATO_VISTO;      // da caselle a schermo
+const AGGIORNA = 200;              // millisecondi tra un controllo dei dintorni e l'altro
+const NITIDEZZA = 2;               // punti della tela per ogni punto dello schermo
 
-const CARDINALI = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 const NOMI = ["Nord", "Nord-Est", "Est", "Sud-Est", "Sud", "Sud-Ovest", "Ovest", "Nord-Ovest"];
 
-type Dintorni = { verso: string | null; punto: string; segni: Segno[]; luogo: Segno | null };
+type Dintorni = { verso: string | null; punto: number; segni: Segno[]; luogo: Segno | null };
 
-// Bussola in stile Skyrim: striscia che scorre con la direzione di marcia, territorio verso cui si va e luogo vicino
+// Bussola quadrata: minimappa dei dintorni al centro, punti cardinali attorno, territorio e luogo vicino sotto
 export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null> }) {
-  const scorri = useRef(new Animated.Value(0)).current;
+  const tela = useRef<HTMLCanvasElement>(null);
+  const giro = useRef(new Animated.Value(0)).current;
   const [dintorni, setDintorni] = useState<Dintorni | null>(null);
 
-  // Segue l'eroe: gira la striscia con dolcezza e ogni tanto ricontrolla cosa c'è attorno
+  // Segue l'eroe: ridisegna la minimappa, gira la freccia con dolcezza e ogni tanto ricontrolla cosa c'è attorno
   useEffect(() => {
+    if (Platform.OS !== "web" || !tela.current) return;
+    const disegna = creaMinimappa(tela.current);
     let fotogramma = 0, gradi: number | null = null, controllato = 0, precedente = "";
+    // Lavoro di un fotogramma
     const segui = (ora: number) => {
       fotogramma = requestAnimationFrame(segui);
       const r = rotta.current;
       if (!r) return;
+      disegna(r.x, r.y);
       const meta = gradiDi(r.dirX, r.dirY);
       const manca: number = gradi === null ? 0 : scarto(gradi, meta);
       if (gradi === null || Math.abs(manca) > 0.1) {
         gradi = gradi === null || Math.abs(manca) < 0.5 ? meta : (gradi + manca * 0.14 + 360) % 360;
-        scorri.setValue(-gradi * GRADO);
+        giro.setValue(gradi);
       }
       if (ora - controllato < AGGIORNA) return;
       controllato = ora;
       const segni = segniVicini(r);
-      const nuovi = { verso: territorioDavanti(r.x, r.y, meta), punto: NOMI[Math.round(meta / 45) % 8], segni, luogo: luogoDaMostrare(segni, meta) };
-      // Ridisegna solo se è cambiato qualcosa di visibile
+      const nuovi = { verso: territorioDavanti(r.x, r.y, meta), punto: Math.round(meta / 45) % 8, segni, luogo: luogoDaMostrare(segni, meta) };
+      // Aggiorna icone e scritte solo se è cambiato qualcosa di visibile
       const impronta = JSON.stringify(nuovi, (_k, v) => (typeof v === "number" ? Math.round(v) : v));
       if (impronta === precedente) return;
       precedente = impronta;
@@ -46,53 +59,67 @@ export function Bussola({ rotta }: { rotta: React.MutableRefObject<Rotta | null>
     return () => cancelAnimationFrame(fotogramma);
   }, []);
 
-  if (!dintorni) return null;
-  const { verso, punto, segni, luogo } = dintorni;
-  const meta = verso ? `Verso ${verso}` : "Verso il mare aperto";
-  const vicino = luogo && (luogo.passi === 0 ? `Sei a ${luogo.nome}` : `${luogo.nome}, ${luogo.passi} ${luogo.passi === 1 ? "passo" : "passi"}`);
+  const luogo = dintorni?.luogo, punto = dintorni?.punto ?? -1;
+  const meta = !dintorni ? "" : dintorni.verso ? `Verso ${dintorni.verso}` : "Verso il mare aperto";
+  const vicino = !luogo ? "" : luogo.passi === 0 ? `Sei a ${luogo.nome}` : `${luogo.nome}, ${luogo.passi} ${luogo.passi === 1 ? "passo" : "passi"}`;
+
+  // Stile di un punto cardinale: acceso se è verso dove si cammina (i = 0 Nord, 2 Est, 4 Sud, 6 Ovest)
+  const cardinale = (i: number) => [s.cardinale, Math.abs(scarto(i * 45, punto * 45)) <= 45 && punto >= 0 && s.acceso];
 
   return (
-    <View style={s.bussola} pointerEvents="none" accessible accessibilityLabel={[punto, meta, vicino].filter(Boolean).join(". ")}>
-      <View style={s.finestra}>
-        <Animated.View style={[s.striscia, { transform: [{ translateX: scorri }] }]}>
-          {GIRI.map((giro) => (
-            <React.Fragment key={giro}>
-              {CARDINALI.map((c, i) => (
-                <Text key={c} style={[s.cardinale, i % 2 === 1 && s.minore, c === "N" && s.nord, { left: (giro + i * 45) * GRADO - norm(12) }]}>{c}</Text>
-              ))}
-              {segni.map((q) => (
-                <View key={q.chiave} style={[s.segno, s[q.tipo], { left: (giro + q.gradi) * GRADO - norm(3) }]} />
-              ))}
-            </React.Fragment>
-          ))}
-        </Animated.View>
-        <View style={s.tacca} />
-      </View>
-      <Text style={s.verso} numberOfLines={1}>{meta}</Text>
-      {vicino && (
-        <View style={s.riga}>
-          <View style={[s.icona, luogo.tipo === "speciale" ? s.speciale : s.insediamento]} />
-          <Text style={s.vicino} numberOfLines={1}>{vicino}</Text>
+    <View style={s.bussola} pointerEvents="none" accessible accessibilityLabel={[NOMI[punto], meta, vicino].filter(Boolean).join(". ")}>
+      <Text style={cardinale(0)}>N</Text>
+      <View style={s.centro}>
+        <Text style={cardinale(6)}>O</Text>
+        <View style={s.mappa}>
+          {Platform.OS === "web" && <canvas ref={tela} width={MAPPA * NITIDEZZA} height={MAPPA * NITIDEZZA} style={{ width: "100%", height: "100%", opacity: 0.8 }} />}
+          {/* Prima i luoghi lontani, così quelli vicini restano sopra */}
+          {dintorni && [...dintorni.segni].reverse().map((q) => <SegnoMappa key={q.chiave} segno={q} />)}
+          <Animated.View style={[s.eroe, { transform: [{ rotate: giro.interpolate({ inputRange: [0, 360], outputRange: ["0deg", "360deg"] }) }] }]}>
+            <Svg width="100%" height="100%" viewBox="0 0 12 12">
+              <Path d="M6 0.8 L10.4 11 L6 8.6 L1.6 11 Z" fill="#FFFFFF" stroke="#120E05" strokeWidth={1.2} strokeLinejoin="round" />
+            </Svg>
+          </Animated.View>
         </View>
-      )}
+        <Text style={cardinale(2)}>E</Text>
+      </View>
+      <Text style={cardinale(4)}>S</Text>
+      <View style={s.righe}>
+        <Text style={s.verso} numberOfLines={1}>{meta}</Text>
+        <Text style={s.vicino} numberOfLines={1}>{vicino}</Text>
+      </View>
+    </View>
+  );
+}
+
+// Un luogo o un nemico sulla minimappa; i luoghi fuori dall'area restano sul bordo, più piccoli e sbiaditi
+function SegnoMappa({ segno }: { segno: Segno }) {
+  const mezzo = MAPPA / 2, x = segno.dx * K, y = segno.dy * K;
+  if (segno.tipo === "nemico") return <View style={[s.nemico, { left: mezzo + x - norm(2), top: mezzo + y - norm(2) }]} />;
+  const icona = ICONE_LUOGHI[segno.tipo], fuori = Math.max(Math.abs(x), Math.abs(y)) > mezzo;
+  const lato = norm(fuori ? Math.min(10, icona.misura * 0.7) : icona.misura), stringi = fuori ? (mezzo - lato / 2) / Math.max(Math.abs(x), Math.abs(y)) : 1;
+  const immagine = icona.immagine ?? (segno.tipo === "capitale" ? STEMMI[segno.nome!] : undefined);
+  return (
+    <View style={[s.segno, { width: lato, height: lato, left: mezzo + x * stringi - lato / 2, top: mezzo + y * stringi - lato / 2, opacity: fuori ? 0.75 : 1 }]}>
+      {immagine
+        ? <Image source={immagine} style={s.immagine} resizeMode="contain" />
+        : <Ionicons name={icona.simbolo as any} size={lato} color={icona.colore} style={s.simbolo} />}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  bussola:      { position: "absolute", top: norm(6), right: norm(10), width: LARGHEZZA_BUSSOLA, zIndex: 11, alignItems: "center", paddingBottom: norm(4), borderRadius: norm(6), backgroundColor: "rgba(5,5,8,0.55)", overflow: "hidden" },
-  finestra:     { width: "100%", height: norm(27), overflow: "hidden", borderBottomWidth: 1, borderBottomColor: "rgba(201,168,76,0.45)" },
-  striscia:     { position: "absolute", left: LARGHEZZA_BUSSOLA / 2, top: 0, bottom: 0, width: 0 },
-  cardinale:    { position: "absolute", top: norm(3), width: norm(24), textAlign: "center", color: P.TEXT, fontSize: norm(12), lineHeight: norm(14), fontWeight: "800" },
-  minore:       { color: "#A89F8B", fontSize: norm(9) },
-  nord:         { color: P.GOLD_LT },
-  segno:        { position: "absolute", top: norm(19), width: norm(6), height: norm(6) },
-  insediamento: { backgroundColor: P.GOLD_LT, borderRadius: 1 },
-  speciale:     { backgroundColor: P.ROSSO_LT, borderRadius: 1, transform: [{ rotate: "45deg" }] },
-  nemico:       { backgroundColor: "#FF4D4D", borderRadius: norm(3) },
-  tacca:        { position: "absolute", left: LARGHEZZA_BUSSOLA / 2 - 1, top: 0, width: 2, height: norm(4), backgroundColor: P.GOLD_LT },
-  verso:        { maxWidth: "94%", marginTop: norm(3), color: P.GOLD_LT, fontSize: norm(11), lineHeight: norm(14), fontWeight: "700" },
-  riga:         { maxWidth: "94%", flexDirection: "row", alignItems: "center", gap: norm(5) },
-  icona:        { width: norm(5), height: norm(5) },
-  vicino:       { flexShrink: 1, color: P.TEXT, fontSize: norm(10), lineHeight: norm(13), fontWeight: "600" },
+  bussola:   { position: "absolute", top: norm(6), right: norm(10), width: LARGHEZZA_BUSSOLA, height: ALTEZZA_BUSSOLA, zIndex: 11, alignItems: "center", borderRadius: norm(6), backgroundColor: "rgba(5,5,8,0.55)" },
+  centro:    { flexDirection: "row", alignItems: "center" },
+  cardinale: { width: CORNICE, height: CORNICE, textAlign: "center", color: "#BDB6A6", fontSize: norm(9), lineHeight: CORNICE, fontWeight: "800" },
+  acceso:    { color: P.GOLD_LT, fontSize: norm(11) },
+  mappa:     { width: MAPPA, height: MAPPA, overflow: "hidden", borderRadius: norm(3), outlineWidth: 1, outlineColor: "rgba(201,168,76,0.6)", outlineStyle: "solid" },
+  segno:     { position: "absolute" },
+  simbolo:   { textShadowColor: "#000", textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } },
+  immagine:  { width: "100%", height: "100%" },
+  nemico:    { position: "absolute", width: norm(4), height: norm(4), borderRadius: norm(2), backgroundColor: "#FF4D4D" },
+  eroe:      { position: "absolute", left: MAPPA / 2 - norm(5.5), top: MAPPA / 2 - norm(5.5), width: norm(11), height: norm(11) },
+  righe:     { width: "94%", height: RIGHE, alignItems: "center" },
+  verso:     { maxWidth: "100%", color: P.GOLD_LT, fontSize: norm(11), lineHeight: norm(14), fontWeight: "700" },
+  vicino:    { maxWidth: "100%", color: P.TEXT, fontSize: norm(10), lineHeight: norm(13), fontWeight: "600" },
 });
