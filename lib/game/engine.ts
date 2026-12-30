@@ -1,50 +1,58 @@
 import { Player } from './player';
 import { Enemy } from './enemy';
-import { creaMondo, MAP_COLS, MAP_ROWS, TILE_SIZE, type Oggetto } from './mondo';
+import { casella, TILE_SIZE, zona, ZONA } from './mondo';
+import { MAP_COLS, MAP_ROWS } from './rilievo';
 
 export { TILE_SIZE, MAP_COLS, MAP_ROWS };
-export const WORLD_WIDTH = MAP_COLS * TILE_SIZE;
-export const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
 
-const DISTANZA_NEMICI = 9; // caselle minime tra l'eroe e i nemici alla partenza
+const RAGGIO_NEMICI = 2; // zone attorno all'eroe in cui i nemici sono presenti
 
-// Motore del mondo: mappa a caselle, eroe, nemici e collisioni
+// Motore del mondo: eroe, nemici vicini e collisioni su tutta la mappa di Alyseum
 export class GameEngine {
   player: Player;
-  enemies: Enemy[];
-  map: number[][];
-  oggetti: Oggetto[];
+  enemies: Enemy[] = [];
+  private branchi = new Map<string, Enemy[]>();
+  private zonaEroe = '';
 
-  // Crea la mappa, mette l'eroe al centro della piazza e sparge i nemici sulle caselle libere
-  constructor() {
-    const { map, oggetti, libere } = creaMondo();
-    this.map = map;
-    this.oggetti = oggetti;
-    this.player = new Player(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
-    this.enemies = [];
-
-    const lontane = libere.filter(([r, c]) => Math.hypot(r - MAP_ROWS / 2, c - MAP_COLS / 2) > DISTANZA_NEMICI);
-    for (let i = 0; i < 14; i++) {
-      const [r, c] = lontane[Math.floor(Math.random() * lontane.length)];
-      this.enemies.push(new Enemy((c + 0.5) * TILE_SIZE, (r + 0.5) * TILE_SIZE, i % 2 ? 'draugr' : 'bandit'));
+  // Mette l'eroe nel punto di partenza (in caselle), o nella prima casella libera lì attorno
+  constructor(partenza: { x: number; y: number }) {
+    this.player = new Player(partenza.x * TILE_SIZE, partenza.y * TILE_SIZE);
+    for (let giro = 0; this.checkTileCollision(this.player.x, this.player.y) && giro < 4000; giro++) {
+      const angolo = giro * 0.7, raggio = giro * 0.06;
+      this.player.x = (Math.floor(partenza.x + Math.cos(angolo) * raggio) + 0.5) * TILE_SIZE;
+      this.player.y = (Math.floor(partenza.y + Math.sin(angolo) * raggio) + 0.5) * TILE_SIZE;
     }
+    this.chiamaNemici();
   }
 
-  // Dice se un corpo in quel punto tocca un ostacolo o il bordo del mondo
-  checkTileCollision = (x: number, y: number, w: number = this.player.width, h: number = this.player.height) => {
+  // Dice se un corpo in quel punto tocca un ostacolo, l'acqua profonda o il bordo del mondo
+  checkTileCollision = (x: number, y: number, w: number = this.player.width, h: number = this.player.height): boolean => {
     const left = Math.floor((x - w / 2) / TILE_SIZE);
     const right = Math.floor((x + w / 2) / TILE_SIZE);
     const top = Math.floor((y - h / 2) / TILE_SIZE);
     const bottom = Math.floor((y + h / 2) / TILE_SIZE);
-
     if (left < 0 || right >= MAP_COLS || top < 0 || bottom >= MAP_ROWS) return true;
-    return this.map[top][left] === 1 || this.map[top][right] === 1 || this.map[bottom][left] === 1 || this.map[bottom][right] === 1;
+    return [[left, top], [right, top], [left, bottom], [right, bottom]].some(([c, r]) => casella(c, r) % 2 === 1);
+  }
+
+  // Tiene in gioco solo i nemici delle zone attorno all'eroe
+  private chiamaNemici() {
+    const zc = Math.floor(this.player.x / TILE_SIZE / ZONA), zr = Math.floor(this.player.y / TILE_SIZE / ZONA), qui = zc + ',' + zr;
+    if (qui === this.zonaEroe) return;
+    this.zonaEroe = qui;
+    const vicini = new Map<string, Enemy[]>();
+    for (let r = zr - RAGGIO_NEMICI; r <= zr + RAGGIO_NEMICI; r++) for (let c = zc - RAGGIO_NEMICI; c <= zc + RAGGIO_NEMICI; c++) {
+      const k = c + ',' + r;
+      vicini.set(k, this.branchi.get(k) ?? zona(c, r).tane.map((t) => new Enemy(t.x, t.y, t.tipo)));
+    }
+    this.branchi = vicini;
+    this.enemies = [...vicini.values()].flat();
   }
 
   // Fa avanzare il mondo di un passo: la leva dà direzione e velocità (da -1 a 1), i tasti vanno sempre al massimo
   update(keys: { [key: string]: boolean }, leva: { x: number; y: number } = { x: 0, y: 0 }) {
     this.player.update();
-    
+
     let dx = leva.x, dy = leva.y;
     if (keys['w'] || keys['arrowup']) dy -= 1;
     if (keys['s'] || keys['arrowdown']) dy += 1;
@@ -55,6 +63,7 @@ export class GameEngine {
     const len = Math.max(1, Math.hypot(dx, dy));
     this.player.muovi(dx / len, dy / len, (x, y) => !this.checkTileCollision(x, y));
 
-    this.enemies.forEach(enemy => enemy.update(this.player, this.checkTileCollision));
+    this.chiamaNemici();
+    this.enemies.forEach((enemy) => enemy.update(this.checkTileCollision));
   }
 }

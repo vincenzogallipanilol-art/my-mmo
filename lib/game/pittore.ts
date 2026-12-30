@@ -1,0 +1,231 @@
+// ─────────────────────────────────────────────────────────────
+// PITTORE — disegna il mondo con la scheda grafica: suolo inclinato, figure in piedi, vento, acqua e foschia
+// ─────────────────────────────────────────────────────────────
+
+import { RIQUADRO } from "./terreno";
+
+const INCLINAZIONE = (32 * Math.PI) / 180;  // quanto la visuale è inclinata in avanti
+const COS = Math.cos(INCLINAZIONE), SEN = Math.sin(INCLINAZIONE);
+const LONTANANZA = 1.05;                    // distanza dell'occhio, in altezze di schermo: più è piccola più la prospettiva è forte
+const ALTEZZA_EROE = 0.58;                  // punto dello schermo in cui stanno i piedi dell'eroe
+const FOGLIO = 2048;                        // lato dell'immagine che raccoglie tutte le figure
+const RIQUADRI_IN_MEMORIA = 110;
+const DATI = 8;                             // numeri per ogni vertice delle figure: x, y, profondità, u, v, opacità, fruscio, foschia
+
+export type Posto = { x: number; y: number; w: number; h: number };
+export type Pittore = ReturnType<typeof creaPittore>;
+
+const VERTICI_SUOLO = `
+attribute vec2 angolo;
+uniform vec2 origine, schermo;
+uniform float zoom, occhio;
+varying vec2 v; varying float s;
+void main() {
+  vec2 d = origine + angolo * ${RIQUADRO}.0;
+  float w = (occhio - d.y * ${SEN.toFixed(5)}) / occhio;
+  s = w; v = angolo * ${RIQUADRO}.0;
+  vec2 p = vec2(d.x * zoom, d.y * ${COS.toFixed(5)} * zoom);
+  gl_Position = vec4(p.x * 2.0 / schermo.x, -p.y * 2.0 / schermo.y + ${(1 - ALTEZZA_EROE * 2).toFixed(4)} * w, 0.0, w);
+}`;
+
+// I pixel d'acqua hanno la profondità nel canale alfa: lì si muovono onde e schiuma
+const PIXEL_SUOLO = `
+precision highp float;
+uniform sampler2D foto; uniform vec2 mondo; uniform float zoom, tempo; uniform vec3 velo;
+varying vec2 v; varying float s;
+void main() {
+  vec2 passo = vec2(s, s * s * 1.18) / zoom, i = floor(v + 0.5);
+  vec2 p = clamp(i + clamp((v - i) / passo, -0.5, 0.5), 0.5, ${RIQUADRO}.0 - 0.5);
+  vec4 c = texture2D(foto, p / ${RIQUADRO}.0);
+  if (c.a < 0.97) {
+    vec2 m = (floor(v / 2.0) * 2.0 + mondo) * ${((Math.PI * 2) / 1120).toFixed(8)};
+    float fondo = clamp((0.95 - c.a) * 2.0, 0.0, 1.0);
+    float o = sin(m.x * 9.0 + tempo * 0.9 + sin(m.y * 14.0 + tempo * 0.5) * 1.7) + sin(m.y * 31.0 - tempo * 1.3 + sin(m.x * 17.0 - tempo * 0.4) * 2.1);
+    if (o > 1.62) c.rgb += vec3(0.09, 0.12, 0.11);
+    else if (o < -1.7) c.rgb -= vec3(0.03, 0.03, 0.02);
+    float riva = fondo - 0.035 - 0.03 * sin(tempo * 1.1 + sin(m.x * 5.0) * 2.0 + sin(m.y * 4.0) * 2.0);
+    if (riva > 0.0 && riva < 0.014) c.rgb = vec3(0.82, 0.93, 0.89);
+  }
+  gl_FragColor = vec4(mix(c.rgb, velo, clamp((s - 1.12) * 0.75, 0.0, 0.42)), 1.0);
+}`;
+
+const VERTICI_FIGURE = `
+attribute vec3 posto; attribute vec2 dove; attribute vec3 altro;
+uniform vec2 schermo;
+varying vec2 v; varying vec3 a; varying float s;
+void main() {
+  v = dove; a = altro; s = posto.z;
+  gl_Position = vec4(posto.x * 2.0 / schermo.x - 1.0, 1.0 - posto.y * 2.0 / schermo.y, 0.0, 1.0);
+}`;
+
+const PIXEL_FIGURE = `
+precision highp float;
+uniform sampler2D foto; uniform float tempo; uniform vec3 velo;
+varying vec2 v; varying vec3 a; varying float s;
+void main() {
+  vec2 q = v;
+  q.x += a.y * sin(tempo * 2.6 + floor(v.y / 3.0) * 0.55 + floor(v.x / 5.0) * 0.4);
+  vec2 i = floor(q + 0.5);
+  vec4 c = texture2D(foto, (i + clamp((q - i) * s, -0.5, 0.5)) / ${FOGLIO}.0);
+  c.rgb = mix(c.rgb, velo * c.a, a.z);
+  gl_FragColor = c * a.x;
+}`;
+
+// Compila i due programmi di una passata di disegno
+function programma(gl: WebGLRenderingContext, vertici: string, pixel: string): WebGLProgram {
+  const p = gl.createProgram()!;
+  for (const [tipo, testo] of [[gl.VERTEX_SHADER, vertici], [gl.FRAGMENT_SHADER, pixel]] as const) {
+    const s = gl.createShader(tipo)!;
+    gl.shaderSource(s, testo);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error("Grafica:", gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  return p;
+}
+
+// Prepara la scheda grafica per un canvas; null se il dispositivo non la offre
+export function creaPittore(canvas: HTMLCanvasElement) {
+  const contesto = canvas.getContext("webgl", { alpha: false, antialias: false, depth: false });
+  if (!contesto) return null;
+  const gl = contesto;
+  const suolo = programma(gl, VERTICI_SUOLO, PIXEL_SUOLO), figure = programma(gl, VERTICI_FIGURE, PIXEL_FIGURE);
+  const quadrato = gl.createBuffer(), punti = gl.createBuffer(), foglio = gl.createTexture();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadrato);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+
+  // Imposta come viene letta l'immagine attiva
+  const morbida = () => {
+    for (const lato of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, lato, gl.CLAMP_TO_EDGE);
+    for (const filtro of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filtro, gl.LINEAR);
+  };
+  gl.bindTexture(gl.TEXTURE_2D, foglio);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FOGLIO, FOGLIO, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  morbida();
+
+  // Legge gli indirizzi delle variabili dei programmi
+  const u = (p: WebGLProgram, nomi: string[]) => Object.fromEntries(nomi.map((n) => [n, gl.getUniformLocation(p, n)]));
+  const uSuolo = u(suolo, ["origine", "schermo", "zoom", "occhio", "mondo", "tempo", "velo"]), uFigure = u(figure, ["schermo", "tempo", "velo"]);
+  const aAngolo = gl.getAttribLocation(suolo, "angolo"), aPosto = gl.getAttribLocation(figure, "posto"), aDove = gl.getAttribLocation(figure, "dove"), aAltro = gl.getAttribLocation(figure, "altro");
+
+  // ── Figure: tutte su un unico foglio, sistemate a scaffali di altezza simile ──
+  const scaffali: { y: number; h: number; x: number }[] = [];
+  let finito = 0;
+
+  // Riserva sul foglio lo spazio per una figura
+  function spazio(w: number, h: number): Posto {
+    const alto = Math.ceil((h + 6) / 32) * 32;
+    let s = scaffali.find((q) => q.h === alto && q.x + w + 6 <= FOGLIO);
+    if (!s) {
+      if (finito + alto > FOGLIO) { console.error("Grafica: foglio delle figure pieno"); return { x: 0, y: 0, w: 1, h: 1 }; }
+      s = { y: finito, h: alto, x: 0 };
+      scaffali.push(s);
+      finito += alto;
+    }
+    const p = { x: s.x + 3, y: s.y + 3, w, h };
+    s.x += w + 6;
+    return p;
+  }
+
+  // Copia una figura (pixel o tela) nel suo posto sul foglio
+  function copia(p: Posto, figura: Uint32Array | HTMLCanvasElement | HTMLImageElement) {
+    gl.bindTexture(gl.TEXTURE_2D, foglio);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    if (figura instanceof Uint32Array) gl.texSubImage2D(gl.TEXTURE_2D, 0, p.x, p.y, p.w, p.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(figura.buffer, figura.byteOffset, figura.byteLength));
+    else gl.texSubImage2D(gl.TEXTURE_2D, 0, p.x, p.y, gl.RGBA, gl.UNSIGNED_BYTE, figura);
+  }
+
+  // ── Suolo: un'immagine per riquadro, si riusano quelle dei riquadri più vecchi ──
+  const riquadri = new Map<string, WebGLTexture>();
+
+  // Carica un riquadro di suolo appena disegnato
+  function caricaRiquadro(chiave: string, px: Uint32Array) {
+    let t: WebGLTexture | null = null;
+    if (riquadri.size >= RIQUADRI_IN_MEMORIA) { const vecchio = riquadri.keys().next().value!; t = riquadri.get(vecchio)!; riquadri.delete(vecchio); }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    const nuovo = !t;
+    t = t ?? gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, RIQUADRO, RIQUADRO, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px.buffer));
+    if (nuovo) morbida();
+    riquadri.set(chiave, t);
+  }
+
+  // ── Visuale ──
+  let camX = 0, camY = 0, zoom = 1, W = 1, H = 1, occhio = 1, tempo = 0;
+  let velo: number[] = [0.6, 0.7, 0.72];
+
+  // Imposta la visuale del fotogramma: dove guarda, ingrandimento, ora e colore della foschia
+  function inizia(x: number, y: number, ingrandimento: number, ora: number, foschia: number[]) {
+    camX = x; camY = y; zoom = ingrandimento; W = canvas.width; H = canvas.height; occhio = (LONTANANZA * H) / zoom; tempo = ora; velo = foschia;
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(velo[0] * 0.6, velo[1] * 0.6, velo[2] * 0.6, 1); // il suolo non ancora pronto sembra foschia
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+
+  // Dice quale pezzo di mondo si vede: prima e ultima riga e metà larghezza, in pixel disegnati
+  function vista(ingrandimento: number, w: number, h: number) {
+    const P = (LONTANANZA * h) / ingrandimento, su = (ALTEZZA_EROE * h) / ingrandimento, giu = ((1 - ALTEZZA_EROE) * h) / ingrandimento;
+    const alto = (su * P) / (COS * P - su * SEN), basso = (giu * P) / (COS * P + giu * SEN);
+    return { alto, basso, lato: (w / 2 / ingrandimento) * ((P + alto * SEN) / P) };
+  }
+
+  // Disegna i riquadri di suolo già pronti tra quelli richiesti
+  function disegnaSuolo(elenco: [number, number][]) {
+    gl.useProgram(suolo);
+    gl.disable(gl.BLEND);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadrato);
+    gl.enableVertexAttribArray(aAngolo);
+    gl.vertexAttribPointer(aAngolo, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(uSuolo.schermo, W, H); gl.uniform1f(uSuolo.zoom, zoom); gl.uniform1f(uSuolo.occhio, occhio); gl.uniform1f(uSuolo.tempo, tempo); gl.uniform3fv(uSuolo.velo, velo);
+    for (const [c, r] of elenco) {
+      const k = c + "," + r, t = riquadri.get(k);
+      if (!t) continue;
+      riquadri.delete(k); riquadri.set(k, t); // appena usato: resta in memoria
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.uniform2f(uSuolo.origine, c * RIQUADRO - camX, r * RIQUADRO - camY);
+      gl.uniform2f(uSuolo.mondo, (c % 4) * RIQUADRO, (r % 4) * RIQUADRO);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
+  let vertici = new Float32Array(6 * DATI * 1024), n = 0;
+
+  // Mette in coda una figura in piedi: ax e ay sono il punto d'appoggio, vento sposta la cima, fruscio muove le foglie
+  function figura(p: Posto, x: number, y: number, ax: number, ay: number, opacita = 1, vento = 0, fruscio = 0, specchio = false, alzata = 0) {
+    const dy = y - camY, k = occhio / (occhio - dy * SEN), z = k * zoom, sx = (x - camX) * z + W / 2, sy = dy * COS * z + H * ALTEZZA_EROE - alzata * z;
+    const x0 = sx - (specchio ? p.w - ax : ax) * z, x1 = x0 + p.w * z, y0 = sy - ay * z, y1 = y0 + p.h * z;
+    if (x1 + 20 * z < 0 || x0 - 20 * z > W || y1 < 0 || y0 > H) return;
+    if (n + 6 * DATI > vertici.length) { const v = new Float32Array(vertici.length * 2); v.set(vertici); vertici = v; }
+    const su = vento * z, giu = (-vento * z * (p.h - ay)) / Math.max(1, ay), u0 = specchio ? p.x + p.w : p.x, u1 = specchio ? p.x : p.x + p.w, foschia = Math.max(0, Math.min(0.42, (1 / k - 1.12) * 0.75));
+    // Scrive un vertice della figura
+    const v = (vx: number, vy: number, vu: number, vv: number, fr: number) => {
+      vertici[n++] = vx; vertici[n++] = vy; vertici[n++] = z; vertici[n++] = vu; vertici[n++] = vv; vertici[n++] = opacita; vertici[n++] = fr; vertici[n++] = foschia;
+    };
+    v(x0 + su, y0, u0, p.y, fruscio); v(x1 + su, y0, u1, p.y, fruscio); v(x0 + giu, y1, u0, p.y + p.h, 0);
+    v(x0 + giu, y1, u0, p.y + p.h, 0); v(x1 + su, y0, u1, p.y, fruscio); v(x1 + giu, y1, u1, p.y + p.h, 0);
+  }
+
+  // Disegna in un colpo solo tutte le figure in coda
+  function finisci() {
+    gl.useProgram(figure);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindTexture(gl.TEXTURE_2D, foglio);
+    gl.bindBuffer(gl.ARRAY_BUFFER, punti);
+    gl.bufferData(gl.ARRAY_BUFFER, vertici.subarray(0, n), gl.DYNAMIC_DRAW);
+    const lungo = DATI * 4;
+    gl.enableVertexAttribArray(aPosto); gl.vertexAttribPointer(aPosto, 3, gl.FLOAT, false, lungo, 0);
+    gl.enableVertexAttribArray(aDove); gl.vertexAttribPointer(aDove, 2, gl.FLOAT, false, lungo, 12);
+    gl.enableVertexAttribArray(aAltro); gl.vertexAttribPointer(aAltro, 3, gl.FLOAT, false, lungo, 20);
+    gl.uniform2f(uFigure.schermo, W, H); gl.uniform1f(uFigure.tempo, tempo); gl.uniform3fv(uFigure.velo, velo);
+    gl.drawArrays(gl.TRIANGLES, 0, n / DATI);
+    n = 0;
+  }
+
+  // Dice se un riquadro di suolo è già pronto
+  const pronto = (c: number, r: number) => riquadri.has(c + "," + r);
+
+  return { spazio, copia, caricaRiquadro, pronto, inizia, vista, disegnaSuolo, figura, finisci };
+}

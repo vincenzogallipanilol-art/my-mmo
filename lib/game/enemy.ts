@@ -1,3 +1,8 @@
+const GIRO = 90;        // quanto si allontana dalla sua tana, in unità del mondo
+const PASSO = 0.45;     // velocità della passeggiata
+const SOSTA = [120, 360]; // aggiornamenti di pausa tra un giro e l'altro, minimo e massimo
+
+// Nemico del mondo: per ora passeggia attorno alla sua tana, senza inseguire né attaccare l'eroe
 export class Enemy {
   x: number;
   y: number;
@@ -7,68 +12,52 @@ export class Enemy {
   height: number;
   maxHp: number;
   hp: number;
-  speed: number;
-  damage: number;
   color: string;
-  attackCooldown: number;
+  tana: { x: number; y: number };
+  meta: { x: number; y: number } | null;
+  sosta: number;
+  strada: number;       // strada fatta, per animare il passo
+  sinistra: boolean;    // verso in cui guarda
 
+  // Crea un nemico del tipo richiesto nella sua tana
   constructor(x: number, y: number, type: string = 'bandit') {
     this.x = x;
     this.y = y;
     this.type = type;
-    this.attackCooldown = 0;
+    this.tana = { x, y };
+    this.meta = null;
+    this.sosta = Math.random() * SOSTA[1];
+    this.strada = 0;
+    this.sinistra = Math.random() < 0.5;
+    this.width = 24;
+    this.height = 24;
 
-    if (type === 'dragon') {
-      this.name = 'Drago Anziano';
-      this.width = 40;
-      this.height = 40;
-      this.maxHp = 250;
-      this.hp = 250;
-      this.speed = 1.6;
-      this.damage = 18;
-      this.color = '#e74c3c';
-    } else if (type === 'draugr') {
+    if (type === 'draugr') {
       this.name = 'Draugr Inquieto';
-      this.width = 24;
-      this.height = 24;
       this.maxHp = 80;
-      this.hp = 80;
-      this.speed = 1.9;
-      this.damage = 10;
       this.color = '#7f8c8d';
     } else {
       this.name = 'Bandito';
-      this.width = 24;
-      this.height = 24;
       this.maxHp = 45;
-      this.hp = 45;
-      this.speed = 2.2;
-      this.damage = 6;
       this.color = '#e67e22';
     }
+    this.hp = this.maxHp;
   }
 
-  update(player: any, checkTileCollision: Function) {
-    if (this.attackCooldown > 0) this.attackCooldown--;
-
-    const dist = Math.hypot(player.x - this.x, player.y - this.y);
-
-    if (dist < 260 && dist > 20) {
-      const dx = (player.x - this.x) / dist;
-      const dy = (player.y - this.y) / dist;
-
-      const nextX = this.x + dx * this.speed;
-      const nextY = this.y + dy * this.speed;
-
-      if (!checkTileCollision(nextX, this.y, this.width, this.height)) this.x = nextX;
-      if (!checkTileCollision(this.x, nextY, this.width, this.height)) this.y = nextY;
+  // Un passo della passeggiata: sta fermo, sceglie un punto vicino alla tana, ci va piano
+  update(checkTileCollision: (x: number, y: number, w: number, h: number) => boolean) {
+    if (this.sosta > 0) { this.sosta--; this.strada = 0; return; }
+    if (!this.meta) this.meta = { x: this.tana.x + (Math.random() - 0.5) * GIRO * 2, y: this.tana.y + (Math.random() - 0.5) * GIRO * 2 };
+    const dx = this.meta.x - this.x, dy = this.meta.y - this.y, dist = Math.hypot(dx, dy);
+    const x = this.x + (dx / (dist || 1)) * PASSO, y = this.y + (dy / (dist || 1)) * PASSO;
+    // Arrivato o bloccato: si ferma a guardarsi attorno
+    if (dist < 2 || checkTileCollision(x, y, this.width, this.height)) {
+      this.meta = null;
+      this.sosta = SOSTA[0] + Math.random() * (SOSTA[1] - SOSTA[0]);
+      return;
     }
-
-    if (dist <= 26 && this.attackCooldown <= 0) {
-      this.attackCooldown = 50;
-      const defense = player.armor ? player.armor.defense : 0;
-      const effectiveDmg = Math.max(1, this.damage - defense);
-      player.hp = Math.max(0, player.hp - effectiveDmg);
-    }
+    if (Math.abs(dx) > 4) this.sinistra = dx < 0;
+    this.x = x; this.y = y;
+    this.strada += PASSO;
   }
 }

@@ -12,6 +12,7 @@ export type Personaggio = {
   nome_razza: string;
   aspetto?: Aspetto;        // scelte del menu di creazione; assente nei personaggi creati prima
   loc_attuale: string;
+  posizione?: { x: number; y: number }; // punto esatto nel mondo, in unità della mappa di Alyseum
   livello: number;
   exp: number;
   hp: number;

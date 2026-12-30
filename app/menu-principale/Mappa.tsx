@@ -45,7 +45,8 @@ export default function Mappa() {
 
   const speciali = useMemo(() => luoghiVisibili(), []);
   const idQui = personaggio?.loc_attuale;
-  const qui = ALYSEUM.regioni.find((r) => r.id === idQui) ?? ALYSEUM.luoghi.find((l) => l.id === idQui) ?? null;
+  // Punto esatto del personaggio; se non ha ancora camminato nel mondo, il centro del suo luogo
+  const qui: { x: number; y: number } | null = personaggio?.posizione ?? ALYSEUM.regioni.find((r) => r.id === idQui) ?? ALYSEUM.luoghi.find((l) => l.id === idQui) ?? null;
 
   // Spazio della scheda: in basso in verticale, a destra in orizzontale
   const altezzaScheda = Math.min(area.h * 0.55, 340);
@@ -72,7 +73,7 @@ export default function Mappa() {
     copri(!!scelta);
     vaiA(scelta?.luogo ?? scelta?.regione ?? qui ?? ALYSEUM.regioni[0], scelta ? zoom.value : 1, false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [area.w, area.h, qui?.id, orizzontale]);
+  }, [area.w, area.h, qui?.x, qui?.y, orizzontale]);
 
   // Tiene uno spostamento dentro i bordi della mappa
   function limita(v: number, vista: number, contenuto: number) {
