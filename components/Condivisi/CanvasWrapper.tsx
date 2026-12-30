@@ -20,7 +20,7 @@ const RIDUCI_FOTO = 0.6;        // misura della fotografia del mondo usata come 
 
 type Punto = { x: number; y: number }; // in caselle del mondo
 // Azioni che le altre schermate possono chiedere al mondo
-export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void };
+export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void; teletrasporta: (p: Punto) => void };
 // Fotografie del mondo al momento dell'incontro: con e senza i due personaggi
 export type Fotografie = { piena: string; vuota: string };
 type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; esausto?: boolean; comandi?: React.MutableRefObject<Comandi | null>; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onPronto?: () => void };
@@ -171,7 +171,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       setVicino(s);
     };
 
-    if (comandi) comandi.current = { togli: (s) => engine.togli(s), allontana: (s) => engine.allontana(s) };
+    if (comandi) comandi.current = { togli: (s) => engine.togli(s), allontana: (s) => engine.allontana(s), teletrasporta: (p) => { engine.porta(p); prima = { x: eroe.x, y: eroe.y }; avvisato = 0; } };
 
     // Ciclo di gioco: recupera il tempo passato e ridisegna, con l'eroe a metà strada tra due aggiornamenti
     const render = (ora: number) => {

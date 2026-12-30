@@ -10,6 +10,7 @@ import { UpBar } from "@/components/UI/UpBar";
 import { AvvisiDrop, MAX_AVVISI, type Avviso } from "@/components/UI/AvvisiDrop";
 import { Bussola } from "@/components/UI/Bussola";
 import { Sociale } from "@/components/UI/Sociale";
+import { Stendardo } from "@/components/UI/Stendardo";
 import { Incontro, type FineIncontro } from "@/components/UI/Incontro";
 import { SchermataCaricamento } from "@/components/UI/SchermataCaricamento";
 import { useAuth } from "@/contexts/AuthContext";
@@ -23,12 +24,14 @@ import { fetchQuestsFromSupabase } from "@/lib/data/Quest";
 import { SPECIE } from "@/lib/data/aspetto";
 import { luogoAlPunto, piazzaDelLuogo } from "@/lib/game/mondo";
 import { UNITA } from "@/lib/game/rilievo";
+import { creaEsploratore, prendiTeletrasporto, type Insegna } from "@/lib/game/luoghi";
 import type { Soggetto } from "@/lib/game/engine";
 import type { Rotta } from "@/lib/game/rotta";
 
 const ATTESA_SALVATAGGIO = 1500; // millisecondi: i drop si salvano a gruppi, non uno per uno
 const ATTESA_POSIZIONE = 15000;  // millisecondi tra un salvataggio e l'altro della posizione, mentre si cammina
 const TAPPE = 5;                 // passi del caricamento: quattro raccolte di dati e il primo disegno del mondo
+const MAX_STENDARDI = 3;         // stendardi in attesa: oltre si tengono i più recenti
 const NIENTE: Drop = { exp: 0, argento: 0, oro: 0, oggetti: [] };
 
 // Trasforma quello che è stato trovato in righe di avviso, una per tipo
@@ -66,6 +69,17 @@ export default function Home() {
   const [avvisi, setAvvisi] = useState<Avviso[]>([]); // righe in alto a sinistra
   const rottaRef = useRef<Rotta | null>(null);        // dove si trova e dove guarda l'eroe, a ogni fotogramma: la legge la bussola
 
+  const [stendardi, setStendardi] = useState<(Insegna & { n: number })[]>([]); // il primo è a schermo, gli altri aspettano
+  const contaStendardi = useRef(0);
+  const visitatiRef = useRef<string[]>([]);           // luoghi già visitati, aggiornati prima del salvataggio
+  const daVisitare = useRef(false);                   // true se c'è un luogo nuovo da salvare
+  const esploratore = useRef(creaEsploratore((insegna, meta) => {
+    setStendardi((s) => [...s, { ...insegna, n: ++contaStendardi.current }].slice(-MAX_STENDARDI));
+    if (!meta || visitatiRef.current.includes(meta.chiave)) return;
+    visitatiRef.current = [...visitatiRef.current, meta.chiave];
+    daVisitare.current = true;
+  })).current;
+
   const [incontro, setIncontro] = useState<{ soggetto: Soggetto; foto: Fotografie } | null>(null); // faccia a faccia in corso
   const comandiRef = useRef<Comandi | null>(null);    // azioni sul mondo: togliere un nemico, far arretrare l'eroe
   const scontroRef = useRef<{ nemico: Soggetto; uccisi: number } | null>(null); // battaglia aperta da un incontro
@@ -91,10 +105,11 @@ export default function Home() {
   salva.current = async () => {
     const r = raccoltoRef.current;
     if (!p || (r === NIENTE && !daSpostare.current)) return;
-    const dove = doveRef.current ?? {};
-    daSpostare.current = false;
+    const nuovoLuogo = daVisitare.current;
+    const dove = { ...doveRef.current, ...(nuovoLuogo ? { luoghi_visitati: visitatiRef.current } : {}) };
+    daSpostare.current = daVisitare.current = false;
     if (r === NIENTE) {
-      await aggiornaStat(dove).catch((e) => { daSpostare.current = true; console.error("Posizione non salvata:", e); });
+      await aggiornaStat(dove).catch((e) => { daSpostare.current = true; daVisitare.current ||= nuovoLuogo; console.error("Posizione non salvata:", e); });
       return;
     }
     raccoltoRef.current = NIENTE;
@@ -110,6 +125,7 @@ export default function Home() {
         ...(r.oggetti.length > 0 ? { inventario: r.oggetti.reduce(aggiungiItem, p.inventario ?? []) } : {}),
       });
     } catch (e) {
+      daVisitare.current ||= nuovoLuogo;
       console.error("Drop non salvati:", e);
     }
   };
@@ -157,6 +173,8 @@ export default function Home() {
     setIncontro(null);
   }
 
+  const [partenzaForzata, setPartenzaForzata] = useState<{ x: number; y: number } | null>(null); // arrivo di un teletrasporto chiesto prima che il mondo fosse pronto
+
   // Punto da cui si riparte: l'ultimo salvato, o la piazza principale del luogo attuale
   const partenza = useMemo(() => {
     if (!p) return { x: 0, y: 0 };
@@ -166,21 +184,45 @@ export default function Home() {
   // Cambiando personaggio dimentica dov'era quello di prima
   useEffect(() => {
     doveRef.current = null;
-    daSpostare.current = false;
+    daSpostare.current = daVisitare.current = false;
+    visitatiRef.current = p?.luoghi_visitati ?? [];
+    esploratore.azzera();
+    setStendardi([]);
+    setPartenzaForzata(null);
     setLuogoQui(null);
   }, [p?.id]);
 
+  // Tornando dalla mappa esegue il teletrasporto richiesto, solo verso un luogo già visitato
+  useEffect(() => {
+    const richiesta = aSchermo && p ? prendiTeletrasporto() : null, meta = richiesta?.meta;
+    if (!richiesta || !meta || !visitatiRef.current.includes(meta.chiave)) return;
+    const arrivo = { x: meta.x * UNITA, y: meta.y * UNITA };
+    esploratore.azzera();
+    setStendardi([]);
+    candidatoRef.current = null;
+    doveRef.current = { loc_attuale: luogoAlPunto(arrivo.x, arrivo.y) ?? doveRef.current?.loc_attuale ?? p!.loc_attuale, posizione: { x: meta.x, y: meta.y } };
+    setLuogoQui(doveRef.current.loc_attuale);
+    daSpostare.current = true;
+    // Il costo del viaggio si salva insieme al nuovo posto
+    if (richiesta.costo) { raccoltoRef.current = { ...raccoltoRef.current, argento: raccoltoRef.current.argento - richiesta.costo }; setRaccolto(raccoltoRef.current); }
+    if (comandiRef.current) comandiRef.current.teletrasporta(arrivo);
+    else setPartenzaForzata(arrivo);
+    salva.current();
+  }, [aSchermo, p?.id]);
+
   // Segue l'eroe sulla mappa: quando entra in un altro territorio cambiano luogo in alto e drop
   function segui({ x, y }: { x: number; y: number }) {
-    if (!p) return;
+    if (!p || !aSchermo) return;
+    esploratore.controlla(x, y);
     const qui = doveRef.current?.loc_attuale ?? p.loc_attuale, nuovo = luogoAlPunto(x, y) ?? qui;
     const cambiato = nuovo !== qui && candidatoRef.current === nuovo;
     candidatoRef.current = nuovo;
     const posizione = { x: Math.round((x / UNITA) * 1000) / 1000, y: Math.round((y / UNITA) * 1000) / 1000 }, prima = doveRef.current?.posizione ?? p.posizione;
     doveRef.current = { loc_attuale: cambiato ? nuovo : qui, posizione };
     if (cambiato || prima?.x !== posizione.x || prima?.y !== posizione.y) daSpostare.current = true;
-    if (!cambiato) return;
-    setLuogoQui(nuovo);
+    if (daVisitare.current) daSpostare.current = true;
+    if (!cambiato && !daVisitare.current) return;
+    if (cambiato) setLuogoQui(nuovo);
     salva.current();
   }
 
@@ -227,7 +269,7 @@ export default function Home() {
 
   return (
     <View style={s.canvasContainer}>
-      <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto}
+      <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenzaForzata ?? partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto}
         fermo={!!incontro || !aSchermo} esausto={(p.hp ?? 0) <= 0} comandi={comandiRef} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
       {caricamento}
 
@@ -238,6 +280,8 @@ export default function Home() {
       <View style={[s.informazioni, { top: sottoBarra }]} pointerEvents="none">
       {/* In alto a sinistra quello che si trova */}
       <AvvisiDrop avvisi={avvisi} togli={togliAvviso} />
+      {/* Nome del luogo in cui si entra */}
+      {stendardi[0] && !incontro && mondoPronto === p.id && <Stendardo key={stendardi[0].n} insegna={stendardi[0]} fine={() => setStendardi((s) => s.slice(1))} />}
 
       <UpBar 
         personaggio={{ ...p, loc_attuale: luogoQui ?? p.loc_attuale, argento: (p.argento ?? 0) + raccolto.argento, oro: (p.oro ?? 0) + raccolto.oro }} 

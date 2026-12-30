@@ -1,5 +1,6 @@
 import type { Luogo } from "@/lib/data/Mappa";
 import { minLivello } from "@/lib/data/Mappa";
+import { ALYSEUM } from "@/lib/data/alyseum";
 
 // ─────────────────────────────────────────────────────────────
 // VIAGGIO — costo, durata e requisiti di uno spostamento sulla mappa
@@ -21,6 +22,11 @@ export const FASCE: Fascia[] = [
   { id: "medio", nome: "11-25", vale: (l) => l > 10 && l <= 25 },
   { id: "alto", nome: "Oltre 25", vale: (l) => l > 25 },
 ];
+
+// Trova il punto in cui si trova il personaggio; se non ha ancora camminato nel mondo, il centro del suo luogo
+export function doveSiTrova(p: { posizione?: { x: number; y: number }; loc_attuale?: string } | null | undefined): { x: number; y: number } | null {
+  return p?.posizione ?? ALYSEUM.regioni.find((r) => r.id === p?.loc_attuale) ?? ALYSEUM.luoghi.find((l) => l.id === p?.loc_attuale) ?? null;
+}
 
 // Calcola costo e durata del viaggio tra due punti della mappa
 export function calcolaViaggio(da: { x: number; y: number }, a: { x: number; y: number }): Viaggio {

@@ -36,6 +36,7 @@ function Requisito({ ok, testo }: { ok: boolean; testo: string }) {
 
 // Finestra che chiede conferma prima di partire, con costo e tempo
 export function ConfermaViaggio({ nome, conferma, annulla, ...requisiti }: PropsRequisiti & { nome: string; conferma: () => void; annulla: () => void }) {
+  const manca = requisiti.argento < requisiti.viaggio.costo;
   const pericoloso = requisiti.luogo && !requisiti.luogo.safe_zone;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={annulla}>
@@ -47,7 +48,7 @@ export function ConfermaViaggio({ nome, conferma, annulla, ...requisiti }: Props
             {pericoloso && <Text style={s.pericolo}>È una zona pericolosa.</Text>}
             <View style={s.pulsanti}>
               <Pressable style={s.annulla} onPress={annulla}><Text style={s.annullaTxt}>Annulla</Text></Pressable>
-              <Pressable style={s.parti} onPress={conferma}><Text style={s.partiTxt}>Parti, {requisiti.viaggio.costo} argento</Text></Pressable>
+              <Pressable style={[s.parti, manca && { opacity: 0.45 }]} onPress={conferma} disabled={manca}><Text style={s.partiTxt}>{manca ? "Argento insufficiente" : `Parti, ${requisiti.viaggio.costo} argento`}</Text></Pressable>
             </View>
           </View>
         </FinestraScorrevole>

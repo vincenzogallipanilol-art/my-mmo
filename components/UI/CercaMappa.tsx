@@ -6,11 +6,11 @@ import { STEMMI, type LuogoSpeciale, type Regione } from "@/lib/data/alyseum";
 import type { Luogo } from "@/lib/data/Mappa";
 import { FASCE, nellaFascia, semplifica, type Fascia } from "@/lib/logic/viaggio";
 
-export type Meta = { regione: Regione; luogo?: LuogoSpeciale }; // regione, o luogo speciale al suo interno
-type Props = { mete: Meta[]; luoghi: Luogo[]; livello: number; fascia: Fascia; cambiaFascia: (f: Fascia) => void; visitato: (m: Meta) => boolean; scegli: (m: Meta) => void; chiudi: () => void };
+export type Voce = { regione: Regione; luogo?: LuogoSpeciale }; // regione, o luogo speciale al suo interno
+type Props = { mete: Voce[]; luoghi: Luogo[]; livello: number; fascia: Fascia; cambiaFascia: (f: Fascia) => void; visitato: (m: Voce) => boolean; scegli: (m: Voce) => void; chiudi: () => void };
 
 // Trova i dati di gioco di una meta
-export function datiMeta(m: Meta, luoghi: Luogo[]): Luogo | undefined {
+export function datiMeta(m: Voce, luoghi: Luogo[]): Luogo | undefined {
   return luoghi.find((l) => l.id === (m.luogo?.id ?? m.regione.id));
 }
 
