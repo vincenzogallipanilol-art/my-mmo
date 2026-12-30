@@ -1,34 +1,33 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, Animated, Text, Easing } from 'react-native';
 import { router } from "expo-router";
 import { P } from "@/src/theme";
-import { norm, useOrizzontale } from "@/src/schermo";
 import { precarica, useNuvole } from "@/components/UI/Nuvole";
 import { MAPPA_IMG } from "@/lib/data/alyseum";
 import { CanvasWrapper } from "@/components/Condivisi/CanvasWrapper";
 import { UpBar } from "@/components/UI/UpBar";
-import { BottomBar } from "@/components/UI/BottomBar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSistemaGioco } from "@/hooks/useSistemaGioco";
 import { getLuogoById, fetchMappaFromSupabase } from "@/lib/data/Mappa";
-import { getNpcByLuogo, fetchNpcsFromSupabase } from "@/lib/data/Npc";
+import { fetchNpcsFromSupabase } from "@/lib/data/Npc";
+import { SPECIE } from "@/lib/data/aspetto";
+import { ritrattoPng } from "@/lib/game/ritratto";
 
 const { GOLD } = P;
 
-// Schermata principale: mondo, stato dell'eroe e personaggi della zona
+// Schermata principale: mondo di gioco e stato dell'eroe
 export default function Home() {
-  const orizzontale = useOrizzontale();
   const { personaggio } = useAuth();
   const viaggia = useNuvole();
   useSistemaGioco();
 
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
-  const [npcSel, setNpcSel] = useState(null);
 
   const [notifica, setNotifica] = useState<{ visibile: boolean, testo: string }>({ visibile: false, testo: '' });
   const animNotifica = useRef(new Animated.Value(-100)).current;
 
+  // Carica luoghi e personaggi del mondo all'apertura
   useEffect(() => {
     (async () => {
       await Promise.all([
@@ -43,8 +42,14 @@ export default function Home() {
   const p = personaggio;
   const idLuogo = p?.loc_attuale ?? "Loc_0002";
   const luogo = getLuogoById(idLuogo);
-  const npcTutti = getNpcByLuogo(idLuogo);
 
+  // Disegna la figura dell'eroe con razza e aspetto scelti alla creazione
+  const ritratto = useMemo(() => {
+    const specie = p ? SPECIE[p.id_razza] : undefined;
+    return specie ? ritrattoPng(specie, p?.aspetto ?? {}) : null;
+  }, [p?.id_razza, JSON.stringify(p?.aspetto)]);
+
+  // Mostra il premio trovato camminando
   function faiUnPasso() {
     const loot = "🪙 10 Oro trovato!";
     setNotifica({ visibile: true, testo: loot });
@@ -53,7 +58,7 @@ export default function Home() {
       Animated.timing(animNotifica, { toValue: 50, duration: 300, easing: Easing.out(Easing.back()), useNativeDriver: true }),
       Animated.delay(2000),
       Animated.timing(animNotifica, { toValue: -100, duration: 300, useNativeDriver: true })
-    ]).start(() => setNotifica({ visibile: false, testo: '' }));
+    ]).start(({ finished }) => { if (finished) setNotifica({ visibile: false, testo: '' }); });
   }
 
   // Sale tra le nuvole fino alla mappa del mondo
@@ -65,7 +70,7 @@ export default function Home() {
 
   return (
     <View style={s.canvasContainer}>
-      <CanvasWrapper onPasso={faiUnPasso} />
+      <CanvasWrapper onPasso={faiUnPasso} ritratto={ritratto} />
       
       {/* Notifica Pop-up a discesa tipo cellulare */}
       {notifica.visibile && (
@@ -85,21 +90,6 @@ export default function Home() {
         vigPerc={0} 
         manaPerc={0} 
       />
-
-      {/* Stories attaccate alla BottomBar */}
-      <View style={[s.bottomContainer, orizzontale && { left: norm(132) }]}>
-        <BottomBar 
-          npcTutti={npcTutti} 
-          setNpcSel={setNpcSel} 
-          STORY_COLORS={[]} 
-          faiUnPasso={faiUnPasso}
-          tickAttivo={false} 
-          morto={false} 
-          pulseAnim={new Animated.Value(1)} 
-          barWidth="0%" 
-          mostraPulsantePasso={false}
-        />
-      </View>
     </View>
   );
 }
@@ -125,11 +115,4 @@ const s = StyleSheet.create({
     elevation: 10,
   },
   notificaTxt: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
-  bottomContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-  }
 });
