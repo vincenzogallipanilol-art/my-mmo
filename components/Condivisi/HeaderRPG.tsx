@@ -18,6 +18,7 @@ import { getRotazioneNpc, trovaNpcPerItem, type RotazioneNpc } from "@/lib/data/
 import { NPCS } from "@/lib/data/Npc";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { norm, useOrizzontale } from "@/src/schermo";
+import { cambiaRotazione, useSceltaOrizzontale } from "@/src/rotazione";
 import { DueColonne, FinestraScorrevole, Griglia } from "@/components/UI/Adattivi";
 
 
@@ -60,9 +61,19 @@ export default function HeaderRPG() {
   // Carica i luoghi, per mostrare il nome di quello attuale
   useEffect(() => { fetchMappaFromSupabase().then(() => setLuoghiPronti(true)); }, []);
 
+  const sceltaOrizzontale = useSceltaOrizzontale();
+  const [rotazioneNegata, setRotazioneNegata] = useState(false);
+
   if (!p) return null;
 
   const luogo = getLuogoById(p.loc_attuale);
+
+  // Gira il gioco in orizzontale o in verticale; se il dispositivo non lo permette lo scrive nel menu
+  const giraSchermo = async () => {
+    const riuscito = await cambiaRotazione();
+    setRotazioneNegata(!riuscito);
+    if (riuscito) setShowSettings(false);
+  };
 
   // Recupera le statistiche globali del server da Supabase
   const fetchGlobalStats = async () => {
@@ -229,6 +240,16 @@ export default function HeaderRPG() {
                 <View style={sm.iconBox}><Ionicons name="library" size={norm(16)} color={GOLD} /></View>
                 <Text style={sm.rowTxt}>Enciclopedia Oggetti</Text>
               </TouchableOpacity>
+
+              {Platform.OS === "web" && (
+                <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(6) }]} onPress={giraSchermo}>
+                  <View style={sm.iconBox}><Ionicons name={sceltaOrizzontale ? "phone-portrait" : "phone-landscape"} size={norm(16)} color={GOLD} /></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={sm.rowTxt}>{sceltaOrizzontale ? "Gioca in verticale" : "Gioca in orizzontale"}</Text>
+                    {rotazioneNegata && <Text style={sm.rowNota}>Non disponibile su questo dispositivo</Text>}
+                  </View>
+                </TouchableOpacity>
+              )}
 
               <View style={sm.sep} />
 
@@ -671,6 +692,7 @@ const sm = StyleSheet.create({
   row:      { flexDirection: "row", alignItems: "center", gap: norm(10), paddingVertical: norm(12) },
   iconBox:  { width: norm(28), height: norm(28), borderRadius: 6, backgroundColor: "rgba(230,161,92,0.1)", alignItems: "center", justifyContent: "center" },
   rowTxt:   { color: PLAT, fontSize: norm(13), fontWeight: "600" },
+  rowNota:  { color: DIM, fontSize: norm(10), marginTop: 2 },
   sep:      { height: 1, backgroundColor: "rgba(255,255,255,0.05)", marginVertical: 4 },
   closeBtn: { marginTop: norm(10), alignItems: "center", padding: 10, backgroundColor: "#191A24", borderRadius: 8 },
   closeTxt: { color: DIM, fontSize: norm(10), fontWeight: "800", letterSpacing: 1 },
