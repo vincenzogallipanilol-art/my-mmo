@@ -9,7 +9,7 @@ export const ALTEZZA = 108;
 export type Tela = { w: number; h: number; px: Uint8Array; colori: number[][]; rampe: Map<string, number> };
 type Campo = (x: number, y: number) => number; // luce 0..1, oppure -1 se il punto è fuori dalla forma
 type Riquadro = [number, number, number, number];
-export type OpzioniForma = { bordo?: boolean; trama?: number; scuro?: number };
+export type OpzioniForma = { bordo?: boolean; trama?: number; scuro?: number; piatto?: boolean }; // "piatto" colora tutto con un solo tono
 export type Punto = [number, number];
 
 // Crea una tela vuota, di norma grande quanto un ritratto; il colore 0 è trasparente, l'1 è il contorno esterno
@@ -84,7 +84,7 @@ export function forma(t: Tela, campo: Campo, r: Riquadro, col: number, o: Opzion
     const orlo = v[i - 1] < 0 || v[i + 1] < 0 || v[i - w] < 0 || v[i + w] < 0;
     let l = v[i] - (o.scuro ?? 0);
     if (o.trama) l += (rumore(x + x0, (y + y0) >> 1) - 0.5) * o.trama;
-    const tono = orlo && o.bordo !== false ? 0 : tonoLuce(l);
+    const tono = o.piatto || (orlo && o.bordo !== false) ? 0 : tonoLuce(l);
     pixel(t, x + x0, y + y0, col + tono);
   }
 }
