@@ -43,8 +43,8 @@ void main() {
     float o = sin(m.x * 9.0 + tempo * 0.9 + sin(m.y * 14.0 + tempo * 0.5) * 1.7) + sin(m.y * 31.0 - tempo * 1.3 + sin(m.x * 17.0 - tempo * 0.4) * 2.1);
     if (o > 1.62) c.rgb += vec3(0.09, 0.12, 0.11);
     else if (o < -1.7) c.rgb -= vec3(0.03, 0.03, 0.02);
-    float riva = fondo - 0.045 - 0.05 * sin(tempo * 1.1 + m.x * 11.0 + m.y * 7.0);
-    if (riva > 0.0 && riva < 0.022) c.rgb = vec3(0.82, 0.93, 0.89);
+    float riva = fondo - 0.035 - 0.03 * sin(tempo * 1.1 + sin(m.x * 5.0) * 2.0 + sin(m.y * 4.0) * 2.0);
+    if (riva > 0.0 && riva < 0.014) c.rgb = vec3(0.82, 0.93, 0.89);
   }
   gl_FragColor = vec4(mix(c.rgb, velo, clamp((s - 1.12) * 0.75, 0.0, 0.42)), 1.0);
 }`;
@@ -160,7 +160,7 @@ export function creaPittore(canvas: HTMLCanvasElement) {
   function inizia(x: number, y: number, ingrandimento: number, ora: number, foschia: number[]) {
     camX = x; camY = y; zoom = ingrandimento; W = canvas.width; H = canvas.height; occhio = (LONTANANZA * H) / zoom; tempo = ora; velo = foschia;
     gl.viewport(0, 0, W, H);
-    gl.clearColor(0.05, 0.05, 0.07, 1);
+    gl.clearColor(velo[0] * 0.6, velo[1] * 0.6, velo[2] * 0.6, 1); // il suolo non ancora pronto sembra foschia
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 

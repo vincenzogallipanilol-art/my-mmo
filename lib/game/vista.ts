@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import type { Enemy } from "./enemy";
-import { CASELLA_PX, GRANA, ZONA, zona, type Oggetto } from "./mondo";
+import { casella, CASELLA_PX, GRANA, ZONA, zona, type Oggetto } from "./mondo";
 import { CATALOGO, colore, figura, type Tipo } from "./natura";
 import { nemicoPng } from "./nemici";
 import { creaPittore, type Posto } from "./pittore";
@@ -72,8 +72,9 @@ export function creaVista(canvas: HTMLCanvasElement) {
   const daPreparare = (Object.keys(CATALOGO) as Tipo[]).flatMap((t) => CATALOGO[t].map((_, i): [Tipo, number] => [t, i]));
 
   const particelle = new Map(Object.entries(DISEGNI).map(([n, righe]) => {
-    const w = righe[0].length, dove = p.spazio(w, righe.length);
-    p.copia(dove, Uint32Array.from(righe.flat().map((c) => (c ? colore(c) : 0))));
+    // Ogni punto del disegno è grande due pixel, altrimenti sul telefono non si vede
+    const w = righe[0].length * 2, h = righe.length * 2, dove = p.spazio(w, h);
+    p.copia(dove, Uint32Array.from({ length: w * h }, (_, i) => { const c = righe[Math.floor(i / w) >> 1][(i % w) >> 1]; return c ? colore(c) : 0; }));
     return [n, dove];
   }));
 
@@ -182,8 +183,11 @@ export function creaVista(canvas: HTMLCanvasElement) {
       } else {
         ctxEroe.clearRect(0, 0, TELA_EROE, TELA_EROE);
         disegnaEroe(ctxEroe, TELA_EROE / 2, PIEDI_EROE);
+        // Nell'acqua bassa i piedi restano sotto la superficie
+        const bagnato = casella(Math.floor(X / CASELLA_PX), Math.floor(Y / CASELLA_PX)) === 2 ? 9 : 0;
+        if (bagnato) ctxEroe.clearRect(0, PIEDI_EROE - bagnato, TELA_EROE, TELA_EROE);
         p.copia(postoEroe, telaEroe);
-        p.figura(postoEroe, X, Y, TELA_EROE / 2, PIEDI_EROE);
+        p.figura(postoEroe, X, Y, TELA_EROE / 2, PIEDI_EROE - bagnato);
       }
     }
 

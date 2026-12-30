@@ -10,7 +10,7 @@ import { macchie } from "./natura";
 export const UNITA = 8;                 // caselle per ogni unità della mappa Azgaar
 export const MAP_COLS = 1920 * UNITA;
 export const MAP_ROWS = 957 * UNITA;
-export const BASSO = 0.35;              // oltre questa profondità l'acqua non si attraversa a piedi
+export const BASSO = 0.22;              // oltre questa profondità l'acqua non si attraversa a piedi
 export const BIOMI = 14;                // 0 è il mare
 const CELLA = UNITA * 2;                // caselle per cella della griglia dei biomi
 const COLONNE = 960, RIGHE = 479, COLONNE_Q = 480, RIGHE_Q = 240;
@@ -131,12 +131,12 @@ function dentroLinea(archivio: Map<number, Tratto[]>, x: number, y: number): { q
 export function profondita(x: number, y: number): number {
   let p = (0.5 - terraferma(x, y)) * 2;
   const secca = dentroLinea(SECCHE, x, y);
-  if (secca.q > -1) p = Math.min(p, 0.14 - secca.q * 0.3 + Math.max(0, -secca.q) * 1.2);
+  if (secca.q > -1) p = Math.min(p, 0.1 - secca.q * 0.3 + Math.max(0, -secca.q) * 1.2);
   const fiume = dentroLinea(FIUMI, x, y);
   if (fiume.q > -1.5) {
     // I fiumi grandi sono profondi al centro, tranne nei guadi
     const guado = fiume.l < 3 || macchie(x, y, 22, 209) > 0.52;
-    p = Math.max(p, Math.min(guado ? 0.3 : 0.6, fiume.q * (fiume.q > 0 ? 0.8 : 0.35)));
+    p = Math.max(p, Math.min(guado ? 0.17 : 0.6, fiume.q * (fiume.q > 0 ? 0.8 : 0.35)));
   }
   return p;
 }

@@ -195,8 +195,8 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
         // Più è profonda più è scura, con una riga di schiuma a riva
         const p = fondo[i] + (t16[k] - 0.5) * 0.06, bassa = p < BASSO;
         const riva = fondo[i] < 0.022 && t8[k] > 0.35;
-        c = riva ? ONDE[6] : ONDE[p < 0.09 ? 5 : p < 0.2 ? 4 : bassa ? 3 : p < 0.55 ? 2 : p < 0.8 ? 1 : 0];
-        if (!riva && t4[k] * 0.5 + t16[(k + 9000) & 262143] * 0.5 > 0.74 && (Y & 3) < 2) c = ONDE[p < 0.09 ? 6 : p < 0.2 ? 5 : bassa ? 4 : 2];
+        c = riva ? ONDE[6] : ONDE[p < 0.09 ? 5 : bassa ? 4 : p < 0.36 ? 3 : p < 0.55 ? 2 : p < 0.8 ? 1 : 0];
+        if (!riva && t4[k] * 0.5 + t16[(k + 9000) & 262143] * 0.5 > 0.74 && (Y & 3) < 2) c = ONDE[p < 0.09 ? 6 : bassa ? 5 : p < 0.36 ? 4 : 2];
         // La profondità finisce nel canale alfa: serve al pittore per muovere onde e schiuma
         px[y * S + x] = ((c & 0xffffff) | (Math.round((0.95 - Math.min(0.9, fondo[i]) * 0.5) * 255) << 24)) >>> 0;
         continue;
