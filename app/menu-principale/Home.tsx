@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { AppState, View, StyleSheet } from 'react-native';
-import { usePathname } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { P } from "@/src/theme";
 import { precarica } from "@/components/UI/Nuvole";
 import { MAPPA_IMG } from "@/lib/data/alyseum";
-import { CanvasWrapper } from "@/components/Condivisi/CanvasWrapper";
+import { CanvasWrapper, type Comandi, type Fotografie } from "@/components/Condivisi/CanvasWrapper";
 import { UpBar } from "@/components/UI/UpBar";
 import { AvvisiDrop, MAX_AVVISI, type Avviso } from "@/components/UI/AvvisiDrop";
 import { Bussola } from "@/components/UI/Bussola";
+import { Incontro, type FineIncontro } from "@/components/UI/Incontro";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSistemaGioco } from "@/hooks/useSistemaGioco";
 import { ITEMS, RARITA_COLOR, fetchItemsFromSupabase, getCategoriaIcon } from "@/lib/data/items";
@@ -15,9 +16,11 @@ import { PASSI_PER_TIRO, tiraDrop, type Drop } from "@/lib/data/drop";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { aggiungiItem, calcolaPercVitale, calcolaStatTotali, checkLevelUp } from "@/components/Condivisi/Formulario";
 import { fetchNpcsFromSupabase } from "@/lib/data/Npc";
+import { fetchQuestsFromSupabase } from "@/lib/data/Quest";
 import { SPECIE } from "@/lib/data/aspetto";
 import { luogoAlPunto, piazzaDelLuogo } from "@/lib/game/mondo";
 import { UNITA } from "@/lib/game/rilievo";
+import type { Soggetto } from "@/lib/game/engine";
 import type { Rotta } from "@/lib/game/rotta";
 
 const ATTESA_SALVATAGGIO = 1500; // millisecondi: i drop si salvano a gruppi, non uno per uno
@@ -56,13 +59,18 @@ export default function Home() {
   const [avvisi, setAvvisi] = useState<Avviso[]>([]); // righe in alto a sinistra
   const rottaRef = useRef<Rotta | null>(null);        // dove si trova e dove guarda l'eroe, a ogni fotogramma: la legge la bussola
 
-  // Carica oggetti, luoghi e personaggi del mondo all'apertura: servono per i drop e per i massimi di HP, vigore e mana
+  const [incontro, setIncontro] = useState<{ soggetto: Soggetto; foto: Fotografie } | null>(null); // faccia a faccia in corso
+  const comandiRef = useRef<Comandi | null>(null);    // azioni sul mondo: togliere un nemico, far arretrare l'eroe
+  const scontroRef = useRef<{ nemico: Soggetto; uccisi: number } | null>(null); // battaglia aperta da un incontro
+
+  // Carica oggetti, luoghi, missioni e personaggi del mondo all'apertura: servono per i drop e per i massimi di HP, vigore e mana
   useEffect(() => {
     (async () => {
       await Promise.all([
         fetchItemsFromSupabase(),
         fetchMappaFromSupabase(),
         fetchNpcsFromSupabase(),
+        fetchQuestsFromSupabase(),
       ]);
       setItemsLoaded(true);
       precarica(MAPPA_IMG);
@@ -119,6 +127,28 @@ export default function Home() {
     const ascolto = AppState.addEventListener("change", (stato) => { if (stato !== "active") salva.current(); });
     return () => ascolto.remove();
   }, [aSchermo]);
+
+  // Tornando dalla battaglia: il nemico sconfitto sparisce, da quello rimasto in piedi ci si allontana
+  useEffect(() => {
+    const scontro = scontroRef.current;
+    if (!aSchermo || !scontro) return;
+    scontroRef.current = null;
+    if ((p?.npc_uccisi ?? 0) > scontro.uccisi) comandiRef.current?.togli(scontro.nemico);
+    else comandiRef.current?.allontana(scontro.nemico);
+  }, [aSchermo]);
+
+  // Chiude l'incontro e ne applica il risultato al mondo
+  function chiudiIncontro(come: FineIncontro) {
+    const soggetto = incontro?.soggetto;
+    if (!soggetto || !p) return;
+    if (come === "convinto") comandiRef.current?.togli(soggetto);
+    if (come === "fuggito") comandiRef.current?.allontana(soggetto);
+    if (come === "combatti" && "name" in soggetto) {
+      scontroRef.current = { nemico: soggetto, uccisi: p.npc_uccisi ?? 0 };
+      router.push(`/menu-principale/Battaglia?nome=${encodeURIComponent(soggetto.name)}&scontro=${Date.now()}`);
+    }
+    setIncontro(null);
+  }
 
   // Punto da cui si riparte: l'ultimo salvato, o la piazza principale del luogo attuale
   const partenza = useMemo(() => {
@@ -184,7 +214,11 @@ export default function Home() {
 
   return (
     <View style={s.canvasContainer}>
-      <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto} />
+      <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto}
+        fermo={!!incontro} comandi={comandiRef} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} />
+
+      {/* Faccia a faccia con un NPC o un nemico */}
+      {incontro && <Incontro soggetto={incontro.soggetto} foto={incontro.foto} personaggio={p} aggiorna={aggiornaStat} fine={chiudiIncontro} />}
       
       {/* In alto a sinistra quello che si trova, in alto a destra la bussola */}
       <AvvisiDrop avvisi={avvisi} togli={togliAvviso} />

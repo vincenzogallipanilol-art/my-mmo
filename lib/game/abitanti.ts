@@ -1,0 +1,146 @@
+// ─────────────────────────────────────────────────────────────
+// ABITANTI — gli NPC che si incontrano nel mondo: dove stanno, che aspetto hanno e come si disegnano
+// Ognuno sta sempre nello stesso punto e ha sempre lo stesso aspetto, ricavati dal suo id
+// ─────────────────────────────────────────────────────────────
+
+import { ALYSEUM, luoghiVisibili } from "../data/alyseum";
+import { SPECIE, aspettoIniziale, opzioniAspetto, type Aspetto, type Specie } from "../data/aspetto";
+import { NPCS, type NpcRecord } from "../data/Npc";
+import { GIA_PRESENTI, SOLO_QUEST } from "../data/personaggiQuest";
+import type { Enemy } from "./enemy";
+import { casella, piazzaDelLuogo, TILE_SIZE } from "./mondo";
+import { caso } from "./natura";
+import { UNITA } from "./rilievo";
+import { ritrattoPng } from "./ritratto";
+
+export const NPC = "npc:";        // inizio del tipo di figura di un NPC, per distinguerlo dai nemici
+const VICINO_AL_LUOGO = 56;       // caselle entro cui gli NPC di un luogo sono in gioco
+const PRIMO_GIRO = 3.2;           // caselle tra il centro della piazza e gli NPC più interni
+const DISTANZA = 2.6;             // caselle tra un NPC e l'altro
+const GIRI_MASSIMI = 900;         // tentativi per trovare una casella libera
+
+// Ciò che serve per disegnare qualcuno in piedi nel mondo
+export type Figura = Pick<Enemy, "x" | "y" | "height" | "type" | "strada" | "sinistra" | "tana">;
+export type Abitante = Figura & { scheda: NpcRecord };
+
+// Razze senza un disegno proprio: usano quello della più simile
+const SIMILI: Record<string, Specie> = { Razza_06: "elfo", Razza_10: "yuanti" };
+
+// Vestiti tipici dei mestieri: modello del busto, colore e copricapo
+const MESTIERI: { [parola: string]: Aspetto } = {
+  fabbro: { busto: "gilet", busto_colore: "cuoio", mani: "mezzi_guanti", muscoli: 75 }, armaiolo: { busto: "gilet", busto_colore: "carbone", mani: "mezzi_guanti", muscoli: 70 },
+  guardia: { busto: "farsetto", busto_colore: "notte", busto_dettagli: "fumo", muscoli: 65 }, legione: { busto: "farsetto", busto_colore: "carbone", busto_dettagli: "senape", muscoli: 85 },
+  oste: { busto: "camicia", busto_colore: "lino", grasso: 45 }, cuoco: { busto: "camicia", busto_colore: "lino", testa: "bandana", testa_colore: "lino", grasso: 45 },
+  mercante: { busto: "tunica", busto_colore: "porpora", busto_dettagli: "senape", grasso: 35 }, consorzio: { busto: "farsetto", busto_colore: "petrolio", busto_dettagli: "senape" }, gioielliere: { busto: "farsetto", busto_colore: "vinaccia", busto_dettagli: "senape" },
+  guaritore: { busto: "veste_lunga", busto_colore: "lino", busto_dettagli: "senape" }, maga: { busto: "veste_lunga", busto_colore: "notte" }, bibliotecario: { busto: "veste_lunga", busto_colore: "bosco", rughe: 60 }, saggio: { busto: "veste_lunga", busto_colore: "notte", busto_dettagli: "senape", rughe: 80, grigio: 90, barba: "piena", barba_lunghezza: 70 },
+  alchimista: { busto: "veste_lunga", busto_colore: "salvia", busto_dettagli: "cuoio" }, contrabbandiere: { busto: "casacca", busto_colore: "carbone", testa: "cappuccio", testa_colore: "carbone" }, ricettatore: { busto: "casacca", busto_colore: "bruno", testa: "cappuccio", testa_colore: "bruno" },
+  assassino: { busto: "casacca", busto_colore: "carbone", testa: "cappuccio", testa_colore: "vinaccia", mani: "fasce" }, infiltrato: { busto: "veste_lunga", busto_colore: "carbone", testa: "cappuccio", testa_colore: "carbone" }, mercenario: { busto: "gilet", busto_colore: "ruggine", mani: "fasce", muscoli: 80, cicatrice_viso: "guancia_destra" },
+  minatore: { busto: "gilet", busto_colore: "terra", testa: "bandana", testa_colore: "senape", muscoli: 65 }, cacciatore: { busto: "casacca", busto_colore: "bosco", mani: "polsini" }, falegname: { busto: "gilet", busto_colore: "muschio", testa: "cappello_di_paglia", testa_colore: "canapa" },
+  sarto: { busto: "farsetto", busto_colore: "lavanda", busto_dettagli: "lino" }, fioraia: { busto: "tunica", busto_colore: "salvia", testa: "cappello_di_paglia", testa_colore: "lino" }, pittrice: { busto: "camicia", busto_colore: "cremisi", busto_dettagli: "senape" },
+};
+const COLORI_LIBERI = ["pelle", "tinta", "occhi", "gambe_colore"];   // cambiano da persona a persona
+const FEMMINILI = /^(sorella|lady|sarta|cuoca|maestra|stregona|alta|guaritrice|cacciatrice|ricercatrice|capitano mara|naga|hilda|brena|marisol|nyx|nisha|lyra)\b/;
+const MASCHILI = /^(guardia|spia|birra|perla|archivista|erborista|alchimista|taglialegna)\b/;
+
+// Dice il sesso con cui disegnare un NPC, dal titolo o dal nome
+function sessoDi(n: NpcRecord): string {
+  const nome = n.nome.toLowerCase(), primo = nome.split(" ")[0];
+  return FEMMINILI.test(nome) || n.id === "NPC_044" || (primo.endsWith("a") && !MASCHILI.test(nome)) ? "femmina" : "maschio";
+}
+
+// Ricava dall'id un numero sempre uguale, da cui nascono aspetto e posizione
+function semeDi(id: string): number {
+  return [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);
+}
+
+const aspetti = new Map<string, { specie: Specie; aspetto: Aspetto }>();
+
+// Dà specie e aspetto di un NPC: razza, vestiti del mestiere e colori propri
+export function aspettoNpc(n: NpcRecord): { specie: Specie; aspetto: Aspetto } {
+  const pronto = aspetti.get(n.id);
+  if (pronto) return pronto;
+  const specie = SPECIE[n.id_razza ?? ""] ?? SIMILI[n.id_razza ?? ""] ?? "umano", a = caso(semeDi(n.id));
+  const aspetto = aspettoIniziale(specie, sessoDi(n)), ruolo = n.ruolo.toLowerCase(), voci = opzioniAspetto(specie, aspetto);
+  // Sceglie una voce tra quelle permesse alla specie
+  const pesca = (chiave: string) => { const v = voci.find((o) => o.chiave === chiave)?.voci; if (v) aspetto[chiave] = v[Math.floor(a() * v.length)].id; };
+  COLORI_LIBERI.forEach(pesca);
+  if (aspetto.stile !== "calvo") pesca("stile");
+  if (aspetto.stile === "cresta" && specie !== "goblin") aspetto.stile = "corti";
+  if (aspetto.sesso !== "femmina") pesca("barba");
+  else if (["calvo", "rasati"].includes(String(aspetto.stile))) aspetto.stile = "lunghi";
+  if (n.nome.toLowerCase().includes("vecchio")) Object.assign(aspetto, { rughe: 90, grigio: 95 });
+  const mestiere = Object.entries(MESTIERI).find(([parola]) => ruolo.includes(parola))?.[1] ?? {};
+  for (const [chiave, valore] of Object.entries(mestiere)) {
+    const o = voci.find((q) => q.chiave === chiave);
+    // I colori dei copricapi compaiono tra le opzioni solo dopo aver scelto il copricapo
+    if (chiave === "testa_colore" || (o && (!o.voci || o.voci.some((v) => v.id === valore)))) aspetto[chiave] = valore;
+  }
+  aspetto.accessorio = "nessuno";
+  const fatto = { specie, aspetto };
+  aspetti.set(n.id, fatto);
+  return fatto;
+}
+
+let elenco: NpcRecord[] = [], elencoDi: NpcRecord[] | null = null;
+
+// Unisce gli NPC del database ai personaggi delle missioni
+function tutti(): NpcRecord[] {
+  if (elencoDi === NPCS) return elenco;
+  elencoDi = NPCS;
+  elenco = NPCS.map((n) => ({ ...n, ...(GIA_PRESENTI.find((g) => g.id === n.id) ?? {}) })).concat(SOLO_QUEST);
+  gruppi.clear();
+  return elenco;
+}
+
+// Restituisce l'immagine di un NPC dal suo tipo di figura
+export function npcPng(tipo: string): string {
+  const n = tutti().find((q) => NPC + q.id === tipo);
+  if (!n) return "";
+  const { specie, aspetto } = aspettoNpc(n);
+  return ritrattoPng(specie, aspetto);
+}
+
+const gruppi = new Map<string, Abitante[]>();
+
+// Dà il centro di un luogo in caselle: il punto esatto per dungeon, monti e foreste, la piazza per le città
+function centroDi(id: string): { x: number; y: number } {
+  const speciale = ALYSEUM.luoghi.find((l) => l.id === id);
+  return speciale ? { x: speciale.x * UNITA, y: speciale.y * UNITA } : piazzaDelLuogo(id);
+}
+
+// Mette gli NPC di un luogo attorno al centro, su caselle libere e distanti tra loro
+function sistema(id: string, centro: { x: number; y: number }): Abitante[] {
+  const messi: Abitante[] = [];
+  // Una casella va bene se è libera, insieme a quelle accanto, e lontana dagli altri
+  const adatta = (c: number, r: number) => {
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (casella(c + i, r + j) !== 0) return false;
+    return messi.every((m) => Math.hypot(m.x / TILE_SIZE - c - 0.5, m.y / TILE_SIZE - r - 0.5) >= DISTANZA);
+  };
+  let giro = 0;
+  // Chi dà le missioni sta più vicino al centro
+  for (const scheda of tutti().filter((n) => n.luogo_id === id).sort((p, q) => Number(!!q.id_quest || q.tipo === "Quest") - Number(!!p.id_quest || p.tipo === "Quest"))) {
+    for (; giro < GIRI_MASSIMI; giro++) {
+      const angolo = giro * 2.399963, raggio = PRIMO_GIRO + Math.sqrt(giro) * 0.62;
+      const c = Math.floor(centro.x + Math.cos(angolo) * raggio), r = Math.floor(centro.y + Math.sin(angolo) * raggio);
+      if (!adatta(c, r)) continue;
+      const x = (c + 0.5) * TILE_SIZE, y = (r + 0.5) * TILE_SIZE;
+      messi.push({ x, y, height: 24, type: NPC + scheda.id, strada: 0, sinistra: false, tana: { x, y }, scheda });
+      break;
+    }
+  }
+  return messi;
+}
+
+// Restituisce gli NPC dei luoghi vicini a un punto, in caselle
+export function abitantiVicino(x: number, y: number): Abitante[] {
+  const schede = tutti(), aperti = new Set(luoghiVisibili().map((l) => l.id)), vicini: Abitante[] = [];
+  for (const id of new Set(schede.map((n) => n.luogo_id))) {
+    if (ALYSEUM.luoghi.some((l) => l.id === id) && !aperti.has(id)) continue;
+    const centro = centroDi(id);
+    if (Math.hypot(centro.x - x, centro.y - y) > VICINO_AL_LUOGO) continue;
+    let gruppo = gruppi.get(id);
+    if (!gruppo) gruppi.set(id, (gruppo = sistema(id, centro)));
+    vicini.push(...gruppo);
+  }
+  return vicini;
+}

@@ -13,6 +13,8 @@ export type NpcRecord = {
   emoji: string;
   luogo_id: string;
   dialogo: string;
+  id_razza?: string;  // razza con cui viene disegnato nel mondo
+  id_quest?: string;  // nome con cui le missioni lo chiamano, se diverso da id
   immagine?: any;
 };
 
@@ -36,6 +38,7 @@ let _npcsCaricati = false;
  *   (emoji non presente)→ emoji "🧑"
  *   id_luogo_attuale    → luogo_id
  *   descrizione_social  → dialogo
+ *   id_razza            → id_razza
  */
 // Carica i dati da Supabase una sola volta e li tiene in memoria
 export const fetchNpcsFromSupabase = async (): Promise<NpcRecord[]> => {
@@ -63,6 +66,7 @@ export const fetchNpcsFromSupabase = async (): Promise<NpcRecord[]> => {
         emoji:    d.emoji               ?? "🧑",
         luogo_id: d.id_luogo_attuale    ?? "Loc_0002",
         dialogo:  d.descrizione_social  ?? "",
+        id_razza: d.id_razza,
         ...(NPC_IMMAGINI_LOCALI[id] ? { immagine: NPC_IMMAGINI_LOCALI[id] } : {}),
       });
     });
@@ -77,6 +81,7 @@ export const fetchNpcsFromSupabase = async (): Promise<NpcRecord[]> => {
   }
 };
 
+// Restituisce gli NPC che si trovano in un luogo
 export function getNpcByLuogo(luogo_id: string): NpcRecord[] {
   return NPCS.filter((n) => n.luogo_id === luogo_id);
 }

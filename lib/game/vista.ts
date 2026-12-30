@@ -3,7 +3,7 @@
 // muove piante e particelle con il vento e mette tutto in ordine di profondità
 // ─────────────────────────────────────────────────────────────
 
-import type { Enemy } from "./enemy";
+import { NPC, npcPng, type Figura } from "./abitanti";
 import { casella, CASELLA_PX, GRANA, ZONA, zona, type Oggetto } from "./mondo";
 import { figura, type Tipo } from "./figure";
 import { camino } from "./edifici";
@@ -18,6 +18,7 @@ const ZONA_PX = ZONA * CASELLA_PX;
 const TELA_EROE = 240, PIEDI_EROE = 214; // tela su cui viene disegnato l'eroe e altezza dei suoi piedi
 const TEMPO_SUOLO = 5, TEMPO_AVVIO = 24; // millisecondi per fotogramma dedicati a preparare il suolo
 const PARTICELLE = 34;
+const POSTI_NPC = 16, NPC_W = 84, NPC_H = 120; // NPC tenuti insieme sul foglio e misure di ognuno: quando finiscono si riusa il più vecchio
 
 // Quanto ogni pianta si piega al vento e quanto frusciano le foglie, in pixel; ciò che manca sta fermo
 const MOSSO: { [t in Tipo]?: [number, number] } = {
@@ -86,8 +87,21 @@ export function creaVista(canvas: HTMLCanvasElement) {
     return [n, dove];
   }));
 
-  // Nemici: l'immagine arriva poco dopo, con la sua ombra già sotto i piedi
+  // Nemici e NPC: l'immagine arriva poco dopo, con la sua ombra già sotto i piedi
   const nemici: { [tipo: string]: { dove: Posto; ax: number; ay: number } | undefined } = {}, chiesti = new Set<string>();
+  // I posti degli NPC si riservano subito, così non mancano quando il foglio si riempie
+  const postiNpc = Array.from({ length: POSTI_NPC }, () => ({ dove: p.spazio(NPC_W, NPC_H), tipo: "" }));
+
+  // Dà un posto sul foglio a un NPC, togliendo quello comparso da più tempo
+  const postoNpc = (tipo: string): Posto => {
+    const posto = postiNpc.shift()!;
+    delete nemici[posto.tipo];
+    chiesti.delete(posto.tipo);
+    postiNpc.push({ dove: posto.dove, tipo });
+    return posto.dove;
+  };
+
+  // Prepara l'immagine di un nemico o di un NPC la prima volta che compare
   const chiediNemico = (tipo: string) => {
     if (chiesti.has(tipo)) return;
     chiesti.add(tipo);
@@ -99,11 +113,11 @@ export function creaVista(canvas: HTMLCanvasElement) {
       ctx.fillStyle = "rgba(13,15,28,0.4)";
       ctx.beginPath(); ctx.ellipse(w / 2, h - 13, 25, 9, 0, 0, Math.PI * 2); ctx.fill();
       ctx.drawImage(foto, Math.round((w - foto.width) / 2), 1);
-      const dove = p.spazio(w, h);
+      const dove = tipo.startsWith(NPC) ? postoNpc(tipo) : p.spazio(w, h);
       p.copia(dove, tela);
       nemici[tipo] = { dove, ax: Math.round(w / 2), ay: h - 10 };
     };
-    foto.src = nemicoPng(tipo);
+    foto.src = tipo.startsWith(NPC) ? npcPng(tipo) : nemicoPng(tipo);
   };
 
   const telaEroe = document.createElement("canvas");
@@ -131,8 +145,8 @@ export function creaVista(canvas: HTMLCanvasElement) {
 
   let velo = [0, 0, 0];
 
-  // Disegna un fotogramma; eroe è il punto dei suoi piedi in unità del mondo, disegnaEroe lo dipinge sulla tela
-  function disegna(ora: number, eroe: Eroe, enemies: Enemy[], disegnaEroe: (ctx: CanvasRenderingContext2D, x: number, piedi: number) => void) {
+  // Disegna un fotogramma; eroe è il punto dei suoi piedi in unità del mondo, disegnaEroe lo dipinge sulla tela; senza, l'eroe non compare
+  function disegna(ora: number, eroe: Eroe, enemies: Figura[], disegnaEroe: ((ctx: CanvasRenderingContext2D, x: number, piedi: number) => void) | null) {
     const densita = window.devicePixelRatio || 1, w = Math.round(canvas.clientWidth * densita), h = Math.round(canvas.clientHeight * densita);
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -171,7 +185,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
     p.disegnaSuolo(visibili);
 
     // Tutto ciò che sta in piedi, dal più lontano al più vicino
-    const inPiedi: { y: number; o?: Oggetto; e?: Enemy }[] = [{ y: Y }];
+    const inPiedi: { y: number; o?: Oggetto; e?: Figura }[] = disegnaEroe ? [{ y: Y }] : [];
     const su = Y - v.alto - 20, giu = Y + v.basso + MARGINE_SOTTO;
     for (let r = Math.floor(su / ZONA_PX); r <= Math.floor(giu / ZONA_PX); r++) for (let c = Math.floor((X - v.lato - MARGINE) / ZONA_PX); c <= Math.floor((X + v.lato + MARGINE) / ZONA_PX); c++) {
       for (const o of zona(c, r).oggetti) if (o.y > su && o.y < giu && Math.abs(o.x - X) < v.lato + MARGINE) inPiedi.push({ y: o.y, o });
@@ -200,7 +214,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
         const n = nemici[e.type];
         if (!n) { chiediNemico(e.type); continue; }
         p.figura(n.dove, e.x * GRANA, y, n.ax, n.ay, 1, e.strada ? Math.sin(e.strada / 5) * 2.5 : Math.sin(t * 1.4 + e.tana.x) * 0.8, 0, e.sinistra);
-      } else {
+      } else if (disegnaEroe) {
         ctxEroe.clearRect(0, 0, TELA_EROE, TELA_EROE);
         disegnaEroe(ctxEroe, TELA_EROE / 2, PIEDI_EROE);
         // Nell'acqua bassa i piedi restano sotto la superficie

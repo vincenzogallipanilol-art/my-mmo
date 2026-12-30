@@ -72,10 +72,15 @@ function draugr(): Tela {
 
 const pronti = new Map<string, string>();
 
+// Disegna un nemico del tipo indicato
+export function nemicoTela(tipo: string): Tela {
+  return tipo === "draugr" ? draugr() : bandito();
+}
+
 // Restituisce l'immagine di un nemico; ognuna viene disegnata una volta sola
 export function nemicoPng(tipo: string): string {
   let png = pronti.get(tipo);
-  if (!png) { png = inPng(tipo === "draugr" ? draugr() : bandito()); pronti.set(tipo, png); }
+  if (!png) { png = inPng(nemicoTela(tipo)); pronti.set(tipo, png); }
   return png;
 }
 
