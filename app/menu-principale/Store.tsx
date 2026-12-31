@@ -1,11 +1,11 @@
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Alert, Modal, TextInput,
+  Alert, Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
-import { ARGENTO_PER_ORO } from "@/lib/personaggi";
+import { disponibile, inBanca, pagaNelloStore, VALUTE } from "@/lib/logic/banca";
 import { ITEMS, RARITA_COLOR, SLOT_MAP, getIconaItem, fetchItemsFromSupabase } from "@/lib/data/items";
 import type { Item } from "@/lib/data/items";
 import { getNpcByLuogo, fetchNpcsFromSupabase } from "@/lib/data/Npc";
@@ -21,7 +21,8 @@ import {
 } from "@/components/Condivisi/Formulario";
 import { P } from "@/src/theme";
 import { norm, useOrizzontale } from "@/src/schermo";
-import { DueColonne, FinestraScorrevole, Griglia } from "@/components/UI/Adattivi";
+import { IconaValuta } from "@/components/UI/IconaValuta";
+import { DueColonne, Griglia } from "@/components/UI/Adattivi";
 
 // Normalizza le dimensioni in base alla larghezza dello schermo
 
@@ -135,13 +136,6 @@ export default function Store() {
   const [sortCol, setSortCol]             = useState<SortCol>(null);
   // Direzione sorting
   const [sortDir, setSortDir]             = useState<SortDir>("asc");
-  // Modal Banca
-  const [showBanca, setShowBanca]           = useState(false);
-  // Direzione conversione: "ag2oro" | "oro2ag"
-  const [bancaDir, setBancaDir]             = useState<"ag2oro" | "oro2ag">("ag2oro");
-  // Input unico conversione
-  const [bancaInput, setBancaInput]         = useState("");
-
   // Carica NPC da Supabase (no-op se già caricati da Home.tsx)
   const [pronti, setPronti] = useState(ITEMS.length); // cambia quando gli oggetti arrivano, così le liste si riempiono
   useEffect(() => { fetchNpcsFromSupabase(); fetchItemsFromSupabase().then((x) => setPronti(x.length)); }, []);
@@ -195,8 +189,6 @@ export default function Store() {
   }, [catSel, raritaFilter, sortCol, sortDir, pronti]);
 
   // ── BOTTEGA GIORNALIERA: 6 item, rarità Comune→Nobile ──────────────────
-  const TASSO_CAMBIO = ARGENTO_PER_ORO; // da personaggi.ts — fonte unica
-
   // formatNum da Formulario.ts — abbreviato (K/M/m) per header e card
   // formatFull da Formulario.ts — con punti (1.500.000) per i popup
   const fmtVal = formatNum;
@@ -251,10 +243,10 @@ export default function Store() {
   function prezzoDettaglio(item: Item): { val: number; testo: string; basta: boolean } {
     if (valutaAcquisto !== "argento") {
       const { val, valuta } = prezzoMercato(item);
-      return { val, testo: `${formatFull(val)} ${valuta === "oro" ? "Oro" : "💎"}`, basta: ((valuta === "oro" ? p.oro : p.diamanti) ?? 0) >= val };
+      return { val, testo: `${formatFull(val)} ${valuta === "oro" ? "Oro" : "💎"}`, basta: disponibile(p, valuta) >= val };
     }
     const val = prezzoBottega(item);
-    return { val, testo: `${formatFull(val)} Ag`, basta: p.argento >= val };
+    return { val, testo: `${formatFull(val)} Ag`, basta: disponibile(p, "argento") >= val };
   }
 
   // Prezzo Mercato: usa oro per Epico/Leggendario, diamanti per Etereo/Ancestrale
@@ -278,10 +270,11 @@ export default function Store() {
   // Acquisto bottega (argento)
   async function compraBottega(item: Item) {
     const prezzo = prezzoBottega(item);
-    if (p.argento < prezzo) { Alert.alert("Argento insufficiente", `Servono ${prezzo} Ag.`); return; }
+    const pagato = pagaNelloStore(p, "argento", prezzo, item.nome);
+    if (!pagato) { Alert.alert("Argento insufficiente", `Servono ${prezzo} Ag.`); return; }
     setAcquistando(item.id);
     try {
-      await aggiornaStat({ argento: p.argento - prezzo, inventario: aggiungiItem(p.inventario, item.id) });
+      await aggiornaStat({ ...pagato, inventario: aggiungiItem(p.inventario, item.id) });
       Alert.alert("Acquistato!", `${item.nome} aggiunto all'inventario.`);
     } catch { Alert.alert("Errore", "Transazione fallita."); }
     finally { setAcquistando(null); }
@@ -290,50 +283,15 @@ export default function Store() {
   // Acquisto mercato oscuro (oro o diamanti)
   async function compraMercato(item: Item) {
     const { val, valuta } = prezzoMercato(item);
-    if (valuta === "oro" && p.oro < val) { Alert.alert("Oro insufficiente", `Servono ${val} Oro.`); return; }
-    if (valuta === "diamanti" && p.diamanti < val) { Alert.alert("Diamanti insufficienti", `Servono ${val} 💎.`); return; }
+    const pagato = pagaNelloStore(p, valuta, val, item.nome);
+    if (!pagato) { Alert.alert(valuta === "oro" ? "Oro insufficiente" : "Diamanti insufficienti", `Servono ${val} ${valuta === "oro" ? "Oro" : "💎"}.`); return; }
     setAcquistando(item.id);
     try {
-      const update: any = { inventario: aggiungiItem(p.inventario, item.id) };
-      if (valuta === "oro") update.oro = (p.oro ?? 0) - val;
-      else update.diamanti = (p.diamanti ?? 0) - val;
-      await aggiornaStat(update);
+      await aggiornaStat({ ...pagato, inventario: aggiungiItem(p.inventario, item.id) });
       Alert.alert("Acquistato!", `${item.nome} aggiunto all'inventario.`);
     } catch { Alert.alert("Errore", "Transazione fallita."); }
     finally { setAcquistando(null); }
   }
-
-  // Conversione valute Banca (unica funzione per entrambe le direzioni)
-  async function convertiBanca() {
-    const val = parseInt(bancaInput, 10);
-    if (isNaN(val) || val <= 0) { Alert.alert("Importo non valido"); return; }
-    if (bancaDir === "ag2oro") {
-      if (val > p.argento) { Alert.alert("Argento insufficiente"); return; }
-      if (val < TASSO_CAMBIO) { Alert.alert("Minimo", `Minimo ${TASSO_CAMBIO} Ag per 1 Oro.`); return; }
-      const oroOttenuto = Math.floor(val / TASSO_CAMBIO);
-      await aggiornaStat({ argento: p.argento - oroOttenuto * TASSO_CAMBIO, oro: (p.oro ?? 0) + oroOttenuto });
-      setBancaInput("");
-      Alert.alert("✅ Conversione", `${oroOttenuto * TASSO_CAMBIO} Ag → ${oroOttenuto} Oro`);
-    } else {
-      if (val > (p.oro ?? 0)) { Alert.alert("Oro insufficiente"); return; }
-      const agOttenuto = val * TASSO_CAMBIO;
-      await aggiornaStat({ oro: (p.oro ?? 0) - val, argento: p.argento + agOttenuto });
-      setBancaInput("");
-      Alert.alert("✅ Conversione", `${val} Oro → ${agOttenuto} Ag`);
-    }
-  }
-
-  // Calcola il risultato preview della conversione
-  const bancaPreview = (() => {
-    const val = parseInt(bancaInput, 10);
-    if (isNaN(val) || val <= 0) return "—";
-    if (bancaDir === "ag2oro") {
-      const oro = Math.floor(val / TASSO_CAMBIO);
-      return oro > 0 ? `${oro} Oro` : "< 1 Oro";
-    } else {
-      return `${(val * TASSO_CAMBIO).toLocaleString()} Ag`;
-    }
-  })();
 
   // Item equipaggiato nello stesso slot dell'item in dettaglio
   const itemEquipaggiato: Item | null = useMemo(() => {
@@ -361,16 +319,11 @@ export default function Store() {
   async function compra(item: Item) {
     const valuta = valutaAcquisto;
     const prezzo = prezzoDettaglio(item).val;
-    if (valuta === "argento" && p.argento < prezzo) { Alert.alert("Argento insufficiente", `Servono ${prezzo} Ag.`); return; }
-    if (valuta === "oro"     && (p.oro ?? 0) < prezzo) { Alert.alert("Oro insufficiente", `Servono ${prezzo} Oro.`); return; }
-    if (valuta === "diamanti" && (p.diamanti ?? 0) < prezzo) { Alert.alert("Diamanti insufficienti", `Servono ${prezzo} 💎.`); return; }
+    const pagato = pagaNelloStore(p, valuta, prezzo, item.nome);
+    if (!pagato) { Alert.alert("Monete insufficienti", `Servono ${prezzoDettaglio(item).testo}.`); return; }
     setAcquistando(item.id);
     try {
-      const update: any = { inventario: aggiungiItem(p.inventario, item.id) };
-      if (valuta === "argento") update.argento = p.argento - prezzo;
-      else if (valuta === "oro") update.oro = (p.oro ?? 0) - prezzo;
-      else update.diamanti = (p.diamanti ?? 0) - prezzo;
-      await aggiornaStat(update);
+      await aggiornaStat({ ...pagato, inventario: aggiungiItem(p.inventario, item.id) });
       Alert.alert("Acquistato!", `${item.nome} aggiunto all'inventario.`);
       setItemDettaglio(null);
     } catch { Alert.alert("Errore", "Transazione fallita."); }
@@ -426,7 +379,7 @@ export default function Store() {
     const quanti    = p.inventario?.find((x) => x.id_item === item.id)?.quantita ?? 0;
     const rc        = RARITA_COLOR[item.rarita] ?? DIM2;
     const prezzo    = prezzoBottega(item);
-    const canBuy    = p.argento >= prezzo;
+    const canBuy    = disponibile(p, "argento") >= prezzo;
     return (
       <TouchableOpacity
         key={item.id}
@@ -608,7 +561,8 @@ export default function Store() {
                 <Text style={[s.modalSub, { marginTop: norm(8) }]}>Nessun articolo disponibile per il tuo livello.</Text>
               ) : itemsNegozio.map((item) => {
                 const rc         = RARITA_COLOR[item.rarita] ?? DIM2;
-                const affordable = p.argento >= item.prezzo_oro;
+                const prezzo     = prezzoBottega(item);
+                const affordable = p.argento >= prezzo;
                 const bloccato   = !!acquistatiNpc[npcSel.id];
                 return (
                   <View key={item.id} style={[s.shopRow, { borderLeftColor: rc }, bloccato && { opacity: 0.4 }]}>
@@ -618,10 +572,10 @@ export default function Store() {
                       <Text style={s.shopEff}>{item.effetto || formatBonus(item)}</Text>
                     </View>
                     <View style={s.shopDx}>
-                      <Text style={[s.shopPrezzo, { color: affordable ? GOLD_LT : ROSSO }]}>🥈 {item.prezzo_oro} Ag</Text>
+                      <Text style={[s.shopPrezzo, { color: affordable ? GOLD_LT : ROSSO }]}>🥈 {formatNum(prezzo)} Ag</Text>
                       <TouchableOpacity
                         style={[s.btnShopCompra, (!affordable || bloccato) && s.btnDisabled]}
-                        onPress={() => compraItemNpc(item.id, item.prezzo_oro)}
+                        onPress={() => compraItemNpc(item.id, prezzo)}
                         disabled={!affordable || bloccato}
                       >
                         <Text style={[s.btnShopCompraTxt, (!affordable || bloccato) && { color: DIM2 }]}>COMPRA</Text>
@@ -755,7 +709,7 @@ export default function Store() {
             ) : itemsMercato.map((item) => {
               const rc             = RARITA_COLOR[item.rarita] ?? "#9B59B6";
               const { val, valuta } = prezzoMercato(item);
-              const canBuy         = valuta === "oro" ? (p.oro ?? 0) >= val : (p.diamanti ?? 0) >= val;
+              const canBuy         = disponibile(p, valuta) >= val;
               const valIcon        = valuta === "oro" ? "🪙" : "💎";
               return (
                 <TouchableOpacity
@@ -794,19 +748,19 @@ export default function Store() {
             })}
           </View>
 
-          {/* ── SEZIONE 3: BANCA ── */}
-          <TouchableOpacity
-            style={s.bancaBtn}
-            onPress={() => setShowBanca(true)}
-            activeOpacity={0.85}
-          >
-            <Text style={s.bancaBtnEmoji}>🏦</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={s.bancaBtnTitle}>BANCA</Text>
-              <Text style={s.bancaBtnSub}>Converti Argento ↔ Oro · Tasso: {TASSO_CAMBIO} Ag = 1 Oro</Text>
+          {/* ── CONTO IN BANCA: copre ciò che manca negli acquisti qui sopra ── */}
+          <View style={s.bancaNota}>
+            <Text style={s.bancaNotaTitolo}>CONTO IN BANCA</Text>
+            <View style={s.bancaNotaSaldi}>
+              {VALUTE.map((v) => (
+                <View key={v} style={s.bancaNotaSaldo}>
+                  <Text style={s.valutaNum}>{fmtVal(inBanca(p, v))}</Text>
+                  <IconaValuta valuta={v} lato={norm(13)} />
+                </View>
+              ))}
             </View>
-            <Ionicons name="chevron-forward" size={norm(16)} color={GOLD} />
-          </TouchableOpacity>
+            <Text style={s.bancaNotaTxt}>Se le monete che hai addosso non bastano, il resto si prende da qui. Per depositare e cambiare argento e oro entra in una banca, nelle città.</Text>
+          </View>
 
           <View style={{ height: norm(30) }} />
         </ScrollView>
@@ -867,97 +821,6 @@ export default function Store() {
               {renderModalNpc()}
             </View>
           </ScrollView>
-        </View>
-      </Modal>
-
-      {/* ════ MODAL BANCA ════ */}
-      <Modal visible={showBanca} transparent animationType="slide" onRequestClose={() => { setShowBanca(false); setBancaInput(""); }}>
-        <View style={s.overlay}>
-          <FinestraScorrevole larga>
-          <View style={[s.bancaModal, orizzontale && s.bancaModalOrizzontale]}>
-
-            {/* Header */}
-            <View style={s.bancaHeader}>
-              <Text style={s.bancaTitle}>🏦 BANCA</Text>
-              <TouchableOpacity onPress={() => { setShowBanca(false); setBancaInput(""); }}>
-                <Ionicons name="close" size={norm(20)} color={DIM2} />
-              </TouchableOpacity>
-            </View>
-
-            <DueColonne>
-            <>
-            {/* Saldi */}
-            <View style={s.bancaSaldi}>
-              <View style={[s.bancaSaldoChip, bancaDir === "ag2oro" && s.bancaSaldoActive]}>
-                <Text style={s.bancaSaldoIcon}>🥈</Text>
-                <Text style={s.bancaSaldoVal}>{fmtVal(p.argento ?? 0)}</Text>
-                <Text style={s.bancaSaldoLabel}>Argento</Text>
-              </View>
-              <Ionicons name="swap-horizontal" size={norm(18)} color={DIM} />
-              <View style={[s.bancaSaldoChip, bancaDir === "oro2ag" && s.bancaSaldoActive]}>
-                <Text style={s.bancaSaldoIcon}>🪙</Text>
-                <Text style={s.bancaSaldoVal}>{fmtVal(p.oro ?? 0)}</Text>
-                <Text style={s.bancaSaldoLabel}>Oro</Text>
-              </View>
-            </View>
-
-            <Text style={s.bancaTasso}>Tasso: {TASSO_CAMBIO} Ag = 1 Oro · 💎 non convertibili</Text>
-
-            {/* Toggle direzione */}
-            <View style={s.bancaToggleRow}>
-              <TouchableOpacity
-                style={[s.bancaToggleBtn, bancaDir === "ag2oro" && s.bancaToggleActive]}
-                onPress={() => { setBancaDir("ag2oro"); setBancaInput(""); }}
-              >
-                <Text style={[s.bancaToggleTxt, bancaDir === "ag2oro" && { color: GOLD_LT }]}>🥈 Ag → Oro 🪙</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[s.bancaToggleBtn, bancaDir === "oro2ag" && s.bancaToggleActive]}
-                onPress={() => { setBancaDir("oro2ag"); setBancaInput(""); }}
-              >
-                <Text style={[s.bancaToggleTxt, bancaDir === "oro2ag" && { color: GOLD_LT }]}>🪙 Oro → Ag 🥈</Text>
-              </TouchableOpacity>
-            </View>
-
-            </>
-            <>
-            {/* Input + preview */}
-            <View style={s.bancaBox}>
-              <Text style={s.bancaBoxTitle}>
-                {bancaDir === "ag2oro" ? "Quanti Argento vuoi convertire?" : "Quanti Oro vuoi convertire?"}
-              </Text>
-              <View style={s.bancaInputRow}>
-                <TextInput
-                  style={s.bancaInput}
-                  placeholder={bancaDir === "ag2oro" ? `min. ${TASSO_CAMBIO} Ag` : "Quantità Oro"}
-                  placeholderTextColor={DIM}
-                  keyboardType="numeric"
-                  value={bancaInput}
-                  onChangeText={setBancaInput}
-                />
-                <View style={s.bancaArrow}>
-                  <Text style={s.bancaArrowTxt}>→</Text>
-                </View>
-                <View style={s.bancaResult}>
-                  <Text style={s.bancaResultTxt}>{bancaPreview}</Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={[s.bancaConvBtn, (!bancaInput || parseInt(bancaInput) <= 0) && { opacity: 0.4 }]}
-                onPress={convertiBanca}
-                disabled={!bancaInput || parseInt(bancaInput) <= 0}
-              >
-                <Text style={s.bancaConvBtnTxt}>⚡ CONVERTI</Text>
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity style={s.closeBtn} onPress={() => { setShowBanca(false); setBancaInput(""); }}>
-              <Text style={s.closeBtnTxt}>Chiudi</Text>
-            </TouchableOpacity>
-            </>
-            </DueColonne>
-          </View>
-          </FinestraScorrevole>
         </View>
       </Modal>
 
@@ -1058,38 +921,12 @@ const s = StyleSheet.create({
   crIconBoxLg:      { width: norm(54), height: norm(54), borderRadius: norm(12), alignItems: "center", justifyContent: "center" },
   crIconLg:         { fontSize: norm(28) },
 
-  // ── Banca ──
-  bancaBtn:         { flexDirection: "row", alignItems: "center", gap: norm(14), backgroundColor: PANEL, borderRadius: norm(14), borderWidth: 1, borderColor: GOLD + "40", padding: norm(16), marginTop: norm(20) },
-  bancaBtnEmoji:    { fontSize: norm(28) },
-  bancaBtnTitle:    { color: GOLD_LT, fontSize: norm(13), fontWeight: "900", letterSpacing: 1 },
-  bancaBtnSub:      { color: DIM2, fontSize: norm(10), marginTop: 2 },
-
-  bancaModal:       { backgroundColor: PANEL, borderRadius: norm(16), borderWidth: 1, borderColor: BORDER, margin: norm(20), padding: norm(20), gap: norm(12) },
-  bancaModalOrizzontale: { alignSelf: "stretch", marginVertical: 0 },
-  bancaHeader:      { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: norm(4) },
-  bancaTitle:       { color: GOLD_LT, fontSize: norm(16), fontWeight: "900", letterSpacing: 1 },
-  bancaSaldi:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: norm(16) },
-  bancaSaldoChip:    { alignItems: "center", backgroundColor: "rgba(0,0,0,0.5)", borderRadius: norm(10), padding: norm(10), minWidth: norm(80), borderWidth: 1, borderColor: "transparent" },
-  bancaSaldoActive:  { borderColor: GOLD + "60", backgroundColor: GOLD + "12" },
-  bancaSaldoIcon:    { fontSize: norm(20), marginBottom: norm(2) },
-  bancaSaldoVal:     { color: GOLD_LT, fontSize: norm(14), fontWeight: "900" },
-  bancaSaldoLabel:   { color: DIM2, fontSize: norm(9), fontWeight: "700", marginTop: 1 },
-  bancaTasso:        { color: DIM2, fontSize: norm(9), textAlign: "center", fontStyle: "italic" },
-  bancaToggleRow:    { flexDirection: "row", gap: norm(8) },
-  bancaToggleBtn:    { flex: 1, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: norm(10), borderWidth: 1, borderColor: "rgba(255,255,255,0.07)", paddingVertical: norm(10), alignItems: "center" },
-  bancaToggleActive: { backgroundColor: GOLD + "18", borderColor: GOLD + "55" },
-  bancaToggleTxt:    { color: DIM2, fontSize: norm(10), fontWeight: "800" },
-  bancaBox:         { backgroundColor: "rgba(0,0,0,0.4)", borderRadius: norm(10), borderWidth: 1, borderColor: BORDER, padding: norm(12), gap: norm(8) },
-  bancaBoxTitle:    { color: GOLD, fontSize: norm(11), fontWeight: "800", letterSpacing: 0.5 },
-  bancaInputRow:    { flexDirection: "row", alignItems: "center", gap: norm(8) },
-  bancaInput:       { flex: 1, minWidth: 0, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: norm(8), borderWidth: 1, borderColor: BORDER, color: TEXT, fontSize: norm(12), paddingVertical: norm(8), paddingHorizontal: norm(10) },
-  bancaArrow:       { width: norm(24), alignItems: "center" },
-  bancaArrowTxt:    { color: GOLD, fontSize: norm(14), fontWeight: "900" },
-  bancaResult:      { flex: 1, backgroundColor: GOLD + "15", borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "40", paddingVertical: norm(8), paddingHorizontal: norm(10), alignItems: "center" },
-  bancaResultTxt:   { color: GOLD_LT, fontSize: norm(11), fontWeight: "800" },
-  bancaConvBtn:     { backgroundColor: GOLD + "20", borderRadius: norm(8), borderWidth: 1, borderColor: GOLD + "55", paddingVertical: norm(10), alignItems: "center" },
-  bancaConvBtnTxt:  { color: GOLD_LT, fontSize: norm(11), fontWeight: "900", letterSpacing: 0.8 },
-
+  // ── Conto in banca ──
+  bancaNota:       { gap: norm(8), backgroundColor: PANEL, borderRadius: norm(14), borderWidth: 1, borderColor: GOLD + "40", padding: norm(14), marginTop: norm(20) },
+  bancaNotaTitolo: { color: GOLD_LT, fontSize: norm(13), fontWeight: "900", letterSpacing: 1 },
+  bancaNotaSaldi:  { flexDirection: "row", gap: norm(16) },
+  bancaNotaSaldo:  { flexDirection: "row", alignItems: "center", gap: norm(4) },
+  bancaNotaTxt:    { color: "#BDB6A8", fontSize: norm(12), lineHeight: norm(17) },
   // Legacy (usati dal tab NPC e dai modali)
   emptyBox:  { alignItems: "center", paddingVertical: norm(60), gap: norm(10) },
   emptyTxt:  { color: DIM2, fontSize: norm(13), fontWeight: "700" },
