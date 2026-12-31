@@ -8,13 +8,13 @@ import { norm, useOrizzontale } from "@/src/schermo";
 
 const { GOLD_LT, ROSSO, ROSSO_LT } = P;
 
-// Barre verticali di vita, vigore e mana, una accanto all'altra; lasciano passare il tocco
+// Barre di vita, vigore e mana, una sotto l'altra; lasciano passare il tocco
 export function BarreVitali({ personaggio, statTotali, hpPerc, vigPerc, manaPerc }: any) {
   return (
     <View style={styles.barre} pointerEvents="none">
-      <BarraVitale nome="Vita" icona="heart" val={personaggio.hp ?? 0} max={statTotali.hp_max} perc={hpPerc} color={hpPerc < 25 ? ROSSO_LT : ROSSO} />
-      <BarraVitale nome="Vigore" icona="flash" val={personaggio.vigore ?? 0} max={statTotali.vigore_max} perc={vigPerc} color="#2E8B4F" />
-      <BarraVitale nome="Mana" icona="water" val={personaggio.mana ?? 0} max={statTotali.mana_max} perc={manaPerc} color="#2F6FB5" />
+      <BarraVitale nome="Vita" val={personaggio.hp ?? 0} max={statTotali.hp_max} perc={hpPerc} color={hpPerc < 25 ? ROSSO_LT : ROSSO} />
+      <BarraVitale nome="Vigore" val={personaggio.vigore ?? 0} max={statTotali.vigore_max} perc={vigPerc} color="#2E8B4F" />
+      <BarraVitale nome="Mana" val={personaggio.mana ?? 0} max={statTotali.mana_max} perc={manaPerc} color="#2F6FB5" />
     </View>
   );
 }
@@ -32,7 +32,7 @@ export function UpBar({ personaggio }: any) {
 }
 
 const styles = StyleSheet.create({
-  barre: { flexDirection: 'row', gap: norm(2) },
+  barre: { gap: norm(3) },
   valuteOrizzontale: { top: norm(8), right: LARGHEZZA_BUSSOLA + norm(18) },
   valute: { position: 'absolute', zIndex: 10, top: ALTEZZA_BUSSOLA + norm(14), right: norm(10), gap: norm(5), alignItems: 'flex-end' },
 });
