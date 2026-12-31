@@ -10,6 +10,7 @@ import { TERRA as TERRA_CREATURA } from "./creature";
 import { CREATURA } from "./enemy";
 import { acquatico } from "./fauna";
 import { figura, type Tipo } from "./figure";
+import { MAX_DISEGNATI, TELA_COMPAGNO, type Disegnabile } from "./compagni";
 import { camino } from "./edifici";
 import { colore, grana, macchie } from "./natura";
 import { nemicoPng } from "./nemici";
@@ -80,8 +81,8 @@ const SOTTOTERRA: Aria = { velo: [0.03, 0.03, 0.05], particella: "polline", quan
 type Eroe = { x: number; y: number };
 // Altezza del terreno in un punto, in caselle; dentro le gallerie è tutto in piano
 const altezza = (x: number, y: number) => (sotterraneo() ? 0 : altezzaMondo(x, y));
-// Aggiunte al disegno: "zoom" avvicina la visuale, "segnale" è la meta da indicare (in unità del mondo), "scia" il disegno lasciato camminando, "alto" quanto l'eroe è sollevato da terra
-export type Aggiunte = { alto?: number; zoom?: number; segnale?: Eroe | null; scia?: string[][] | null };
+// Aggiunte al disegno: "zoom" avvicina la visuale, "segnale" è la meta da indicare (in unità del mondo), "scia" il disegno lasciato camminando, "alto" quanto l'eroe è sollevato da terra, "compagni" gli altri giocatori
+export type Aggiunte = { alto?: number; zoom?: number; segnale?: Eroe | null; scia?: string[][] | null; compagni?: Disegnabile[] };
 export type Vista = NonNullable<ReturnType<typeof creaVista>>;
 
 // Resto sempre positivo, per far girare le particelle attorno alla visuale
@@ -240,6 +241,29 @@ export function creaVista(canvas: HTMLCanvasElement) {
   telaEroe.width = telaEroe.height = TELA_EROE;
   const ctxEroe = telaEroe.getContext("2d", { willReadFrequently: true })!, postoEroe = p.spazio(TELA_EROE, TELA_EROE);
 
+  // Una tela sola per gli altri giocatori e un posto sul foglio per ognuno
+  const telaCompagno = document.createElement("canvas");
+  telaCompagno.width = TELA_COMPAGNO.w; telaCompagno.height = TELA_COMPAGNO.h;
+  const ctxCompagno = telaCompagno.getContext("2d", { willReadFrequently: true })!;
+  const postiCompagni = Array.from({ length: MAX_DISEGNATI }, () => ({ dove: p.spazio(TELA_COMPAGNO.w, TELA_COMPAGNO.h), id: "", turno: 0 }));
+  let turno = 0;
+
+  // Aggiorna i disegni degli altri giocatori: fino a tre a ogni fotogramma, se sono di più a turno
+  const preparaCompagni = (elenco: Disegnabile[]) => {
+    turno++;
+    for (const q of postiCompagni) if (!elenco.some((c) => c.id === q.id)) q.id = "";
+    const nuovi = elenco.filter((c) => !postiCompagni.some((q) => q.id === c.id));
+    for (const c of nuovi) { const q = postiCompagni.find((s) => !s.id); if (q) { q.id = c.id; q.turno = 0; } }
+    const daFare = postiCompagni.filter((q) => q.id).sort((a, b) => a.turno - b.turno).slice(0, 3);
+    for (const q of daFare) {
+      const c = elenco.find((s) => s.id === q.id)!;
+      ctxCompagno.clearRect(0, 0, TELA_COMPAGNO.w, TELA_COMPAGNO.h);
+      c.dipingi(ctxCompagno, TELA_COMPAGNO.w / 2, TELA_COMPAGNO.piedi, immersione(c.x * GRANA / CASELLA_PX, c.y * GRANA / CASELLA_PX));
+      p.copia(q.dove, telaCompagno);
+      q.turno = turno;
+    }
+  };
+
   p.fissa();
   // Passando da un regno all'altro cambiano tutti gli edifici: quando il foglio è pieno si toglie ciò che non serve più
   const liberaFoglio = () => {
@@ -324,7 +348,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
 
     // Tutto ciò che sta in piedi, dal più lontano al più vicino
     seguiScia(aggiunte.scia, X, Y, t);
-    const inPiedi: { y: number; o?: Oggetto; e?: Figura; q?: (typeof scia)[number]; meta?: Eroe }[] = disegnaEroe ? [{ y: Y + (aggiunte.alto ? SOPRA : 0) }] : []; // chi è salito su un sasso sta davanti al sasso
+    const inPiedi: { y: number; o?: Oggetto; e?: Figura; q?: (typeof scia)[number]; meta?: Eroe; c?: Disegnabile }[] = disegnaEroe ? [{ y: Y + (aggiunte.alto ? SOPRA : 0) }] : []; // chi è salito su un sasso sta davanti al sasso
     if (disegnaEroe) for (const q of scia) inPiedi.push({ y: q.y - 1, q });
     // I cerchi stanno sul pelo dell'acqua, sotto a tutto ciò che è in piedi
     seguiAcqua(X, Y, t);
@@ -339,13 +363,19 @@ export function creaVista(canvas: HTMLCanvasElement) {
     }
     figuranti.riparti();
     for (const e of enemies) if (!e.vivo?.dentro) inPiedi.push({ y: (e.y + e.height / 2) * GRANA, e });
+    const compagni = aggiunte.compagni ?? [];
+    preparaCompagni(compagni);
+    for (const c of compagni) inPiedi.push({ y: c.y * GRANA, c });
     inPiedi.sort((a, b) => a.y - b.y);
 
-    for (const { y, o, e, q, meta } of inPiedi) {
+    for (const { y, o, e, q, meta, c } of inPiedi) {
       if (q && disegnoScia) {
         // La scia si allarga ai lati, sale un poco e svanisce
         const k = (t - q.nato) / DURATA_SCIA, { dove } = disegnoScia;
         p.figura(dove, q.x + (q.lato - 0.5) * (26 + k * 16) + Math.sin(t * 3 + q.lato * 9) * 2, y, dove.w / 2, dove.h, 0.95 * (1 - k * k), 0, 0, q.lato > 0.5, 3 + k * (10 + q.lato * 22));
+      } else if (c) {
+        const posto = postiCompagni.find((s) => s.id === c.id);
+        if (posto?.turno) p.figura(posto.dove, c.x * GRANA, y, TELA_COMPAGNO.w / 2, TELA_COMPAGNO.piedi);
       } else if (meta) {
         const dove = particelle.get("segnale")!;
         p.figura(dove, meta.x * GRANA, meta.y * GRANA, dove.w / 2, dove.h, 1, 0, 0, false, ALTEZZA_SEGNALE + Math.sin(t * 3.4) * 7);

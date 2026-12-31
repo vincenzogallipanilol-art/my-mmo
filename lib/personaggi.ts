@@ -86,6 +86,8 @@ export type Personaggio = {
   banca_oro?: number;
   banca_diamanti?: number;
   investimenti?: Investimento[];
+  merci?: Record<string, MerceInMagazzino>;  // merci comprate in Borsa (lib/data/merci.ts)
+  movimenti_banca?: MovimentoBanca[];        // ultime operazioni, dalla più recente
 
   // Alias usati da alcuni componenti legacy
   hpMax?: number;
@@ -104,9 +106,13 @@ export type Investimento = {
   started_at: number;       // timestamp ms
   completato: boolean;
   ritirato: boolean;
+  tasso_nascosto?: boolean; // fondi variabili: il tasso si scopre solo alla scadenza
 };
 
-/** Tasso ufficiale di cambio: quanti Argento valgono 1 Oro. Usato da Store (Banca). */
+export type MerceInMagazzino = { quantita: number; spesa: number }; // spesa = argento pagato in tutto
+export type MovimentoBanca = { quando: number; testo: string; voci: { valuta: "argento" | "oro" | "diamanti"; importo: number }[] };
+
+/** Tasso ufficiale di cambio: quanti Argento valgono 1 Oro. Usato dalla Banca. */
 export const ARGENTO_PER_ORO = 500;
 
 // ── Stato locale ──────────────────────────────────────────────
