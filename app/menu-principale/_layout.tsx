@@ -1,12 +1,12 @@
 import { Tabs, usePathname, Redirect, router } from "expo-router";
 import { Platform, StyleSheet, View, Modal, Text, TouchableOpacity, Pressable, PressableProps } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import HeaderRPG from "@/components/Condivisi/HeaderRPG";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { norm, useOrizzontale } from "@/src/schermo";
 import { useModoFoto } from "@/src/modoFoto";
+import { IconaMenu } from "@/components/UI/IconaMenu";
 import { Nuvole, useNuvole } from "@/components/UI/Nuvole";
 import { MAPPA_IMG } from "@/lib/data/alyseum";
 import { FinestraScorrevole } from "@/components/UI/Adattivi";
@@ -82,9 +82,7 @@ function Schermate() {
           name="Store"
           options={{
             title: "Store",
-            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
-              <Ionicons name={focused ? "cart" : "cart-outline"} size={size} color={color} />
-            ),
+            tabBarIcon: ({ size, focused }: TabIconProps) => <IconaMenu voce="Store" lato={size + 4} attiva={focused} />,
           }}
           listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/Store"); } }}
         />
@@ -94,9 +92,7 @@ function Schermate() {
           name="Quest"
           options={{
             title: "Quest",
-            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
-              <Ionicons name={focused ? "journal" : "journal-outline"} size={size} color={color} />
-            ),
+            tabBarIcon: ({ size, focused }: TabIconProps) => <IconaMenu voce="Quest" lato={size + 4} attiva={focused} />,
           }}
           listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/Quest"); } }}
         />
@@ -106,9 +102,7 @@ function Schermate() {
           name="Home"
           options={{
             title: "Home",
-            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
-              <Ionicons name={focused ? "shield" : "shield-outline"} size={size + 2} color={color} />
-            ),
+            tabBarIcon: ({ size, focused }: TabIconProps) => <IconaMenu voce="Home" lato={size + 4} attiva={focused} />,
           }}
           listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/Home"); } }}
         />
@@ -118,9 +112,7 @@ function Schermate() {
           name="Mappa"
           options={{
             title: "Mappa",
-            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
-              <Ionicons name={focused ? "map" : "map-outline"} size={size} color={color} />
-            ),
+            tabBarIcon: ({ size, focused }: TabIconProps) => <IconaMenu voce="Mappa" lato={size + 4} attiva={focused} />,
           }}
           listeners={{ tabPress: (e) => { e.preventDefault(); apriMappa(); } }}
         />
@@ -130,9 +122,7 @@ function Schermate() {
           name="Eroe"
           options={{
             title: "Eroe",
-            tabBarIcon: ({ color, size, focused }: TabIconProps) => (
-              <Ionicons name={focused ? "person" : "person-outline"} size={size} color={color} />
-            ),
+            tabBarIcon: ({ size, focused }: TabIconProps) => <IconaMenu voce="Eroe" lato={size + 4} attiva={focused} />,
           }}
           listeners={{ tabPress: (e) => { e.preventDefault(); router.replace("/menu-principale/Eroe"); } }}
         />

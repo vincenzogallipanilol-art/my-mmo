@@ -3,6 +3,7 @@ import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
 import { norm, useOrizzontale } from "@/src/schermo";
+import { creaPreferenza } from "@/src/preferenze";
 import { MAX_TESTO, accodaMessaggio, ascoltaChat, leggiChat, scriviChat, segnalaPresenza, type Messaggio, type Presenze, type Vicino } from "@/lib/sociale";
 import { CLASSI } from "@/lib/data/classi";
 import { getLuogoById } from "@/lib/data/Mappa";
@@ -14,10 +15,22 @@ import { CASELLE_AFFINITA, complementari, segnaCompagno } from "@/lib/logic/zodi
 import { gradiDi, type Rotta } from "@/lib/game/rotta";
 
 const RINNOVO = 15000;      // millisecondi tra un controllo dei giocatori vicini e l'altro
-const SCHERMO_BASSO = 700; // sotto questa altezza i messaggi si spostano a destra delle barre vitali, per non coprirle
+const SCHERMO_BASSO = 700; // sotto questa altezza messaggi e pulsanti si spostano a destra delle barre vitali, per non coprirle
 const ANTEPRIMA = 3;        // ultimi messaggi sempre visibili sopra il mondo; uno in meno in orizzontale, dove c'è poca altezza
 const VERSI = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
 type Scheda = "chat" | "vicini";
+
+// Il giocatore può nascondere i messaggi sopra il mondo; la scelta resta salvata sul telefono
+const anteprimaChat = creaPreferenza("my-mmo-anteprima-chat", ["visibile", "nascosta"] as const, "visibile");
+
+// Pulsante tondo con la sola icona
+function Tondo({ icona, nome, premi }: { icona: React.ComponentProps<typeof Ionicons>["name"]; nome: string; premi: () => void }) {
+  return (
+    <Pressable style={({ pressed }) => [s.tondo, pressed && { opacity: 0.7 }]} onPress={premi} accessibilityRole="button" accessibilityLabel={nome}>
+      <Ionicons name={icona} size={norm(18)} color={P.GOLD_LT} />
+    </Pressable>
+  );
+}
 
 // Chat e giocatori vicini: ultimi messaggi in basso a sinistra e pannello completo; "attivo" è falso quando si guarda un'altra schermata
 export function Sociale({ pgId, idRazza, rotta, attivo }: { pgId: string; idRazza: string; rotta: React.MutableRefObject<Rotta | null>; attivo: boolean }) {
@@ -57,25 +70,22 @@ export function Sociale({ pgId, idRazza, rotta, attivo }: { pgId: string; idRazz
     return () => { vivo = false; clearTimeout(primo); clearInterval(timer); };
   }, [attivo, pgId, idRazza]);
 
-  const vicini = presenze?.vicini ?? [], orizzontale = useOrizzontale(), { width, height } = useWindowDimensions();
+  const vicini = presenze?.vicini ?? [], orizzontale = useOrizzontale(), { width, height } = useWindowDimensions(), visibile = anteprimaChat.usa() === "visibile";
   return (
     <>
-      <View style={s.angolo} pointerEvents="box-none">
-        <View style={[s.anteprima, { maxWidth: width / 3 }, height < SCHERMO_BASSO && { marginLeft: norm(40) }]} pointerEvents="none">
+      <View style={[s.angolo, height < SCHERMO_BASSO && { marginLeft: norm(30) }]} pointerEvents="box-none">
+        {visibile && <View style={[s.anteprima, { maxWidth: width / 3 }]} pointerEvents="none">
           {messaggi.slice(orizzontale ? -ANTEPRIMA + 1 : -ANTEPRIMA).map((m) => (
             <View key={m.id} style={s.fumetto}>
               <Text style={[s.anteprimaTxt, s.autore]} numberOfLines={1}>{m.nome}:</Text>
               <Text style={s.anteprimaTxt} numberOfLines={3}>{m.testo}</Text>
             </View>
           ))}
-        </View>
+        </View>}
         <View style={s.pulsanti} pointerEvents="box-none">
-          <Pressable style={s.pulsante} onPress={() => setScheda("chat")} accessibilityRole="button" accessibilityLabel="Apri la chat">
-            <Ionicons name="chatbubbles" size={norm(17)} color={P.GOLD_LT} /><Text style={s.pulsanteTxt}>Chat</Text>
-          </Pressable>
-          <Pressable style={s.pulsante} onPress={() => setScheda("vicini")} accessibilityRole="button" accessibilityLabel={`Giocatori vicini: ${vicini.length}`}>
-            <Ionicons name="people" size={norm(17)} color={P.GOLD_LT} /><Text style={s.pulsanteTxt}>{vicini.length} {vicini.length === 1 ? "vicino" : "vicini"}</Text>
-          </Pressable>
+          <Tondo icona="chatbubbles" nome="Apri la chat" premi={() => setScheda("chat")} />
+          <Tondo icona="people" nome={`Giocatori vicini: ${vicini.length}`} premi={() => setScheda("vicini")} />
+          <Tondo icona={visibile ? "eye-off" : "eye"} nome={visibile ? "Nascondi i messaggi della chat" : "Mostra i messaggi della chat"} premi={() => anteprimaChat.scrivi(visibile ? "nascosta" : "visibile")} />
         </View>
       </View>
       {scheda && <Pannello scheda={scheda} cambia={setScheda} chiudi={() => setScheda(null)} pgId={pgId} idRazza={idRazza} messaggi={messaggi} presenze={presenze} rotta={rotta} />}
@@ -185,8 +195,7 @@ const s = StyleSheet.create({
   fumetto:      { maxWidth: "100%", backgroundColor: "rgba(5,5,8,0.6)", borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 },
   autore:       { color: P.GOLD_LT, fontWeight: "700" },
   pulsanti:     { flexDirection: "row", gap: norm(6) },
-  pulsante:     { flexDirection: "row", alignItems: "center", gap: 6, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: "rgba(5,5,8,0.72)", borderWidth: 1, borderColor: "rgba(201,168,76,0.55)" },
-  pulsanteTxt:  { color: P.TEXT, fontSize: norm(12), fontWeight: "700" },
+  tondo:        { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(5,5,8,0.72)", borderWidth: 1, borderColor: "rgba(201,168,76,0.55)" },
   velo:         { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
   pannello:     { marginTop: 12, marginHorizontal: 12, height: "56%", backgroundColor: P.PANEL, borderWidth: 1, borderColor: P.GOLD, borderRadius: 10, overflow: "hidden" },
   pannelloOrizzontale: { height: "92%", width: "60%", maxWidth: 560, alignSelf: "center" },

@@ -8,7 +8,7 @@ import { norm, useOrizzontale } from "@/src/schermo";
 
 const { GOLD_LT, ROSSO, ROSSO_LT } = P;
 
-// Barre in piedi di vita, vigore e mana, una sotto l'altra sul bordo sinistro; lasciano passare il tocco
+// Provette di vita, vigore e mana, una sotto l'altra sul bordo sinistro; lasciano passare il tocco
 export function BarreVitali({ personaggio, statTotali, hpPerc, vigPerc, manaPerc }: any) {
   return (
     <View style={styles.barre} pointerEvents="none">
