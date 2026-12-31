@@ -18,8 +18,8 @@ const headInject = `
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Alyseum">
-  <link rel="icon" type="image/png" href="${base}/icons/app-192.png">
-  <link rel="apple-touch-icon" href="${base}/icons/app-192.png">
+  <link rel="icon" type="image/png" href="${base}/icons/alyseum-192.png">
+  <link rel="apple-touch-icon" href="${base}/icons/alyseum-192.png">
   <script>
     // Blocca lo zoom della pagina con due dita su iPhone, dove le altre impostazioni non bastano
     document.addEventListener('gesturestart', function(e) { e.preventDefault(); });
@@ -61,7 +61,7 @@ console.log('✓ Manifest e service worker in tutte le pagine');
 const iconsDir = path.join(distDir, 'icons');
 fs.mkdirSync(iconsDir, { recursive: true });
 
-for (const nome of ['app-192.png', 'app-512.png']) {
+for (const nome of ['alyseum-192.png', 'alyseum-512.png', 'alyseum-tondo-192.png', 'alyseum-tondo-512.png']) {
   fs.copyFileSync(path.join(assetsDir, 'icona', nome), path.join(iconsDir, nome));
 }
 console.log('✓ Icons copied to dist/icons/');
@@ -81,7 +81,7 @@ const manifest = {
   orientation: 'portrait', // in orizzontale si passa solo dal menu di gioco (src/rotazione.ts)
   icons: ['any', 'maskable'].flatMap((purpose) =>
     [192, 512].map((n) => ({
-      src: `${base}/icons/app-${n}.png`,
+      src: `${base}/icons/alyseum-${purpose === 'maskable' ? 'tondo-' : ''}${n}.png`,
       sizes: `${n}x${n}`,
       type: 'image/png',
       purpose
@@ -95,7 +95,7 @@ for (const nome of ['manifest.webmanifest', 'manifest.json']) {
 console.log('✓ Manifest creato');
 
 // 4. Write service worker
-const sw = `const CACHE = 'mythalia-v4';
+const sw = `const CACHE = 'mythalia-v5';
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['${base}/'])));

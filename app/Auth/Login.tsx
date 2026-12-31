@@ -5,6 +5,7 @@ import {
   ImageBackground, Animated
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LogoGioco } from "@/components/UI/LogoGioco";
 import { BottoneInstalla } from "@/components/UI/BottoneInstalla";
 import { LogoGoogle } from "@/components/UI/IconeMarchio";
 import { supabase, googleAttivo } from "@/lib/supabase";
@@ -227,6 +228,7 @@ export default function Login() {
               >
                 {/* Logo e titolo */}
                 <View style={[s.logoArea, orizzontale && { flex: 1 }]}>
+                  <LogoGioco lato={orizzontale ? 150 : 210} />
                   <Text style={[s.title, orizzontale && s.titleOrizzontale]}>ALYSEUM</Text>
                   <Text style={s.sub}>Le tue scelte, il tuo MMO.</Text>
                   <Text style={s.tags}>Esplora  •  Combatti  •  Commercia</Text>
