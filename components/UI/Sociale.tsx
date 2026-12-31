@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
 import { norm, useOrizzontale } from "@/src/schermo";
 import { creaPreferenza } from "@/src/preferenze";
-import { MAX_TESTO, accodaMessaggio, ascoltaChat, leggiChat, scriviChat, segnalaPresenza, type Messaggio, type Presenze, type Vicino } from "@/lib/sociale";
+import { MAX_TESTO, accodaMessaggio, ascoltaChat, leggiChat, scriviChat, type Messaggio, type Presenze, type Vicino } from "@/lib/sociale";
+import { avviaOnline } from "@/lib/online";
 import { CLASSI } from "@/lib/data/classi";
 import { getLuogoById } from "@/lib/data/Mappa";
 import { TERRE_SELVAGGE } from "@/lib/data/alyseum";
@@ -14,7 +15,6 @@ import { SPECIE } from "@/lib/data/aspetto";
 import { CASELLE_AFFINITA, complementari, segnaCompagno } from "@/lib/logic/zodiaco";
 import { gradiDi, type Rotta } from "@/lib/game/rotta";
 
-const RINNOVO = 15000;      // millisecondi tra un controllo dei giocatori vicini e l'altro
 const SCHERMO_BASSO = 700; // sotto questa altezza messaggi e pulsanti si spostano a destra delle barre vitali, per non coprirle
 const ANTEPRIMA = 3;        // ultimi messaggi sempre visibili sopra il mondo; uno in meno in orizzontale, dove c'è poca altezza
 const VERSI = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
@@ -23,11 +23,12 @@ type Scheda = "chat" | "vicini";
 // Il giocatore può nascondere i messaggi sopra il mondo; la scelta resta salvata sul telefono
 const anteprimaChat = creaPreferenza("my-mmo-anteprima-chat", ["visibile", "nascosta"] as const, "visibile");
 
-// Pulsante tondo con la sola icona
-function Tondo({ icona, nome, premi }: { icona: React.ComponentProps<typeof Ionicons>["name"]; nome: string; premi: () => void }) {
+// Pulsante tondo con la sola icona; "conta" è il numero verde di chi è online
+function Tondo({ icona, nome, premi, conta }: { icona: React.ComponentProps<typeof Ionicons>["name"]; nome: string; premi: () => void; conta?: number }) {
   return (
     <Pressable style={({ pressed }) => [s.tondo, pressed && { opacity: 0.7 }]} onPress={premi} accessibilityRole="button" accessibilityLabel={nome}>
       <Ionicons name={icona} size={norm(18)} color={P.GOLD_LT} />
+      {conta !== undefined && <View style={s.conta}><Text style={s.contaTxt}>{conta > 99 ? "99+" : conta}</Text></View>}
     </Pressable>
   );
 }
@@ -51,24 +52,13 @@ export function Sociale({ pgId, idRazza, rotta, attivo }: { pgId: string; idRazz
   // Cambiando personaggio l'affinità riparte da zero; durante le battaglie resta quella di prima
   useEffect(() => () => segnaCompagno(false), [pgId]);
 
-  // Mentre si gioca comunica la posizione e aggiorna l'elenco dei vicini
+  // Tiene in contatto con gli altri giocatori, anche mentre si guarda un'altra schermata: così il conto di chi è online resta giusto
+  useEffect(() => avviaOnline(pgId, rotta, setPresenze), [pgId]);
+
+  // Un segno complementare accanto dà il bonus di affinità; durante le battaglie resta quello di prima
   useEffect(() => {
-    if (!attivo) return;
-    let vivo = true;
-    // Un controllo: aspetta che il mondo sia pronto e che il gioco sia in primo piano
-    const controlla = () => {
-      const r = rotta.current;
-      if (!r || AppState.currentState !== "active") return;
-      segnalaPresenza(pgId, r.x / UNITA, r.y / UNITA).then((p) => {
-        if (!vivo) return;
-        setPresenze(p);
-        // Un segno complementare accanto dà il bonus di affinità
-        segnaCompagno(p.vicini.some((v) => complementari(idRazza, v.id_razza) && v.distanza * UNITA < CASELLE_AFFINITA));
-      }).catch(() => {});
-    };
-    const primo = setTimeout(controlla, 2500), timer = setInterval(controlla, RINNOVO);
-    return () => { vivo = false; clearTimeout(primo); clearInterval(timer); };
-  }, [attivo, pgId, idRazza]);
+    if (attivo && presenze) segnaCompagno(presenze.vicini.some((v) => complementari(idRazza, v.id_razza) && v.distanza * UNITA < CASELLE_AFFINITA));
+  }, [attivo, presenze, idRazza]);
 
   const vicini = presenze?.vicini ?? [], orizzontale = useOrizzontale(), { width, height } = useWindowDimensions(), visibile = anteprimaChat.usa() === "visibile";
   return (
@@ -84,7 +74,7 @@ export function Sociale({ pgId, idRazza, rotta, attivo }: { pgId: string; idRazz
         </View>}
         <View style={s.pulsanti} pointerEvents="box-none">
           <Tondo icona="chatbubbles" nome="Apri la chat" premi={() => setScheda("chat")} />
-          <Tondo icona="people" nome={`Giocatori vicini: ${vicini.length}`} premi={() => setScheda("vicini")} />
+          <Tondo icona="people" nome={`Giocatori online: ${presenze?.online ?? 0}, vicini: ${vicini.length}`} conta={presenze?.online} premi={() => setScheda("vicini")} />
           <Tondo icona={visibile ? "eye-off" : "eye"} nome={visibile ? "Nascondi i messaggi della chat" : "Mostra i messaggi della chat"} premi={() => anteprimaChat.scrivi(visibile ? "nascosta" : "visibile")} />
         </View>
       </View>
@@ -196,6 +186,8 @@ const s = StyleSheet.create({
   autore:       { color: P.GOLD_LT, fontWeight: "700" },
   pulsanti:     { flexDirection: "row", gap: norm(6) },
   tondo:        { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(5,5,8,0.72)", borderWidth: 1, borderColor: "rgba(201,168,76,0.55)" },
+  conta:        { position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: "#2E7D3A", borderWidth: 1, borderColor: "#0B0B0E" },
+  contaTxt:     { color: "#FFFFFF", fontSize: 11, lineHeight: 14, fontWeight: "700" },
   velo:         { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
   pannello:     { marginTop: 12, marginHorizontal: 12, height: "56%", backgroundColor: P.PANEL, borderWidth: 1, borderColor: P.GOLD, borderRadius: 10, overflow: "hidden" },
   pannelloOrizzontale: { height: "92%", width: "60%", maxWidth: 560, alignSelf: "center" },

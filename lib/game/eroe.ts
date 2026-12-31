@@ -16,6 +16,9 @@ const LIVELLI = 4;               // gradi tra fermo e piena velocità
 const VELOCITA_PIENA = 2.47;     // unità per aggiornamento a cui il passo è completo
 const IMMERSO = 24;              // quanto affonda al massimo nell'acqua bassa, in pixel
 const MEMORIA = 640;             // disegni tenuti pronti al massimo
+const MEMORIA_ALTRI = 128;       // lo stesso per gli altri giocatori, che possono essere molti
+
+let ultimoNuovo = -1;             // momento dell'ultimo disegno creato per gli altri giocatori: al massimo uno per fotogramma
 
 // Come si muove l'eroe adesso: velocità e direzione in unità del mondo, ora in millisecondi, quanto è immerso nell'acqua (da 0 a 1)
 export type Moto = { vx: number; vy: number; dirX: number; dirY: number; tempoMs: number; acqua?: number; alto?: number }; // alto: pixel da terra, per salti e sassi
@@ -64,11 +67,12 @@ function schiuma(ctx: CanvasRenderingContext2D, x: number, y: number, largo: num
   }
 }
 
-// Crea l'eroe animato; va creato una volta sola e disegnato a ogni fotogramma
-export function creaEroe(specie: Specie, aspetto: Aspetto): Eroe {
+// Crea l'eroe animato; va creato una volta sola e disegnato a ogni fotogramma.
+// "leggero" è per gli altri giocatori: tiene meno disegni e non ne prepara in anticipo
+export function creaEroe(specie: Specie, aspetto: Aspetto, leggero = false): Eroe {
   const modello = creaModello(specie, aspetto), pronti = new Map<string, HTMLCanvasElement>(), gamba = (modello.s.z.piedi - modello.s.z.anca) * SCALA;
   const falcata = 48 + gamba * 2;  // strada di una falcata completa: chi ha le gambe corte fa passi più fitti
-  let angolo = 0, corsa = 0, fase = 0, precedente = 0, fermoDa = 0, prossimo = 0, riposa = false;
+  let angolo = 0, corsa = 0, fase = 0, precedente = 0, fermoDa = 0, prossimo = 0, riposa = false, ultima: HTMLCanvasElement | null = null;
 
   // Restituisce un disegno, creandolo la prima volta; i più vecchi lasciano il posto ai nuovi
   const prendi = (dir: number, livello: number, k: number) => {
@@ -76,7 +80,7 @@ export function creaEroe(specie: Specie, aspetto: Aspetto): Eroe {
     let tela = pronti.get(chiave);
     if (tela) return tela;
     tela = inTela(modello, dir, livello ? posaPasso(k / FASI, livello / LIVELLI) : posaFermo(specie, k));
-    if (pronti.size >= MEMORIA) pronti.delete(pronti.keys().next().value as string);
+    if (pronti.size >= (leggero ? MEMORIA_ALTRI : MEMORIA)) pronti.delete(pronti.keys().next().value as string);
     pronti.set(chiave, tela);
     return tela;
   };
@@ -142,7 +146,11 @@ export function creaEroe(specie: Specie, aspetto: Aspetto): Eroe {
 
     const dir = ((Math.round((angolo / TAU) * DIREZIONI) % DIREZIONI) + DIREZIONI) % DIREZIONI, livello = Math.round(corsa * LIVELLI);
     if (livello) fermoDa = tempoMs;
-    const k = livello ? Math.floor(fase * FASI) % FASI : Math.floor((tempoMs - fermoDa) / DURATA_FERMO) % PASSI_FERMO, nuovo = !pronti.has(`${dir}/${livello}/${k}`), tela = prendi(dir, livello, k);
+    const k = livello ? Math.floor(fase * FASI) % FASI : Math.floor((tempoMs - fermoDa) / DURATA_FERMO) % PASSI_FERMO, nuovo = !pronti.has(`${dir}/${livello}/${k}`);
+    // Se in questo fotogramma è già nato un disegno, un altro giocatore tiene ancora per un attimo quello di prima
+    const tela = leggero && nuovo && ultima && ultimoNuovo === tempoMs ? ultima : prendi(dir, livello, k);
+    if (leggero && nuovo && tela !== ultima) ultimoNuovo = tempoMs;
+    ultima = tela;
 
     const giu = Math.round(acqua * Math.min(IMMERSO, gamba * 0.62));
     if (giu > 1 && alto < 4) disegnaImmerso(ctx, tela, x, piedi, giu, tempoMs);
@@ -158,7 +166,7 @@ export function creaEroe(specie: Specie, aspetto: Aspetto): Eroe {
 
     // Un disegno in anticipo ogni due fotogrammi, mai insieme a uno che serviva subito
     riposa = !riposa;
-    if (!nuovo && !riposa) anticipa(dir);
+    if (!leggero && !nuovo && !riposa) anticipa(dir);
   };
   return { disegna };
 }
