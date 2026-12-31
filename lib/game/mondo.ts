@@ -3,12 +3,14 @@
 // Lo stesso punto è sempre uguale: natura, ostacoli e nemici nascono dalla posizione, non dal caso
 // ─────────────────────────────────────────────────────────────
 
+import { EVENTI_PIANURA } from "../data/scoperte";
 import { ALYSEUM, TERRE_SELVAGGE, luoghiVisibili, regioneAlPunto, regionePerNome } from "../data/alyseum";
+import { altezza, innevato, rupe } from "./altezze";
 import { citta, nellAbitato, occupataInCitta } from "./citta";
 import { apriDiario, segnaNelDiario } from "./diario";
 import type { Tipo } from "./figure";
 import { caso, macchie } from "./natura";
-import { BASSO, BIOMI, INSEDIAMENTI, UNITA, insediamentoVicino, apriPonte, lontanoDallaStrada, nelSentiero, nellaPiazza, profondita, quota, sfuma, stradaQui, type Insediamento } from "./rilievo";
+import { BASSO, BIOMI, INSEDIAMENTI, UNITA, insediamentoVicino, apriPonte, lontanoDallaStrada, nelSentiero, nellaPiazza, profondita, sfuma, stradaQui, type Insediamento } from "./rilievo";
 import { PESI_RARITA, giaFatta, ripristinaPonti, scoperteTra, type Scoperta } from "./scoperte";
 
 export const TILE_SIZE = 32;
@@ -28,40 +30,40 @@ export type Tana = { x: number; y: number; tipo: string; acqua: boolean }; // "t
 export type Zona = { caselle: Uint8Array; oggetti: Oggetto[]; tane: Tana[]; bioma: number };
 
 type Voce = [Tipo, number[], number]; // tipo, varianti, probabilità per casella
-export type Natura = { alberi: number[]; rado: number; fitto: number; soglia: number; ostacoli: Voce[]; bassi: Voce[]; monte: number };
+export type Natura = { alberi: number[]; rado: number; fitto: number; soglia: number; ostacoli: Voce[]; bassi: Voce[] };
 
 const SOTTOBOSCO: Voce[] = [["tronco", [0, 1, 2], 0.012], ["masso", [0, 1, 2], 0.01], ["roccia", [0, 1, 3], 0.018], ["cespuglio", [0, 1, 2, 3, 4], 0.04], ["ceppo", [0], 0.006]];
 const PRATO: Voce[] = [["erba", [0, 1, 2], 0.3], ["fiori", [0, 1, 2], 0.1], ["felce", [0, 1, 2], 0.05], ["sassi", [0, 1], 0.03], ["funghi", [0], 0.012]];
 
 // Cosa cresce in ogni bioma: alberi radi e a boschetti, ostacoli e piante basse
 export const NATURA: Natura[] = [
-  { alberi: [0], rado: 0, fitto: 0, soglia: 1, ostacoli: [], bassi: [], monte: 0 },
+  { alberi: [0], rado: 0, fitto: 0, soglia: 1, ostacoli: [], bassi: [] },
   // 1 Deserto caldo: sabbia rossa, rocce, qualche cactus e pochissimo altro
-  { alberi: [8], rado: 0.0012, fitto: 0, soglia: 1, ostacoli: [["cactus", [0, 1, 2], 0.01], ["roccia", [4, 5], 0.012], ["masso", [3], 0.006]], bassi: [["sassi", [2], 0.035], ["erba", [3, 4], 0.014]], monte: 2 },
+  { alberi: [8], rado: 0.0012, fitto: 0, soglia: 1, ostacoli: [["cactus", [0, 1, 2], 0.01], ["roccia", [4, 5], 0.012], ["masso", [3], 0.006]], bassi: [["sassi", [2], 0.035], ["erba", [3, 4], 0.014]] },
   // 2 Deserto freddo: steppa pallida, sassi e arbusti secchi
-  { alberi: [8], rado: 0.003, fitto: 0.02, soglia: 0.7, ostacoli: [["roccia", [0, 3], 0.018], ["masso", [2], 0.008], ["cespuglio", [5], 0.012]], bassi: [["erba", [3, 4], 0.13], ["sassi", [0], 0.05]], monte: 0 },
+  { alberi: [8], rado: 0.003, fitto: 0.02, soglia: 0.7, ostacoli: [["roccia", [0, 3], 0.018], ["masso", [2], 0.008], ["cespuglio", [5], 0.012]], bassi: [["erba", [3, 4], 0.13], ["sassi", [0], 0.05]] },
   // 3 Savana: acacie sparse ed erba gialla
-  { alberi: [11, 12], rado: 0.01, fitto: 0.035, soglia: 0.66, ostacoli: [["roccia", [2], 0.01], ["cespuglio", [5, 3], 0.02]], bassi: [["erba", [3, 4, 5], 0.42], ["sassi", [1], 0.03]], monte: 4 },
+  { alberi: [11, 12], rado: 0.01, fitto: 0.035, soglia: 0.66, ostacoli: [["roccia", [2], 0.01], ["cespuglio", [5, 3], 0.02]], bassi: [["erba", [3, 4, 5], 0.42], ["sassi", [1], 0.03]] },
   // 4 Piano erboso: prati aperti con boschetti
-  { alberi: [0, 1, 2, 6, 0, 2, 7], rado: 0.01, fitto: 0.16, soglia: 0.66, ostacoli: SOTTOBOSCO, bassi: PRATO, monte: 0 },
+  { alberi: [0, 1, 2, 6, 0, 2, 7], rado: 0.01, fitto: 0.16, soglia: 0.66, ostacoli: SOTTOBOSCO, bassi: PRATO },
   // 5 Foresta tropicale: palme e chiome chiare
-  { alberi: [9, 10, 6, 15, 2], rado: 0.05, fitto: 0.19, soglia: 0.55, ostacoli: [["cespuglio", [0, 3, 6], 0.05], ["roccia", [1, 2], 0.012], ["tronco", [1, 2], 0.01]], bassi: [["felce", [0, 2, 3], 0.15], ["erba", [0, 1], 0.26], ["fiori", [1], 0.07]], monte: 0 },
+  { alberi: [9, 10, 6, 15, 2], rado: 0.05, fitto: 0.19, soglia: 0.55, ostacoli: [["cespuglio", [0, 3, 6], 0.05], ["roccia", [1, 2], 0.012], ["tronco", [1, 2], 0.01]], bassi: [["felce", [0, 2, 3], 0.15], ["erba", [0, 1], 0.26], ["fiori", [1], 0.07]] },
   // 6 Foreste umide: querce fitte
-  { alberi: [0, 1, 2, 3, 0, 1], rado: 0.05, fitto: 0.22, soglia: 0.5, ostacoli: SOTTOBOSCO, bassi: PRATO, monte: 0 },
+  { alberi: [0, 1, 2, 3, 0, 1], rado: 0.05, fitto: 0.22, soglia: 0.5, ostacoli: SOTTOBOSCO, bassi: PRATO },
   // 7 Foresta pluviale: giungla scura e intricata
-  { alberi: [15, 16, 9, 15, 16], rado: 0.09, fitto: 0.24, soglia: 0.48, ostacoli: [["cespuglio", [6, 1, 6], 0.07], ["tronco", [1, 2], 0.014], ["roccia", [1], 0.01]], bassi: [["felce", [3, 1], 0.26], ["erba", [0, 1], 0.24], ["fiori", [2], 0.05], ["funghi", [0], 0.02]], monte: 0 },
+  { alberi: [15, 16, 9, 15, 16], rado: 0.09, fitto: 0.24, soglia: 0.48, ostacoli: [["cespuglio", [6, 1, 6], 0.07], ["tronco", [1, 2], 0.014], ["roccia", [1], 0.01]], bassi: [["felce", [3, 1], 0.26], ["erba", [0, 1], 0.24], ["fiori", [2], 0.05], ["funghi", [0], 0.02]] },
   // 8 Foresta temperata: querce scure e abeti
-  { alberi: [1, 3, 4, 5, 1], rado: 0.07, fitto: 0.23, soglia: 0.5, ostacoli: SOTTOBOSCO, bassi: [["felce", [0, 1], 0.17], ["erba", [0, 1], 0.24], ["funghi", [0], 0.03], ["sassi", [0], 0.03]], monte: 0 },
+  { alberi: [1, 3, 4, 5, 1], rado: 0.07, fitto: 0.23, soglia: 0.5, ostacoli: SOTTOBOSCO, bassi: [["felce", [0, 1], 0.17], ["erba", [0, 1], 0.24], ["funghi", [0], 0.03], ["sassi", [0], 0.03]] },
   // 9 Boschi fitti: taiga di abeti
-  { alberi: [4, 5, 4, 5, 8], rado: 0.09, fitto: 0.25, soglia: 0.48, ostacoli: [["roccia", [0, 1, 3], 0.022], ["masso", [0, 2], 0.01], ["tronco", [0, 1], 0.012], ["ceppo", [0], 0.01]], bassi: [["erba", [0, 1], 0.16], ["felce", [1], 0.08], ["funghi", [0], 0.03], ["sassi", [0], 0.04]], monte: 1 },
+  { alberi: [4, 5, 4, 5, 8], rado: 0.09, fitto: 0.25, soglia: 0.48, ostacoli: [["roccia", [0, 1, 3], 0.022], ["masso", [0, 2], 0.01], ["tronco", [0, 1], 0.012], ["ceppo", [0], 0.01]], bassi: [["erba", [0, 1], 0.16], ["felce", [1], 0.08], ["funghi", [0], 0.03], ["sassi", [0], 0.04]] },
   // 10 Tundra: brulla, sassi e rari abeti
-  { alberi: [4, 5, 8], rado: 0.006, fitto: 0.045, soglia: 0.68, ostacoli: [["roccia", [0, 2, 3], 0.028], ["masso", [1, 2], 0.012], ["cespuglio", [5], 0.014]], bassi: [["erba", [3, 5], 0.24], ["sassi", [0, 1], 0.07], ["fiori", [0], 0.02]], monte: 1 },
+  { alberi: [4, 5, 8], rado: 0.006, fitto: 0.045, soglia: 0.68, ostacoli: [["roccia", [0, 2, 3], 0.028], ["masso", [1, 2], 0.012], ["cespuglio", [5], 0.014]], bassi: [["erba", [3, 5], 0.24], ["sassi", [0, 1], 0.07], ["fiori", [0], 0.02]] },
   // 11 Ghiaccio: neve, abeti innevati e blocchi di ghiaccio
-  { alberi: [13, 14, 13, 14, 8], rado: 0.014, fitto: 0.12, soglia: 0.62, ostacoli: [["roccia", [6, 0], 0.02], ["masso", [4], 0.008], ["cespuglio", [7], 0.012]], bassi: [["sassi", [3], 0.045], ["erba", [3], 0.025]], monte: 3 },
+  { alberi: [13, 14, 13, 14, 8], rado: 0.014, fitto: 0.12, soglia: 0.62, ostacoli: [["roccia", [6, 0], 0.02], ["masso", [4], 0.008], ["cespuglio", [7], 0.012]], bassi: [["sassi", [3], 0.045], ["erba", [3], 0.025]] },
   // 12 Palude: canne, alberi morti e acquitrini
-  { alberi: [8, 3, 8, 16], rado: 0.03, fitto: 0.1, soglia: 0.58, ostacoli: [["tronco", [1, 2], 0.022], ["cespuglio", [1, 6], 0.03]], bassi: [["canne", [0, 1], 0.24], ["erba", [5, 0], 0.26], ["felce", [1, 3], 0.1], ["funghi", [0], 0.03]], monte: 0 },
+  { alberi: [8, 3, 8, 16], rado: 0.03, fitto: 0.1, soglia: 0.58, ostacoli: [["tronco", [1, 2], 0.022], ["cespuglio", [1, 6], 0.03]], bassi: [["canne", [0, 1], 0.24], ["erba", [5, 0], 0.26], ["felce", [1, 3], 0.1], ["funghi", [0], 0.03]] },
   // 13 Savana di Helion-Oasis: terra rossa e secca, appena più viva del deserto
-  { alberi: [8, 12], rado: 0.0035, fitto: 0.008, soglia: 0.72, ostacoli: [["cactus", [0, 1, 2], 0.008], ["roccia", [4, 5], 0.014], ["cespuglio", [5], 0.01], ["masso", [3], 0.005]], bassi: [["erba", [3, 4], 0.085], ["sassi", [2], 0.04]], monte: 2 },
+  { alberi: [8, 12], rado: 0.0035, fitto: 0.008, soglia: 0.72, ostacoli: [["cactus", [0, 1, 2], 0.008], ["roccia", [4, 5], 0.014], ["cespuglio", [5], 0.01], ["masso", [3], 0.005]], bassi: [["erba", [3, 4], 0.085], ["sassi", [2], 0.04]] },
 ];
 
 // Quanto si diradano alberi e ostacoli rispetto alla tabella, per camminare senza intoppi
@@ -75,42 +77,6 @@ function pescaBioma(x: number, y: number, tiro: number): number {
   sfuma(x, y, pesi);
   for (let b = 1; b < BIOMI; b++) { tiro -= pesi[b]; if (tiro <= 0) return b; }
   return 4;
-}
-
-// ── Montagne ──────────────────────────────────────────────────
-
-const MAGLIA_X = 12, MAGLIA_Y = 6;                 // caselle tra una montagna e l'altra: resta sempre un varco
-const TAGLIE = [[8, 3], [8, 3], [6, 2], [4, 2]];   // caselle occupate alla base: due grandi, media, piccola
-type Cima = { c: number; r: number; largo: number; fondo: number; variante: number };
-const cime = new Map<number, Cima | null>();
-
-// Dice quale montagna sorge in una maglia della griglia; null dove è pianura, c'è una strada, una città o acqua
-function cimaIn(i: number, j: number): Cima | null {
-  const k = j * 4096 + i;
-  let q = cime.get(k);
-  if (q !== undefined) return q;
-  q = null;
-  const a = caso(j * 7919 + i * 13 + 5), x = (i + 0.5 + (j % 2) / 2) * MAGLIA_X + (a() - 0.5) * 4, y = (j + 0.5) * MAGLIA_Y + (a() - 0.5) * 2, alta = quota(x, y);
-  // Le vette seguono catene sinuose, con valli larghe in mezzo
-  const catena = 1 - Math.abs(macchie(x, y, 46, 222) * 2 - 1) * 2.4, h = alta + catena * 0.24;
-  if (alta > 0.32 && catena > 0.55 - alta * 0.9 && a() < 0.3 + h) {
-    const taglia = h > 0.64 && a() < 0.8 ? Math.floor(a() * 2) : h > 0.54 && a() < 0.75 ? 2 : 3, [largo, fondo] = TAGLIE[taglia], c = Math.round(x - largo / 2), r = Math.round(y);
-    let libera = true;
-    for (let v = r - fondo - 1; v <= r + 2 && libera; v++) for (let u = c - 2; u <= c + largo + 1; u += 2) {
-      const e = insediamentoVicino(u, v);
-      if (stradaQui(u, v).d > -0.8 || profondita(u, v) > -0.1 || nellAbitato(e, u, v) > -5 || nelSentiero(e, u, v) > -0.8) { libera = false; break; }
-    }
-    // Le scoperte restano visibili e raggiungibili
-    if (libera && scoperteTra(c - RADURA, r - fondo - RADURA, c + largo + RADURA, r + RADURA + 1).length) libera = false;
-    if (libera) {
-      sfuma(x, y, pesi);
-      const neve = pesi[11] + (pesi[9] + pesi[10]) * 0.55 * h, rosso = pesi[1] + pesi[13], bruno = pesi[2] + pesi[3] + pesi[5] + pesi[12];
-      q = { c, r, largo, fondo, variante: (rosso > 0.5 ? 8 : neve > 0.4 ? 4 : bruno > 0.5 ? 12 : 0) + taglia };
-    }
-  }
-  if (cime.size > 4000) cime.clear();
-  cime.set(k, q);
-  return q;
 }
 
 // Crea una zona di 16x16 caselle con ostacoli, piante e tane dei nemici
@@ -151,13 +117,8 @@ function creaZona(zc: number, zr: number): Zona {
     oggetti.push({ tipo: q.tipo, variante: q.variante, x: Math.round((q.c + q.largo / 2) * CASELLA_PX), y: Math.round((q.r + (q.tipo === "mura" ? 1 : 0.9)) * CASELLA_PX) });
   }
 
-  // Montagne: occupano le caselle anche nelle zone accanto
-  for (let j = Math.floor(R0 / MAGLIA_Y) - 1; j <= Math.floor((R0 + ZONA) / MAGLIA_Y) + 1; j++) for (let i = Math.floor(C0 / MAGLIA_X) - 1; i <= Math.floor((C0 + ZONA) / MAGLIA_X) + 1; i++) {
-    const m = cimaIn(i, j);
-    if (!m) continue;
-    for (let r = m.r - m.fondo + 1; r <= m.r; r++) for (let c = m.c; c < m.c + m.largo; c++) if (dentro(c, r)) caselle[(r - R0) * ZONA + c - C0] = 1;
-    if (dentro(Math.floor(m.c + m.largo / 2), m.r)) oggetti.push({ tipo: "cima", variante: m.variante, x: Math.round((m.c + m.largo / 2) * CASELLA_PX), y: Math.round((m.r + 1.1) * CASELLA_PX) });
-  }
+  // Pareti di roccia: non ci si sale e non ci cresce niente
+  for (let r = 0; r < ZONA; r++) for (let c = 0; c < ZONA; c++) if (!caselle[r * ZONA + c] && sgombro[r * ZONA + c] < 2 && rupe(C0 + c, R0 + r)) caselle[r * ZONA + c] = 1;
 
   // Scoperte: la figura cambia quando sono già state sfruttate
   for (const s of scoperte) {
@@ -170,26 +131,21 @@ function creaZona(zc: number, zr: number): Zona {
     if (s.valore) for (let r = s.r - s.fondo + 1; r <= s.r; r++) for (let c = s.c; c < s.c + s.largo; c++) if (dentro(c, r)) caselle[(r - R0) * ZONA + c - C0] = s.valore;
   }
 
-  // Seconda passata: colline, alberi e ostacoli dove il terreno è libero
-  const monteX = caso(zr * 911 + zc);
+  // Seconda passata: alberi e ostacoli dove il terreno è libero
   for (let r = 0; r < ZONA; r++) for (let c = 0; c < ZONA; c++) {
     if (!libera(r, c)) continue;
-    const x = C0 + c + 0.5, y = R0 + r + 0.5, n = NATURA[pescaBioma(x, y, a())], h = quota(x, y), arido = pesi[1] + pesi[13];
-    // Colline rocciose: poche, dove il terreno comincia a salire
-    if (h > 0.3 && r > 1 && c < ZONA - 3 && monteX() < (h - 0.26) * 0.02) {
-      let spazio = true;
-      for (let j = -1; j < 1; j++) for (let k = -1; k < 5; k++) if (c + k >= 0 && c + k < ZONA && !libera(r + j, c + k)) spazio = false;
-      if (spazio) {
-        for (let j = -1; j < 1; j++) for (let k = 0; k < 4; k++) caselle[(r + j) * ZONA + c + k] = 1;
-        metti("monte", [n.monte], r, c, 4);
-        continue;
-      }
-    }
+    const x = C0 + c + 0.5, y = R0 + r + 0.5, n = NATURA[pescaBioma(x, y, a())], h = altezza(x, y), arido = pesi[1] + pesi[13], neve = h > 3 ? innevato(x, y, pesi) : 0;
     // In quota e vicino al deserto gli alberi si diradano; in quota aumentano le rocce
-    const bosco = macchie(x, y, 6, 12) * 0.7 + macchie(x, y, 19, 13) * 0.3, spazioAlberi = Math.max(0, 1 - Math.max(0, h - 0.4) * 1.8) * Math.max(0.12, 1 - arido * 1.7);
+    const bosco = macchie(x, y, 6, 12) * 0.7 + macchie(x, y, 19, 13) * 0.3, spazioAlberi = Math.max(0.03, 1 - Math.max(0, h - 7) * 0.13) * Math.max(0.12, 1 - arido * 1.7);
     let q = a() - (bosco > n.soglia ? n.fitto * MENO_FITTI : n.rado * MENO_RADI) * spazioAlberi;
-    if (q < 0) { caselle[r * ZONA + c] = 4; metti("albero", n.alberi, r, c); continue; }
-    if (h > 0.45 && a() < (h - 0.4) * 0.05) { caselle[r * ZONA + c] = 6; metti("roccia", n.monte === 2 ? [4, 5] : [0, 3], r, c); continue; }
+    if (q < 0) { caselle[r * ZONA + c] = 4; metti("albero", neve > 0.45 && !arido ? [13, 14, 13, 8] : n.alberi, r, c); continue; }
+    if (h > 8 && a() < Math.min(0.035, (h - 7) * 0.004)) {
+      // In quota massi caduti dalle creste, bianchi dove c'è neve
+      const masso = a() < 0.4 && libera(r, c + 1);
+      for (let k = 0; k < (masso ? 2 : 1); k++) caselle[r * ZONA + c + k] = masso ? 8 : 6;
+      if (masso) metti("masso", arido > 0.5 ? [3] : neve > 0.5 ? [4] : [0, 2], r, c, 2); else metti("roccia", arido > 0.5 ? [4, 5] : neve > 0.5 ? [6, 0] : [0, 3], r, c);
+      continue;
+    }
     for (const [tipo, varianti, prob] of n.ostacoli) {
       q -= prob * MENO_OSTACOLI;
       if (q >= 0) continue;
@@ -210,6 +166,8 @@ function creaZona(zc: number, zr: number): Zona {
     const bioma = pescaBioma(C0 + c + 0.5, R0 + r + 0.5, a());
     if (caselle[i] === 2) { if (bioma === 12 && a() < 0.2) metti("canne", [0, 1], r, c, 1, 30); continue; }
     if (s === 2) { if (a() < 0.05) metti("sassi", bioma === 1 || bioma === 13 ? [2] : [0, 1], r, c, 1, 40); continue; }
+    // Sulla neve spuntano solo pochi sassi
+    if (altezza(C0 + c, R0 + r) > 3 && innevato(C0 + c + 0.5, R0 + r + 0.5, pesi) > 0.4) { if (a() < 0.04) metti("sassi", [3], r, c, 1, 44); continue; }
     for (const [tipo, varianti, prob] of NATURA[bioma].bassi) if (a() < prob * (0.45 + macchie(C0 + c, R0 + r, 5, 14) * 1.1)) metti(tipo, varianti, r, c, 1, 44);
   }
 
@@ -247,7 +205,11 @@ function figureDi(s: Scoperta): [Tipo, number, number, number, number][] {
     }
     case "cassa": return [["cassa", fatta, 0, 0, 0]];
     case "tesoro": return fatta ? [] : [["tesoro", Math.min(PESI_RARITA.length - 1, s.indice), 0, 0, 0]];
-    case "evento": return [["evento", (s.indice % 4) * 2 + fatta, 0, 0, 0]];
+    case "rifugio": {
+      sfuma(s.x, s.y, pesi);
+      return [["rifugio", innevato(s.x, s.y, pesi) > 0.4 ? 1 : 0, 0, 0, 0], ["arredo", 3, 2.7, 0.3, 4]];
+    }
+    case "evento": if (s.indice >= EVENTI_PIANURA) return [["frana", (s.indice - EVENTI_PIANURA) * 2 + fatta, 0, 0, 0]]; return [["evento", (s.indice % 4) * 2 + fatta, 0, 0, 0]];
     case "panorama": return [["cerchio", 0, 0, 0, 0]];
     case "cartello": return [["arredo", 4, 0, 0, 0], ["arredo", 3, 1.1, 0.1, 4]];
     case "carovana": return [["carro", s.seme % 2, 0, 0, 0], ["arredo", 1, 2.2, 0.1, 1]];
@@ -323,6 +285,13 @@ const SU_STRADA = 1.22, SU_SENTIERO = 1.1;       // quanto si va più veloci su 
 export function passoInStrada(x: number, y: number): number {
   if (stradaQui(x, y).d > -0.2) return SU_STRADA;
   return nelSentiero(insediamentoVicino(x, y), x, y) > 0 ? SU_SENTIERO : 1;
+}
+
+const FATICA = 0.42, PASSO_MINIMO = 0.62;       // quanto rallenta la salita e il minimo sotto cui non si scende
+
+// Quanta velocità resta andando in una direzione (dx, dy): in salita si rallenta, in discesa e in piano no
+export function passoInSalita(x: number, y: number, dx: number, dy: number): number {
+  return Math.max(PASSO_MINIMO, 1 - Math.max(0, altezza(x + dx * 0.6, y + dy * 0.6) - altezza(x, y)) / 0.6 * FATICA);
 }
 
 // ── Luoghi ────────────────────────────────────────────────────

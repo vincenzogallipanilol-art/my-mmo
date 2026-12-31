@@ -7,7 +7,8 @@ import { norm } from "@/src/schermo";
 import { STEMMI } from "@/lib/data/alyseum";
 import { ICONE_LUOGHI } from "@/lib/data/iconeMappa";
 import { LegendaBussola } from "@/components/UI/LegendaBussola";
-import { creaMinimappa, LATO_VISTO } from "@/lib/game/minimappa";
+import { altezza, METRI } from "@/lib/game/altezze";
+import { creaMinimappa, LATI_VISTI } from "@/lib/game/minimappa";
 import { gradiDi, luogoDaMostrare, scarto, segniVicini, territorioDavanti, versoMeta, type Rotta, type Segno } from "@/lib/game/rotta";
 
 const CORNICE = norm(13);          // fascia con i punti cardinali
@@ -16,13 +17,12 @@ const RIGHE = norm(46);            // spazio delle tre righe di testo
 const NOME_LUNGO = 19;             // lettere oltre cui il nome del luogo si rimpicciolisce per entrare nella riga
 export const LARGHEZZA_BUSSOLA = MAPPA + CORNICE * 2;
 export const ALTEZZA_BUSSOLA = LARGHEZZA_BUSSOLA + RIGHE;
-const K = MAPPA / LATO_VISTO;      // da caselle a schermo
 const AGGIORNA = 200;              // millisecondi tra un controllo dei dintorni e l'altro
 const NITIDEZZA = 2;               // punti della tela per ogni punto dello schermo
 
 const NOMI = ["Nord", "Nord-Est", "Est", "Sud-Est", "Sud", "Sud-Ovest", "Ovest", "Nord-Ovest"];
 
-type Dintorni = { verso: string | null; punto: number; segni: Segno[]; luogo: Segno | null; meta: ReturnType<typeof versoMeta> | null; quest: ReturnType<typeof versoMeta> | null };
+type Dintorni = { metri: number; verso: string | null; punto: number; segni: Segno[]; luogo: Segno | null; meta: ReturnType<typeof versoMeta> | null; quest: ReturnType<typeof versoMeta> | null };
 
 // Bussola quadrata: minimappa dei dintorni al centro, punti cardinali attorno, sotto le tre righe territorio, luogo vicino e passi; toccandola si apre la legenda.
 // Con una meta scelta sulla mappa una freccia dorata indica da che parte andare
@@ -36,6 +36,9 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
   const giro = useRef(new Animated.Value(0)).current;
   const [dintorni, setDintorni] = useState<Dintorni | null>(null);
   const [legenda, setLegenda] = useState(false);
+  const [ingrandimento, setIngrandimento] = useState(1); // posizione in LATI_VISTI: più è alta, più mondo si vede
+  const lato = LATI_VISTI[ingrandimento], latoRef = useRef(lato);
+  latoRef.current = lato;
 
   // Segue l'eroe: ridisegna la minimappa, gira la freccia con dolcezza e ogni tanto ricontrolla cosa c'è attorno
   useEffect(() => {
@@ -47,7 +50,7 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
       fotogramma = requestAnimationFrame(segui);
       const r = rotta.current;
       if (!r) return;
-      disegna(r.x, r.y);
+      disegna(r.x, r.y, latoRef.current);
       const rivolto = gradiDi(r.dirX, r.dirY);
       const manca: number = gradi === null ? 0 : scarto(gradi, rivolto);
       if (gradi === null || Math.abs(manca) > 0.1) {
@@ -57,7 +60,7 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
       if (ora - controllato < AGGIORNA) return;
       controllato = ora;
       const segni = segniVicini(r, visitati?.current ?? []);
-      const nuovi = { verso: territorioDavanti(r.x, r.y, rivolto), punto: Math.round(rivolto / 45) % 8, segni, luogo: luogoDaMostrare(segni, rivolto), meta: metaRef.current && versoMeta(r, metaRef.current), quest: questRef.current ? versoMeta(r, questRef.current) : null };
+      const nuovi = { metri: Math.round((altezza(r.x, r.y) * METRI) / 10) * 10, verso: territorioDavanti(r.x, r.y, rivolto), punto: Math.round(rivolto / 45) % 8, segni, luogo: luogoDaMostrare(segni, rivolto), meta: metaRef.current && versoMeta(r, metaRef.current), quest: questRef.current ? versoMeta(r, questRef.current) : null };
       // Aggiorna icone e scritte solo se è cambiato qualcosa di visibile
       const impronta = JSON.stringify(nuovi, (_k, v) => (typeof v === "number" ? Math.round(v) : v));
       if (impronta === precedente) return;
@@ -68,7 +71,7 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
     return () => cancelAnimationFrame(fotogramma);
   }, []);
 
-  const nemici = dintorni?.segni.filter((q) => q.tipo === "nemico" && Math.max(Math.abs(q.dx), Math.abs(q.dy)) < LATO_VISTO / 2).length ?? 0;
+  const nemici = dintorni?.segni.filter((q) => q.tipo === "nemico" && Math.max(Math.abs(q.dx), Math.abs(q.dy)) < lato / 2).length ?? 0;
   const luogo = dintorni?.luogo, punto = dintorni?.punto ?? -1;
   const verso = !dintorni ? "" : dintorni.verso ? `Verso ${dintorni.verso}` : "Verso il mare aperto";
   const passi = !luogo ? "" : luogo.passi === 0 ? "Sei qui" : `${luogo.passi.toLocaleString("it-IT")} ${luogo.passi === 1 ? "passo" : "passi"}`;
@@ -90,19 +93,24 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
         <View style={s.mappa}>
           {Platform.OS === "web" && <canvas ref={tela} width={MAPPA * NITIDEZZA} height={MAPPA * NITIDEZZA} style={{ width: "100%", height: "100%", opacity: 0.8 }} />}
           {/* Prima i luoghi lontani, così quelli vicini restano sopra */}
-          {dintorni && [...dintorni.segni].reverse().map((q) => <SegnoMappa key={q.chiave} segno={q} />)}
-          {dintorni?.quest && <SegnoMappa segno={{ ...dintorni.quest, chiave: "quest", tipo: "quest" }} />}
-          {guida && <SegnoMeta {...guida} />}
+          {dintorni && [...dintorni.segni].reverse().map((q) => <SegnoMappa key={q.chiave} segno={q} k={MAPPA / lato} />)}
+          {dintorni?.quest && <SegnoMappa segno={{ ...dintorni.quest, chiave: "quest", tipo: "quest" }} k={MAPPA / lato} />}
+          {guida && <SegnoMeta {...guida} k={MAPPA / lato} />}
           <Animated.View style={[s.eroe, { transform: [{ rotate: giro.interpolate({ inputRange: [0, 360], outputRange: ["0deg", "360deg"] }) }] }]}>
             <Svg width="100%" height="100%" viewBox="0 0 12 12">
               <Path d="M6 0.8 L10.4 11 L6 8.6 L1.6 11 Z" fill="#FFFFFF" stroke="#120E05" strokeWidth={1.2} strokeLinejoin="round" />
             </Svg>
           </Animated.View>
+          {!!dintorni?.metri && <Text style={s.quota}>{dintorni.metri.toLocaleString("it-IT")} m</Text>}
           {nemici > 0 && <Text style={s.nemiciTxt}>{nemici} {nemici === 1 ? "nemico" : "nemici"}</Text>}
         </View>
         <Text style={cardinale(2)}>E</Text>
       </View>
-      <Text style={cardinale(4)}>S</Text>
+      <View style={s.sotto}>
+        <Ingrandisci segno="−" nome="Mostra più mondo" spento={ingrandimento === LATI_VISTI.length - 1} premi={() => setIngrandimento((n) => Math.min(LATI_VISTI.length - 1, n + 1))} />
+        <Text style={cardinale(4)}>S</Text>
+        <Ingrandisci segno="+" nome="Ingrandisci" spento={ingrandimento === 0} premi={() => setIngrandimento((n) => Math.max(0, n - 1))} />
+      </View>
       <View style={s.righe}>
         <Text style={s.verso} numberOfLines={1}>{verso}</Text>
         {!!luogo?.nome && <Text style={[s.vicino, luogo.nome.length > NOME_LUNGO && { fontSize: norm((10 * NOME_LUNGO) / luogo.nome.length) }]} numberOfLines={1}>{luogo.nome}</Text>}
@@ -113,8 +121,13 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
   );
 }
 
+// Pulsante che avvicina o allontana il radar; l'area da toccare è più grande del segno
+function Ingrandisci({ segno, nome, spento, premi }: { segno: string; nome: string; spento: boolean; premi: () => void }) {
+  return <Pressable style={[s.tasto, spento && { opacity: 0.35 }]} hitSlop={10} disabled={spento} onPress={(e) => { e.stopPropagation(); premi(); }} accessibilityRole="button" accessibilityLabel={nome}><Text style={s.tastoTxt}>{segno}</Text></Pressable>;
+}
+
 // Un luogo o un nemico sulla minimappa; i luoghi fuori dall'area restano sul bordo, più piccoli e sbiaditi
-function SegnoMappa({ segno }: { segno: Segno }) {
+function SegnoMappa({ segno, k: K }: { segno: Segno; k: number }) {
   const mezzo = MAPPA / 2, x = segno.dx * K, y = segno.dy * K;
   if (segno.tipo === "nemico") return <View style={[s.nemico, { left: mezzo + x - norm(2), top: mezzo + y - norm(2) }]} />;
   const icona = ICONE_LUOGHI[segno.tipo], fuori = Math.max(Math.abs(x), Math.abs(y)) > mezzo - norm(segno.tipo === "quest" ? 7 : 0);
@@ -130,7 +143,7 @@ function SegnoMappa({ segno }: { segno: Segno }) {
 }
 
 // La meta sulla minimappa: una bandierina se è nei dintorni, altrimenti una freccia sul bordo che indica da che parte andare
-function SegnoMeta({ dx, dy, gradi }: { dx: number; dy: number; gradi: number }) {
+function SegnoMeta({ dx, dy, gradi, k: K }: { dx: number; dy: number; gradi: number; k: number }) {
   const mezzo = MAPPA / 2, x = dx * K, y = dy * K, lontano = Math.max(Math.abs(x), Math.abs(y)), lato = norm(18);
   const fuori = lontano > mezzo - lato / 2, stringi = fuori ? (mezzo - lato / 2) / lontano : 1;
   return (
@@ -151,6 +164,10 @@ const s = StyleSheet.create({
   aiuto:     { position: "absolute", top: norm(2), right: norm(2), width: norm(15), height: norm(15), borderRadius: norm(8), backgroundColor: P.GOLD, alignItems: "center", justifyContent: "center", zIndex: 2 },
   aiutoTxt:  { color: "#1A1206", fontSize: norm(10), lineHeight: norm(14), fontWeight: "900" },
   nemiciTxt: { position: "absolute", left: norm(3), bottom: norm(2), color: "#FF8A7A", fontSize: norm(9), lineHeight: norm(12), fontWeight: "800", textShadowColor: "#000", textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } },
+  quota:     { position: "absolute", right: norm(3), top: norm(1), color: "#FFF3D0", fontSize: norm(9), lineHeight: norm(12), fontWeight: "800", textShadowColor: "#000", textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } },
+  sotto:     { width: MAPPA, height: CORNICE, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  tasto:     { width: norm(24), height: CORNICE - 1, borderRadius: norm(3), backgroundColor: "rgba(201,168,76,0.28)", alignItems: "center", justifyContent: "center" },
+  tastoTxt:  { color: P.GOLD_LT, fontSize: norm(12), lineHeight: norm(12), fontWeight: "900" },
   mappa:     { width: MAPPA, height: MAPPA, overflow: "hidden", borderRadius: norm(3), outlineWidth: 1, outlineColor: "rgba(201,168,76,0.6)", outlineStyle: "solid" },
   segno:     { position: "absolute" },
   simbolo:   { textShadowColor: "#000", textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } },

@@ -4,13 +4,14 @@
 // ─────────────────────────────────────────────────────────────
 
 import { NPC, npcPng, type Figura } from "./abitanti";
+import { altezza } from "./altezze";
 import { CASELLA_PX, GRANA, immersione, ZONA, zona, type Oggetto } from "./mondo";
 import { TERRA as TERRA_CREATURA } from "./creature";
 import { CREATURA } from "./enemy";
 import { acquatico } from "./fauna";
 import { figura, type Tipo } from "./figure";
 import { camino } from "./edifici";
-import { colore } from "./natura";
+import { colore, grana, macchie } from "./natura";
 import { nemicoPng } from "./nemici";
 import { creaPittore, type Posto } from "./pittore";
 import { statoPonti } from "./rilievo";
@@ -22,6 +23,7 @@ const ZONA_PX = ZONA * CASELLA_PX;
 const TELA_EROE = 240, PIEDI_EROE = 214; // tela su cui viene disegnato l'eroe e altezza dei suoi piedi
 const TEMPO_SUOLO = 5, TEMPO_AVVIO = 24; // millisecondi per fotogramma dedicati a preparare il suolo
 const PARTICELLE = 34;
+const PASSO_NUBI = 13 * CASELLA_PX, NUBI_DA = 8, NUBE_W = 340, NUBE_H = 150; // distanza tra i banchi di nebbia delle montagne, altezza (in caselle) da cui compaiono e misure
 const POSTI_CREATURE = 14, CREATURA_W = 136, CREATURA_H = 125; // lo stesso per nemici e animali
 const POSTI_NPC = 16, NPC_W = 84, NPC_H = 120; // NPC tenuti insieme sul foglio e misure di ognuno: quando finiscono si riusa il più vecchio
 
@@ -30,7 +32,7 @@ const MOSSO: { [t in Tipo]?: [number, number] } = {
   albero: [5, 0.8], cespuglio: [2.2, 0.7], felce: [3, 0.5], erba: [5, 0], fiori: [3, 0], canne: [6, 0],
 };
 // Chi è alto e può nascondere l'eroe: quando lo copre diventa trasparente
-const ALTI = new Set<Tipo>(["albero", "monte", "cima", "casa", "torre", "mura", "castello", "tempio", "bancarella", "rovina", "galleria", "carro"]);
+const ALTI = new Set<Tipo>(["albero", "casa", "torre", "mura", "castello", "tempio", "bancarella", "rovina", "galleria", "carro", "rifugio"]);
 const ATTORNO_PONTE = 40 * CASELLA_PX;     // suolo da ridisegnare quando un ponte viene riparato
 const MARGINE = 300, MARGINE_SOTTO = 660;  // quanto sporgono le figure più grandi, in pixel disegnati
 const SOPRA = 34;                          // di quanto viene avanti, nell'ordine di disegno, chi è sollevato da terra
@@ -77,9 +79,23 @@ function giro(n: number, lungo: number): number {
   return ((n % lungo) + lungo) % lungo;
 }
 
+const IN_PIU = 22 * CASELLA_PX; // al massimo quanto mondo in più si guarda quando il terreno scende davanti o sale dietro
+
+// Quanto il terreno scende verso nord e sale verso sud rispetto all'eroe, in pixel disegnati: serve a disegnare tutto ciò che entra nello schermo
+function dislivelli(X: number, Y: number, lato: number, alto: number, basso: number): [number, number] {
+  const qui = altezza(X / CASELLA_PX, Y / CASELLA_PX);
+  let giu = 0, su = 0;
+  for (let i = -2; i <= 2; i++) for (let j = 0; j < 6; j++) {
+    const x = (X + (i / 2) * lato) / CASELLA_PX;
+    giu = Math.max(giu, qui - altezza(x, (Y - alto * (0.4 + j * 0.28)) / CASELLA_PX));
+    su = Math.max(su, altezza(x, (Y + basso * (0.6 + j * 0.25)) / CASELLA_PX) - qui);
+  }
+  return [Math.min(IN_PIU, giu * CASELLA_PX * 1.85), Math.min(IN_PIU, su * CASELLA_PX * 1.2)];
+}
+
 // Collega la vista a un canvas; null se il dispositivo non ha la grafica necessaria
 export function creaVista(canvas: HTMLCanvasElement) {
-  const pittore = creaPittore(canvas);
+  const pittore = creaPittore(canvas, (x, y) => altezza(x / CASELLA_PX, y / CASELLA_PX) * CASELLA_PX);
   if (!pittore) return null;
   const p = pittore;
 
@@ -108,6 +124,20 @@ export function creaVista(canvas: HTMLCanvasElement) {
     return dove;
   };
   const particelle = new Map(Object.entries(DISEGNI).map(([n, righe]) => [n, piccolo(righe)]));
+
+  // Banco di nebbia: macchie morbide a grana grossa, come il resto del mondo
+  let nube: Posto | null = null;
+  const prendiNube = (): Posto => {
+    if (nube) return nube;
+    const px = new Uint32Array(NUBE_W * NUBE_H), n = nube = p.spazio(NUBE_W, NUBE_H);
+    for (let y = 0; y < NUBE_H; y++) for (let x = 0; x < NUBE_W; x++) {
+      const a = Math.floor(x / 3) * 3, b = Math.floor(y / 3) * 3, d = 1 - Math.hypot((a - NUBE_W / 2) / (NUBE_W / 2), (b - NUBE_H / 2) / (NUBE_H / 2));
+      const q = Math.max(0, Math.min(1, d * 1.7 - 0.25 + (macchie(a, b, 48, 401) - 0.5) * 1.1 + (macchie(a, b, 18, 402) - 0.5) * 0.4)) * Math.min(1, Math.max(0, d * 5)), v = Math.floor(q * 8) / 8 * 235;
+      px[y * NUBE_W + x] = ((v << 24) | (v << 16) | (v * 0.98 << 8) | (v * 0.95)) >>> 0; // già moltiplicato per la trasparenza
+    }
+    p.copia(n, px);
+    return n;
+  };
 
   // Pezzi di scia ancora visibili, in pixel disegnati, e il loro disegno
   let scia: { x: number; y: number; nato: number; lato: number }[] = [], ultimoPezzo = { x: 0, y: 0 }, disegnoScia: { righe: string[][]; dove: Posto } | null = null;
@@ -225,7 +255,8 @@ export function creaVista(canvas: HTMLCanvasElement) {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     const ideale = Math.min(w, h) / (CASELLE_VISIBILI * CASELLA_PX), intero = Math.max(1, Math.round(ideale));
     const zoom = (Math.abs(intero / ideale - 1) < 0.25 ? intero : ideale) / PIU_LONTANO * (aggiunte.zoom ?? 1), t = ora / 1000;
-    const X = eroe.x * GRANA, Y = eroe.y * GRANA, v = p.vista(zoom, w, h);
+    const X = eroe.x * GRANA, Y = eroe.y * GRANA, v = p.vista(zoom, w, h), [scende, sale] = dislivelli(X, Y, v.lato, v.alto, v.basso);
+    v.alto += scende; v.basso += sale;
     // Un ponte appena riparato cambia il suolo attorno
     if (ponti !== statoPonti.versione) {
       ponti = statoPonti.versione; lavoro = null;
@@ -319,6 +350,15 @@ export function creaVista(canvas: HTMLCanvasElement) {
           p.figura(goccia, g.x + g.vx * s, g.y + g.vy * s, goccia.w / 2, goccia.h, 0.9 * (1 - s / DURATA_GOCCIA), 0, 0, false, Math.max(0, g.su * s - 240 * s * s));
         }
       }
+    }
+
+    // Nebbia che scivola lenta tra le vette
+    for (let r = Math.floor((Y - v.alto) / PASSO_NUBI); r <= (Y + v.basso) / PASSO_NUBI + 1; r++) for (let c = Math.floor((X - v.lato) / PASSO_NUBI) - 1; c <= (X + v.lato) / PASSO_NUBI + 1; c++) {
+      const s = grana(c, r, 403), x = (c + s) * PASSO_NUBI + Math.sin(t * 0.07 + s * 40) * 170, y = (r + grana(c, r, 404)) * PASSO_NUBI, h = altezza(x / CASELLA_PX, y / CASELLA_PX);
+      if (s > 0.62 || h < NUBI_DA) continue;
+      // Si apre attorno all'eroe, così non lo nasconde
+      const vicino = Math.min(1, Math.max(0, Math.hypot(x - X, (y - Y) * 1.3) / 330 - 0.35)), n = prendiNube();
+      p.figura(n, x, y, n.w / 2, n.h, Math.min(1, (h - NUBI_DA) / 4) * (0.68 + 0.2 * Math.sin(t * 0.23 + s * 30)) * vicino, 0, 0, s > 0.3, 36);
     }
 
     // Foglie, sabbia o neve portate dal vento

@@ -5,6 +5,8 @@
 
 import { ALYSEUM, luoghiVisibili, regioneAlPunto } from "../data/alyseum";
 import { citta, nellAbitato } from "./citta";
+import { METRI } from "./altezze";
+import { passoQui, type Passo } from "./passi";
 import { INSEDIAMENTI, UNITA, insediamentoVicino, nellaPiazza, type Insediamento } from "./rilievo";
 
 // Un luogo raggiungibile: la chiave è la sua posizione, così resta valida anche se il nome cambia
@@ -51,12 +53,12 @@ function porta(e: Insediamento, x: number, y: number): { chiave: string; nome: s
 
 // Segue l'eroe e avvisa quando entra in una regione, in un abitato o arriva davanti a una porta
 export function creaEsploratore(entrato: (insegna: Insegna, meta?: Meta) => void) {
-  let regione: string | null = null, candidata: string | null = null, abitato: Insediamento | null = null, uscio: string | null = null;
+  let regione: string | null = null, candidata: string | null = null, abitato: Insediamento | null = null, uscio: string | null = null, valico: Passo | null = null;
   const viste = new Map<string, number>();
 
   return {
     // Dimentica dov'era l'eroe: dopo un teletrasporto lo stendardo compare di nuovo
-    azzera() { regione = candidata = abitato = uscio = null; viste.clear(); },
+    azzera() { regione = candidata = abitato = uscio = valico = null; viste.clear(); },
 
     // Controlla un punto del mondo, in caselle
     controlla(x: number, y: number, adesso = Date.now()) {
@@ -67,6 +69,11 @@ export function creaEsploratore(entrato: (insegna: Insegna, meta?: Meta) => void
         regione = qui;
       }
       candidata = qui;
+
+      // Entrando in un passo di montagna compaiono nome e altitudine
+      const passo = passoQui(x, y);
+      if (passo && passo !== valico) entrato({ nome: passo.nome, sotto: `Passo di montagna, ${Math.round(passo.alto * METRI).toLocaleString("it-IT")} m`, regione: passo.regione });
+      if (passo) valico = passo;
 
       const vicino = insediamentoVicino(x, y);
       if (abitato && nellAbitato(abitato, x, y) < USCITA) { abitato = null; uscio = null; }

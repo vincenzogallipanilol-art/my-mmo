@@ -206,6 +206,12 @@ export function lontanoDallaStrada(x: number, y: number): number {
   return l ? Math.max(0, -d) : Infinity;
 }
 
+// Distanza dalla riva del fiume più vicino, in caselle: 0 nell'acqua, infinita se non ce n'è uno nei dintorni
+export function lontanoDalFiume(x: number, y: number): number {
+  const { q, l } = dentroLinea(FIUMI, x, y);
+  return l ? Math.max(0, -q * l) : Infinity;
+}
+
 // Quanto un punto è dentro una strada: positivo sulla carreggiata, negativo fuori
 export function nellaStrada(x: number, y: number): number {
   return stradaQui(x, y).d;

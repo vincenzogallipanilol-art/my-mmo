@@ -2,7 +2,7 @@ import { ALTO_BASSI, Player } from './player';
 import { CREATURA, Enemy } from './enemy';
 import { abitantiVicino, type Abitante } from './abitanti';
 import { abitanteDellaTana, acquatico } from './fauna';
-import { casella, passoInAcqua, passoInStrada, TILE_SIZE, zona, ZONA, type Tana } from './mondo';
+import { casella, passoInAcqua, passoInSalita, passoInStrada, TILE_SIZE, zona, ZONA, type Tana } from './mondo';
 import { attiva, scoperteTra, type Scoperta } from './scoperte';
 import { viandantiVicino } from './viandanti';
 import { insediamentoVicino, MAP_COLS, MAP_ROWS } from './rilievo';
@@ -214,9 +214,9 @@ export class GameEngine {
 
     // Oltre 1 riduce, così in diagonale non si corre più veloci
     const len = Math.max(1, Math.hypot(dx, dy));
-    // Nell'acqua bassa si va più piano, sui ponti no: contano i piedi, come nel disegno
+    // Nell'acqua bassa si va più piano, sui ponti no; in salita si fatica: contano i piedi, come nel disegno
     const p = this.player, px = p.x / TILE_SIZE, py = (p.y + p.height / 2) / TILE_SIZE;
-    const resa = passoInAcqua(px, py) * passoInStrada(px, py) * p.corri(!!(dx || dy) && (scatto || !!keys['shift']));
+    const resa = passoInAcqua(px, py) * passoInStrada(px, py) * passoInSalita(px, py, dx / len, dy / len) * p.corri(!!(dx || dy) && (scatto || !!keys['shift']));
     if (keys[' ']) p.salta();
     p.muovi(dx / len, dy / len, this.libero, resa);
     // Spingendo contro un sasso o un tronco ci si arrampica

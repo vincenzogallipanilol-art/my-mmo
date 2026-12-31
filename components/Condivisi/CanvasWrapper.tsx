@@ -30,7 +30,7 @@ const RIDUCI_FOTO = 0.6;        // misura della fotografia del mondo usata come 
 // Simbolo e verbo del pulsante per ogni scoperta
 const GESTI: Record<Scoperta['tipo'], [React.ComponentProps<typeof Ionicons>['name'], string]> = {
   rovina: ['search', 'Esplora'], cassa: ['lock-open', 'Apri'], tesoro: ['hand-left', 'Raccogli'], viandante: ['chatbubble-ellipses', 'Parla con'], evento: ['sparkles', 'Avvicinati a'], panorama: ['eye', 'Entra nel'],
-  cartello: ['navigate', 'Leggi il'], carovana: ['bus', 'Sali sulla'], galleria: ['enter', 'Entra nella'], ponte: ['hammer', 'Ripara il'],
+  cartello: ['navigate', 'Leggi il'], carovana: ['bus', 'Sali sulla'], galleria: ['enter', 'Entra nella'], ponte: ['hammer', 'Ripara il'], rifugio: ['bed', 'Entra nel'],
 };
 
 type Punto = { x: number; y: number }; // in caselle del mondo
