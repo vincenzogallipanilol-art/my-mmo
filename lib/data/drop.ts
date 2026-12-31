@@ -48,7 +48,7 @@ export const PESI_LUOGO: Record<string, Pesi> = {
 // Materiali che si possono trovare, presi dagli oggetti già nel gioco: pietra focaia, erba curativa, ferro, acciaio,
 // pelle di lupo, gemma, essenza di fuoco, osso antico, scaglia di drago, cristallo arcano, polvere di stelle,
 // ingranaggio, mithril, pietra lunare, essenza di vuoto, ferro celeste
-const MATERIALI = [
+export const MATERIALI = [
   "Itm_0125", "Itm_0126", "Itm_0127", "Itm_0132", "Itm_0133", "Itm_0135", "Itm_0137", "Itm_0139",
   "Itm_0143", "Itm_0148", "Itm_0150", "Itm_0153", "Itm_0158", "Itm_0160", "Itm_0175", "Itm_0180",
 ];

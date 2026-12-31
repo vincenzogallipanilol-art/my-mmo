@@ -42,6 +42,7 @@ export type Personaggio = {
   equip: EquipSlots;
   slot_permanenti: (string | null)[];
   effetti?: EffettiAttivi;  // pozioni ancora attive (lib/logic/pozioni.ts)
+  esperienza_artigiano?: number; // punti dell'artigiano fatti in fucina (lib/data/crafting.ts); assente finché non si forgia
   contatore_fame: number;
   ultima_fame_update: number;
   ultima_regen_update: number;
