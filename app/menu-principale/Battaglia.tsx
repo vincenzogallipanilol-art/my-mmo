@@ -10,7 +10,8 @@ import { getCreaturaBoss, getCreaturaByNome, type CreaturaBattaglia } from "@/li
 import { getElementoById, getMagiaById } from "@/lib/data/elementi";
 import { ITEMS, fetchItemsFromSupabase, type Item } from "@/lib/data/items";
 import { QUESTS } from "@/lib/data/Quest";
-import { ARENA, biomaDi } from "@/lib/game/campo";
+import { ARENA, GROTTA, biomaDi } from "@/lib/game/campo";
+import { sotterraneo } from "@/lib/game/sotterraneo";
 import { aggiornaProgressoUccisione } from "@/lib/logic/questLogic";
 import { leggiEffetto, pozioniDiTipo, scegliPozione, tipoPozione, type TipoPozione } from "@/lib/logic/pozioni";
 import { FinestraScorrevole } from "@/components/UI/Adattivi";
@@ -64,7 +65,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
   const p = personaggio!, stat = calcolaStatTotali(p), isBoss = livelloBoss !== null;
 
   const [creatura] = useState<CreaturaBattaglia>(() => (isBoss ? getCreaturaBoss(livelloBoss) : getCreaturaByNome(nome)));
-  const [bioma] = useState(() => (nelMondo ? biomaDi(p.posizione) : ARENA));
+  const [bioma] = useState(() => (!nelMondo ? ARENA : sotterraneo() ? GROTTA : biomaDi(p.posizione)));
   const [nemicoHp, setNemicoHp] = useState(creatura.hp_max);
   const [nemicoVigore, setNemicoVigore] = useState(creatura.vigore_max);
   const [fase, setFase] = useState<Fase>(creatura.velocita > stat.vel ? "difesa" : "attacco"); // comincia chi è più veloce

@@ -7,6 +7,8 @@ import { altezza, innevato } from "./altezze";
 import { TAVOLOZZA, caso, grana, macchie, toni, type Rampa } from "./natura";
 import { nellAbitato } from "./citta";
 import { CASELLA_PX } from "./mondo";
+import { disegnaGrotta } from "./grotte";
+import { sotterraneo } from "./sotterraneo";
 import { STILI, sfumature, stileDi } from "./stili";
 import { BASSO, BIOMI, canale, insediamentoVicino, nelSentiero, nellaPiazza, profondita, quota, sfuma, stradaQui } from "./rilievo";
 
@@ -146,6 +148,8 @@ const VERDI = [0, 0, 0.35, 0.8, 1, 1, 1, 1, 1, 0.7, 0.6, 0, 1, 0.25]; // quanta 
 
 // Disegna un riquadro di suolo a pezzi: si ferma ogni poche righe, così il gioco resta fluido
 export function* disegnaRiquadro(colonna: number, riga: number): Generator<void, Uint32Array> {
+  const sotto = sotterraneo();
+  if (sotto) return yield* disegnaGrotta(sotto, colonna, riga);
   preparaTrame();
   const X0 = colonna * RIQUADRO, Y0 = riga * RIQUADRO, S = RIQUADRO, M = S + BORDO * 2, C = CASELLA_PX;
   const px = new Uint32Array(S * S), mat = new Uint8Array(M * M), tonoPx = new Uint8Array(M * M);

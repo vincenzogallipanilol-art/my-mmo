@@ -3,7 +3,8 @@ import { CREATURA, Enemy } from './enemy';
 import { abitantiVicino, type Abitante } from './abitanti';
 import { abitanteDellaTana, acquatico } from './fauna';
 import { casella, passoInAcqua, passoInSalita, passoInStrada, TILE_SIZE, zona, ZONA, type Tana } from './mondo';
-import { attiva, scoperteTra, type Scoperta } from './scoperte';
+import { attiva, giaFatta, scoperteTra, type Scoperta } from './scoperte';
+import { entraNelSotterraneo, lasciaSotterraneo, segnaVinto, sotterraneo, vinto, type Abitatore } from './sotterraneo';
 import { cittadiniVicino } from './cittadini';
 import { viandantiVicino } from './viandanti';
 import { insediamentoVicino, MAP_COLS, MAP_ROWS } from './rilievo';
@@ -34,6 +35,7 @@ export class GameEngine {
   private attesaSfida = 0;
   private zonaEroe = '';
   private tregua = TREGUA_AVVIO;
+  private sotterranei = new Map<Enemy, Abitatore>(); // chi vive nella galleria in cui si è entrati
 
   // Mette l'eroe nel punto di partenza (in caselle), o nella prima casella libera lì attorno
   constructor(partenza: { x: number; y: number }) {
@@ -52,6 +54,26 @@ export class GameEngine {
       this.player.y = (Math.floor(partenza.y + Math.sin(angolo) * raggio) + 0.5) * TILE_SIZE;
     }
     this.chiamaNemici();
+  }
+
+  // Scende nel sotterraneo di una galleria: i suoi abitanti dipendono dal livello dell'eroe
+  entra(galleria: Scoperta, livello: number) {
+    const arrivo = entraNelSotterraneo(galleria, livello);
+    this.branchi.clear();
+    this.sfidante = null;
+    this.sotterranei = new Map((sotterraneo()?.abitatori ?? []).filter((q) => !vinto(q)).map((q) => [new Enemy(q.x * TILE_SIZE, q.y * TILE_SIZE, CREATURA + q.nome, q.guardiano), q]));
+    this.zonaEroe = '';
+    this.daiTregua();
+    this.porta(arrivo);
+  }
+
+  // Torna in superficie, se si è in una galleria
+  esci() {
+    if (!sotterraneo()) return;
+    lasciaSotterraneo();
+    this.sotterranei.clear();
+    this.branchi.clear();
+    this.zonaEroe = '';
   }
 
   // Dice se un corpo in quel punto tocca un ostacolo, l'acqua profonda o il bordo del mondo
@@ -104,8 +126,9 @@ export class GameEngine {
   // Trova la scoperta più vicina con cui si può fare qualcosa: casse, rovine, carovane, gallerie...
   scopertaVicina(): Scoperta | null {
     const x = this.player.x / TILE_SIZE, y = this.player.y / TILE_SIZE;
+    const sotto = sotterraneo(), qui = sotto ? [...sotto.uscite, ...sotto.casse.filter((s) => !giaFatta(s))] : scoperteTra(x - 5, y - 5, x + 5, y + 5);
     let scelta: Scoperta | null = null, minima = A_SCOPERTA / TILE_SIZE;
-    for (const s of scoperteTra(x - 5, y - 5, x + 5, y + 5)) {
+    for (const s of qui) {
       // La distanza si misura dal bordo delle caselle occupate
       const d = Math.hypot(Math.max(0, Math.abs(s.x - x) - s.largo / 2), s.y - y);
       if (d < minima && attiva(s)) { minima = d; scelta = s; }
@@ -136,7 +159,7 @@ export class GameEngine {
 
   // Fa comparire la creatura della missione quando l'eroe è abbastanza vicino, e la fa tornare dopo un po' se è stata sconfitta
   private seguiSfida() {
-    if (!this.sfida || this.sfidante) return;
+    if (!this.sfida || this.sfidante || sotterraneo()) return;
     if (this.attesaSfida > 0) { this.attesaSfida--; return; }
     if (Math.hypot(this.sfida.x - this.player.x / TILE_SIZE, this.sfida.y - this.player.y / TILE_SIZE) > PRESENTE) return;
     this.sfidante = new Enemy(this.sfida.x * TILE_SIZE, this.sfida.y * TILE_SIZE, CREATURA + this.sfida.nome, true);
@@ -145,12 +168,15 @@ export class GameEngine {
 
   // Mette insieme i nemici delle zone attorno e la creatura della missione
   private raduna() {
+    if (sotterraneo()) { this.enemies = [...this.sotterranei.keys()]; return; }
     this.enemies = [...this.branchi.values()].flat();
     if (this.sfidante) this.enemies.push(this.sfidante);
   }
 
   // Toglie dal mondo un nemico sconfitto o convinto ad andarsene
   togli(nemico: Soggetto) {
+    const abitatore = this.sotterranei.get(nemico as Enemy);
+    if (abitatore) { segnaVinto(abitatore); this.sotterranei.delete(nemico as Enemy); }
     for (const [k, branco] of this.branchi) this.branchi.set(k, branco.filter((e) => e !== nemico));
     if (nemico === this.sfidante) { this.sfidante = null; this.attesaSfida = RITORNO; }
     this.raduna();
@@ -178,6 +204,10 @@ export class GameEngine {
 
   // Tiene in gioco solo NPC e nemici delle zone attorno all'eroe
   private chiamaNemici() {
+    if (sotterraneo()) {
+      if (this.zonaEroe !== 'sotto') { this.zonaEroe = 'sotto'; this.abitanti = []; this.raduna(); }
+      return;
+    }
     const zc = Math.floor(this.player.x / TILE_SIZE / ZONA), zr = Math.floor(this.player.y / TILE_SIZE / ZONA), qui = zc + ',' + zr;
     if (qui === this.zonaEroe) return;
     this.zonaEroe = qui;
@@ -233,7 +263,7 @@ export class GameEngine {
     const corpi = [this.player, ...this.abitanti];
     if (this.tregua > 0) this.tregua--;
     // Nei centri abitati e durante la tregua l'eroe non viene inseguito
-    const preda = this.tregua > 0 || insediamentoVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE) ? null : this.player;
+    const preda = this.tregua > 0 || (!sotterraneo() && insediamentoVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE)) ? null : this.player;
     this.enemies.forEach((enemy) => enemy.update((x, y, w, h) => (enemy.nuota ? this.fuoriDallAcqua(x, y, w, h) : this.checkTileCollision(x, y, w, h)) || this.addosso(x, y, enemy.x, enemy.y, corpi), preda));
   }
 }

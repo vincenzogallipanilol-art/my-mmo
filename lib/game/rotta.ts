@@ -8,6 +8,7 @@ import { INSEDIAMENTI, MAP_COLS, MAP_ROWS, UNITA } from "./rilievo";
 import { TILE_SIZE } from "./mondo";
 import type { TipoLuogo } from "../data/iconeMappa";
 import { PASSI } from "./passi";
+import { esplorato, sorvegliato, sotterraneo } from "./sotterraneo";
 import { attiva, avvistato, giaFatta, scoperteTra } from "./scoperte";
 
 export type Rotta = { x: number; y: number; dirX: number; dirY: number; nemici: { x: number; y: number; name?: string }[]; meta?: { x: number; y: number } | null }; // "meta" è dove porta la freccia guida
@@ -18,11 +19,12 @@ const CASELLE_PER_PASSO = 2;   // come nei drop: un passo sono due caselle
 const RAGGIO_LUOGHI = 640;     // caselle entro cui un luogo viene segnato, anche fuori dalla minimappa
 const DINTORNI = 180;          // caselle entro cui un luogo si segna comunque: quanto mostra il radar allontanato al massimo
 const RAGGIO_SCOPERTE = 94;    // caselle entro cui compaiono carovane e cose da scoprire
-const RAGGIO_PASSI = 180;      // caselle entro cui compaiono i passi di montagna
+const RAGGIO_PASSI = 180;      // caselle entro cui compaiono i passi di montagna e le gallerie
 const RAGGIO_NEMICI = 40;      // caselle entro cui compare un nemico
 const MAX_LUOGHI = 4;          // borghi segnati insieme, i più vicini; capitali e luoghi speciali si vedono sempre
 const VILLAGGIO = Math.min(...INSEDIAMENTI.map((e) => e.raggio)), CAPITALE = Math.max(...INSEDIAMENTI.map((e) => e.raggio));
 const TRATTO = 8;              // unità della mappa tra un controllo e l'altro lungo la rotta
+const ACCANTO = 2;             // passi entro cui un luogo si scrive comunque, anche se si guarda altrove
 const DAVANTI = 25;            // gradi entro cui un luogo è considerato davanti
 
 // Gradi della bussola di una direzione: 0 Nord, 90 Est, 180 Sud, 270 Ovest
@@ -58,9 +60,26 @@ export function territorioDavanti(x: number, y: number, gradi: number): string |
   return null;
 }
 
+// Crea il segno di un punto del mondo visto dall'eroe
+function segno(chiave: string, tipo: Segno["tipo"], q: { x: number; y: number }, x: number, y: number, nome?: string): Segno {
+  const dx = q.x - x, dy = q.y - y;
+  return { chiave, tipo, nome, dx, dy, gradi: gradiDi(dx, dy), passi: Math.round(Math.hypot(dx, dy) / CASELLE_PER_PASSO) };
+}
+
+// Dentro una galleria: le due uscite, prima quella da raggiungere, le casse chiuse e i nemici nelle parti già viste
+function segniSotto(x: number, y: number, nemici: Rotta["nemici"]): Segno[] {
+  const s = sotterraneo()!;
+  return [
+    ...[1 - s.da, s.da].map((i) => segno(`uscita ${i}`, "galleria", s.uscite[i], x, y, s.uscite[i].nome)),
+    ...s.casse.filter((q) => !giaFatta(q) && esplorato(s, q.x, q.y)).map((q) => segno(q.id, sorvegliato(q) ? "speciale" : "scoperta", q, x, y)),
+    ...nemici.map((n) => ({ x: n.x / TILE_SIZE, y: n.y / TILE_SIZE })).filter((n) => esplorato(s, n.x, n.y)).map((n, i) => segno(`nemico ${i}`, "nemico", n, x, y)),
+  ];
+}
+
 // Luoghi, scoperte e nemici attorno all'eroe, dal più vicino; quelli che appaiono solo in certi giorni restano nascosti negli altri.
 // I luoghi in cui non si è mai entrati ("visitati" ha le chiavi degli altri) hanno il punto interrogativo
 export function segniVicini({ x, y, nemici }: Rotta, visitati: string[]): Segno[] {
+  if (sotterraneo()) return segniSotto(x, y, nemici);
   const speciali = new Set(ALYSEUM.luoghi.map((l) => l.nome)), visibili = new Set(luoghiVisibili().map((l) => l.nome));
   const luoghi = INSEDIAMENTI
     .map((e) => ({ e, d: Math.hypot(e.x - x, e.y - y) }))
@@ -76,11 +95,14 @@ export function segniVicini({ x, y, nemici }: Rotta, visitati: string[]): Segno[
     .filter(({ dx, dy }) => Math.hypot(dx, dy) < RAGGIO_NEMICI)
     .map(({ i, dx, dy }): Segno => ({ chiave: `nemico ${i}`, tipo: "nemico", dx, dy, gradi: gradiDi(dx, dy), passi: Math.round(Math.hypot(dx, dy) / CASELLE_PER_PASSO) }));
   const scoperte = scoperteTra(x - RAGGIO_SCOPERTE, y - RAGGIO_SCOPERTE, x + RAGGIO_SCOPERTE, y + RAGGIO_SCOPERTE)
-    .filter((s) => s.tipo === "carovana" || s.tipo === "rifugio" || (s.tipo !== "cartello" && (s.tipo === "viandante" || attiva(s)) && !giaFatta(s)))
+    .filter((s) => s.tipo !== "galleria" && (s.tipo === "carovana" || s.tipo === "rifugio" || (s.tipo !== "cartello" && (s.tipo === "viandante" || attiva(s)) && !giaFatta(s))))
     .map((s): Segno => ({ chiave: `${s.id} ${Math.round(s.x)}`, tipo: s.tipo === "carovana" || s.tipo === "rifugio" ? s.tipo : "scoperta", dx: s.x - x, dy: s.y - y, gradi: gradiDi(s.x - x, s.y - y), passi: Math.round(Math.hypot(s.x - x, s.y - y) / CASELLE_PER_PASSO) }));
   const valichi = PASSI.filter((q) => Math.max(Math.abs(q.x - x), Math.abs(q.y - y)) < RAGGIO_PASSI)
     .map((q): Segno => ({ chiave: q.nome, nome: q.nome, tipo: "passo", dx: q.x - x, dy: q.y - y, gradi: gradiDi(q.x - x, q.y - y), passi: Math.round(Math.hypot(q.x - x, q.y - y) / CASELLE_PER_PASSO) }));
-  return [...luoghi, ...valichi, ...scoperte, ...vicini];
+  // Le gallerie si vedono da lontano, con il loro nome, anche dopo averle attraversate
+  const gallerie = scoperteTra(x - RAGGIO_PASSI, y - RAGGIO_PASSI, x + RAGGIO_PASSI, y + RAGGIO_PASSI).filter((s) => s.tipo === "galleria")
+    .map((s) => segno(`${s.id} ${Math.round(s.x)}`, "galleria", s, x, y, s.nome));
+  return [...luoghi, ...valichi, ...gallerie, ...scoperte, ...vicini];
 }
 
 // Direzione e distanza in linea d'aria della meta scelta sulla mappa
@@ -93,5 +115,8 @@ export function versoMeta({ x, y }: Rotta, meta: { x: number; y: number }): Omit
 export function luogoDaMostrare(segni: Segno[], gradi: number): Segno | null {
   const luoghi = segni.filter((s) => !!s.nome); // solo gli insediamenti hanno un nome
   if (luoghi[0]?.passi === 0) return luoghi[0];
+  if (sotterraneo()) return luoghi[0] ?? null; // sotto terra conta l'uscita da raggiungere
+  luoghi.sort((a, b) => a.passi - b.passi);
+  if (luoghi[0]?.passi <= ACCANTO) return luoghi[0];
   return luoghi.find((s) => Math.abs(scarto(gradi, s.gradi)) <= DAVANTI) ?? luoghi[0] ?? null;
 }

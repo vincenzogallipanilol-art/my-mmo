@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { RARITA_COLOR, type RaritaKey } from "../data/items";
-import { EVENTI, EVENTI_PIANURA, NOMI_ROVINE } from "../data/scoperte";
+import { EVENTI, EVENTI_PIANURA, NOMI_GALLERIE, NOMI_ROVINE } from "../data/scoperte";
 import { altezza, innevato, montagna, pendenza } from "./altezze";
 import { nellAbitato } from "./citta";
 import { nelDiario, vociDelDiario } from "./diario";
@@ -12,13 +12,13 @@ import { caso } from "./natura";
 import { PASSI } from "./passi";
 import { BASSO, BIOMI, INSEDIAMENTI, MAP_COLS, MAP_ROWS, TRACCIATI, apriPonte, chiudiPonti, dalTracciato, insediamentoVicino, lontanoDallaStrada, profondita, sfuma, stradaQui, type Insediamento } from "./rilievo";
 
-export type TipoScoperta = "rovina" | "cassa" | "tesoro" | "viandante" | "evento" | "panorama" | "cartello" | "carovana" | "galleria" | "ponte" | "rifugio";
+export type TipoScoperta = "rovina" | "cassa" | "tesoro" | "viandante" | "evento" | "panorama" | "cartello" | "carovana" | "galleria" | "ponte" | "rifugio" | "uscita";
 type Punto = { x: number; y: number };
 // x e y: punto d'appoggio in caselle; c, r, largo, fondo: caselle occupate (angolo in basso a sinistra); "seme" decide l'aspetto e il contenuto
 export type Scoperta = Punto & {
   id: string; tipo: TipoScoperta; nome: string; c: number; r: number; largo: number; fondo: number; valore: number; seme: number;
   indice: number;               // evento in corso, o rarità del tesoro
-  uscita?: Punto;               // dove porta una galleria
+  uscita?: Punto;               // dove porta una galleria, o un varco del suo sotterraneo
   sponde?: [Punto, Punto];      // estremi di un ponte da riparare
   insediamento?: Insediamento;  // città a cui appartiene una carovana
 };
@@ -38,13 +38,13 @@ const GIORNO = Math.floor(Date.now() / 86400000); // tesori ed eventi cambiano o
 
 // Caselle occupate e tipo di ostacolo: 1 pieno, 4 sottile, 6 basso e sottile, 8 basso
 const INGOMBRO: Record<TipoScoperta, [number, number, number]> = {
-  rovina: [3, 1, 1], cassa: [1, 1, 6], tesoro: [1, 1, 0], viandante: [1, 1, 0], evento: [2, 1, 1], panorama: [1, 1, 4], cartello: [1, 1, 4], carovana: [3, 1, 1], galleria: [3, 2, 1], ponte: [1, 1, 4], rifugio: [4, 2, 1],
+  rovina: [3, 1, 1], cassa: [1, 1, 6], tesoro: [1, 1, 0], viandante: [1, 1, 0], evento: [2, 1, 1], panorama: [1, 1, 4], cartello: [1, 1, 4], carovana: [3, 1, 1], galleria: [3, 2, 1], ponte: [1, 1, 4], rifugio: [4, 2, 1], uscita: [2, 1, 0],
 };
 // Quanto spesso capita ogni scoperta vicino a una strada e lontano da tutto
 const LUNGO_STRADA: [TipoScoperta, number][] = [["viandante", 28], ["evento", 20], ["cassa", 16], ["rovina", 15], ["tesoro", 13], ["panorama", 10], ["cartello", 6]];
 const NEL_NULLA: [TipoScoperta, number][] = [["tesoro", 24], ["rovina", 24], ["cassa", 22], ["evento", 15], ["panorama", 15]];
 const NOMI: Record<TipoScoperta, string> = {
-  rovina: "Rovine", cassa: "Cassa", tesoro: "Bagliore", viandante: "Viandante", evento: "Qualcosa si muove", panorama: "Cerchio delle Streghe", cartello: "Cartello", carovana: "Carovana", galleria: "Galleria crollata", ponte: "Ponte spezzato", rifugio: "Rifugio",
+  rovina: "Rovine", cassa: "Cassa", tesoro: "Bagliore", viandante: "Viandante", evento: "Qualcosa si muove", panorama: "Cerchio delle Streghe", cartello: "Cartello", carovana: "Carovana", galleria: "Galleria crollata", ponte: "Ponte spezzato", rifugio: "Rifugio", uscita: "Uscita",
 };
 
 // Pesca una voce da un elenco con i suoi pesi
@@ -124,6 +124,7 @@ function sparsa(i: number, j: number): Scoperta | null {
     if (tubo) {
       q = crea(`galleria:${ovest ? i : i - 3},${j}`, "galleria", p.x, p.y, seme);
       const altra = tubo[ovest ? 1 : 0];
+      q.nome = NOMI_GALLERIE[Math.floor(caso(j * 131 + (ovest ? i : i - 3))() * NOMI_GALLERIE.length)]; // lo stesso nome alle due bocche
       q.uscita = { x: Math.floor(altra.x) + 0.5, y: Math.floor(altra.y) + 1.9 };
     } else q = crea(`${i},${j}`, pesca(p.strada ? LUNGO_STRADA : NEL_NULLA, caso(seme)()), p.x, p.y, seme);
   }
@@ -248,7 +249,7 @@ export function giaFatta(s: Scoperta): boolean {
 
 // Dice se con una scoperta si può ancora fare qualcosa
 export function attiva(s: Scoperta): boolean {
-  if (s.tipo === "cartello" || s.tipo === "carovana" || s.tipo === "rifugio" || s.tipo === "galleria" || s.tipo === "panorama") return true;
+  if (s.tipo === "cartello" || s.tipo === "carovana" || s.tipo === "rifugio" || s.tipo === "galleria" || s.tipo === "panorama" || s.tipo === "uscita") return true;
   return s.tipo !== "viandante" && !giaFatta(s);
 }
 

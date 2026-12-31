@@ -1,12 +1,13 @@
 // ─────────────────────────────────────────────────────────────
-// FIGURE — il catalogo unico di ciò che sta in piedi nel mondo: natura, edifici e scoperte
+// FIGURE — il catalogo unico di ciò che sta in piedi nel mondo: natura, edifici, scoperte e sotterranei
 // ─────────────────────────────────────────────────────────────
 
 import { ARREDI } from "./arredi";
 import { EDIFICI } from "./edifici";
+import { GROTTE } from "./grotte";
 import { CATALOGO as NATURA, type Figura } from "./natura";
 
-export const CATALOGO = { ...NATURA, ...EDIFICI, ...ARREDI };
+export const CATALOGO = { ...NATURA, ...EDIFICI, ...ARREDI, ...GROTTE };
 export type Tipo = keyof typeof CATALOGO;
 
 const pronte = new Map<string, Figura>();
