@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, ImageBackground, Modal, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SpadaLogo } from "@/components/UI/IconeMarchio";
+import { LogoGioco } from "@/components/UI/LogoGioco";
 import { useOrizzontale } from "@/src/schermo";
 import { P } from "@/src/theme";
 
@@ -38,7 +38,7 @@ export function SchermataCaricamento({ progresso, testo }: { progresso: number; 
       <Animated.View style={[s.tutto, { opacity: velo }]}>
         <ImageBackground source={require("../../attached_assets/Login.png")} style={s.sfondo} resizeMode="cover">
           <View style={[s.ombra, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-            <SpadaLogo altezza={orizzontale ? 84 : 140} />
+            <LogoGioco lato={orizzontale ? 130 : 230} />
             <Text style={[s.titolo, orizzontale && { fontSize: 34 }]}>ALYSEUM</Text>
             <View style={s.binario} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progresso * 100) }}>
               <Animated.View style={[s.pieno, { width: barra.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }]} />

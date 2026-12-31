@@ -1,6 +1,6 @@
 # Project Overview
 
-RPG mobile game ("Alysium") built with Expo (React Native) + TypeScript, Express backend, Firebase Auth + Firestore.
+RPG mobile game ("Alyseum") built with Expo (React Native) + TypeScript, Express backend, Firebase Auth + Firestore.
 
 ## Architecture
 
