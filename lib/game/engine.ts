@@ -1,7 +1,7 @@
 import { Player } from './player';
 import { CREATURA, Enemy } from './enemy';
 import { abitantiVicino, type Abitante } from './abitanti';
-import { casella, TILE_SIZE, zona, ZONA } from './mondo';
+import { casella, passoInAcqua, TILE_SIZE, zona, ZONA } from './mondo';
 import { insediamentoVicino, MAP_COLS, MAP_ROWS } from './rilievo';
 
 export { TILE_SIZE, MAP_COLS, MAP_ROWS };
@@ -168,7 +168,9 @@ export class GameEngine {
 
     // Oltre 1 riduce, così in diagonale non si corre più veloci
     const len = Math.max(1, Math.hypot(dx, dy));
-    this.player.muovi(dx / len, dy / len, this.libero);
+    // Nell'acqua bassa si va più piano, sui ponti no: contano i piedi, come nel disegno
+    const resa = passoInAcqua(this.player.x / TILE_SIZE, (this.player.y + this.player.height / 2) / TILE_SIZE);
+    this.player.muovi(dx / len, dy / len, this.libero, resa);
 
     this.chiamaNemici();
     this.seguiSfida();

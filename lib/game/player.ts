@@ -97,11 +97,11 @@ export class Player {
   }
 
   // Muove il personaggio verso la direzione data (al massimo lunga 1); con 0, 0 rallenta fino a fermarsi.
-  // "libero" dice se in quel punto si può stare
-  muovi(dx: number, dy: number, libero: (x: number, y: number) => boolean) {
+  // "libero" dice se in quel punto si può stare, "resa" quanta velocità lascia il terreno (1 = tutta)
+  muovi(dx: number, dy: number, libero: (x: number, y: number) => boolean, resa = 1) {
     if (dx || dy) { this.dirX = dx; this.dirY = dy; }
-    this.vx += (dx * this.speed - this.vx) * AVVIO;
-    this.vy += (dy * this.speed - this.vy) * AVVIO;
+    this.vx += (dx * this.speed * resa - this.vx) * AVVIO;
+    this.vy += (dy * this.speed * resa - this.vy) * AVVIO;
     if (!dx && !dy && Math.hypot(this.vx, this.vy) < 0.08) this.vx = this.vy = 0;
     if (this.vx) { if (libero(this.x + this.vx, this.y)) this.x += this.vx; else this.vx = 0; }
     if (this.vy) { if (libero(this.x, this.y + this.vy)) this.y += this.vy; else this.vy = 0; }

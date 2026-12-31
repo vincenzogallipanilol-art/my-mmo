@@ -14,10 +14,11 @@ const PASSI_FERMO = 48;          // disegni dell'animazione da fermo
 const DURATA_FERMO = 100;        // millisecondi di ogni disegno da fermo
 const LIVELLI = 4;               // gradi tra fermo e piena velocità
 const VELOCITA_PIENA = 2.47;     // unità per aggiornamento a cui il passo è completo
+const IMMERSO = 24;              // quanto affonda al massimo nell'acqua bassa, in pixel
 const MEMORIA = 640;             // disegni tenuti pronti al massimo
 
-// Come si muove l'eroe adesso: velocità e direzione in unità del mondo, ora in millisecondi
-export type Moto = { vx: number; vy: number; dirX: number; dirY: number; tempoMs: number };
+// Come si muove l'eroe adesso: velocità e direzione in unità del mondo, ora in millisecondi, quanto è immerso nell'acqua (da 0 a 1)
+export type Moto = { vx: number; vy: number; dirX: number; dirY: number; tempoMs: number; acqua?: number };
 export type Eroe = { disegna: (ctx: CanvasRenderingContext2D, x: number, piedi: number, moto: Moto) => void };
 
 // Dà un impulso morbido, da 0 a 1 e ritorno, tra due momenti dell'animazione
@@ -53,6 +54,16 @@ function inTela(m: Modello, dir: number, posa: Posa): HTMLCanvasElement {
   return tela;
 }
 
+// Disegna mezzo giro di schiuma attorno alle gambe, dietro o davanti, a puntini irregolari che si muovono
+function schiuma(ctx: CanvasRenderingContext2D, x: number, y: number, largo: number, davanti: boolean, tempoMs: number) {
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI + (davanti ? 0 : Math.PI), onda = Math.sin(i * 2.4 + tempoMs * 0.004), lato = largo + onda * 2;
+    if (Math.sin(i * 4.7 + tempoMs * 0.0023) < -0.35) continue;
+    ctx.fillStyle = onda > 0 ? "rgba(236,249,244,0.9)" : "rgba(141,195,198,0.85)";
+    ctx.fillRect(Math.round((x + Math.cos(a) * lato) / 2) * 2, Math.round((y + Math.sin(a) * lato * 0.36) / 2) * 2, i % 3 ? 2 : 4, 2);
+  }
+}
+
 // Crea l'eroe animato; va creato una volta sola e disegnato a ogni fotogramma
 export function creaEroe(specie: Specie, aspetto: Aspetto): Eroe {
   const modello = creaModello(specie, aspetto), pronti = new Map<string, HTMLCanvasElement>(), gamba = (modello.s.z.piedi - modello.s.z.anca) * SCALA;
@@ -78,8 +89,44 @@ export function creaEroe(specie: Specie, aspetto: Aspetto): Eroe {
     }
   };
 
+  // Disegna l'eroe immerso: la parte sotto la superficie si vede attraverso l'acqua, ondeggia e prende il suo colore
+  const immerso = document.createElement("canvas");
+  immerso.width = TELA_W; immerso.height = TELA_H;
+  const ctxImmerso = immerso.getContext("2d");
+  const disegnaImmerso = (ctx: CanvasRenderingContext2D, tela: HTMLCanvasElement, x: number, superficie: number, giu: number, tempoMs: number) => {
+    if (!ctxImmerso) return;
+    const linea = TERRA - giu, q = ctxImmerso, largo = 17 + corsa * 4;
+    q.globalCompositeOperation = "source-over";
+    q.clearRect(0, 0, TELA_W, TELA_H);
+    q.drawImage(tela, 0, 0, TELA_W, linea, 0, 0, TELA_W, linea);
+    for (let r = linea; r < TELA_H; r += 2) {
+      const alto = Math.min(2, TELA_H - r);
+      q.drawImage(tela, 0, r, TELA_W, alto, Math.round(Math.sin(r * 0.55 + tempoMs * 0.005) * 1.4), r, TELA_W, alto);
+    }
+    q.globalCompositeOperation = "source-atop";
+    q.fillStyle = "rgba(58,114,144,0.5)";
+    q.fillRect(0, linea, TELA_W, TELA_H);
+    // Bagnato appena sopra la superficie e filo di luce dove l'acqua tocca il corpo
+    q.fillStyle = "rgba(20,34,60,0.28)";
+    q.fillRect(0, linea - 5, TELA_W, 5);
+    q.fillStyle = "rgba(216,239,230,0.85)";
+    for (let c = 0; c < TELA_W; c += 2) q.fillRect(c, linea + Math.round(Math.sin(c * 0.3 + tempoMs * 0.006)), 2, 2);
+    // Più si scende, meno si vede
+    q.globalCompositeOperation = "destination-out";
+    const velo = q.createLinearGradient(0, linea, 0, linea + 26);
+    velo.addColorStop(0, "rgba(0,0,0,0.2)"); velo.addColorStop(1, "rgba(0,0,0,0.8)");
+    q.fillStyle = velo;
+    q.fillRect(0, linea + 2, TELA_W, TELA_H);
+
+    ctx.fillStyle = "rgba(27,51,80,0.3)";
+    ctx.beginPath(); ctx.ellipse(x, superficie + 3, 25, 9, 0, 0, TAU); ctx.fill();
+    schiuma(ctx, x, superficie, largo, false, tempoMs);
+    ctx.drawImage(immerso, x - TELA_W / 2, superficie - linea);
+    schiuma(ctx, x, superficie, largo, true, tempoMs);
+  };
+
   // Aggiorna passo e orientamento, poi disegna ombra e personaggio con i piedi nel punto dato
-  const disegna = (ctx: CanvasRenderingContext2D, x: number, piedi: number, { vx, vy, dirX, dirY, tempoMs }: Moto) => {
+  const disegna = (ctx: CanvasRenderingContext2D, x: number, piedi: number, { vx, vy, dirX, dirY, tempoMs, acqua = 0 }: Moto) => {
     const dt = precedente ? Math.max(0, Math.min(60, tempoMs - precedente)) : 0, v = Math.hypot(vx, vy);
     precedente = tempoMs;
 
@@ -97,11 +144,15 @@ export function creaEroe(specie: Specie, aspetto: Aspetto): Eroe {
     if (livello) fermoDa = tempoMs;
     const k = livello ? Math.floor(fase * FASI) % FASI : Math.floor((tempoMs - fermoDa) / DURATA_FERMO) % PASSI_FERMO, nuovo = !pronti.has(`${dir}/${livello}/${k}`), tela = prendi(dir, livello, k);
 
-    ctx.fillStyle = "rgba(230,161,92,0.45)";
-    ctx.beginPath();
-    ctx.ellipse(x, piedi - 3, 29, 10, 0, 0, TAU);
-    ctx.fill();
-    ctx.drawImage(tela, x - TELA_W / 2, piedi - TERRA);
+    const giu = Math.round(acqua * Math.min(IMMERSO, gamba * 0.62));
+    if (giu > 1) disegnaImmerso(ctx, tela, x, piedi, giu, tempoMs);
+    else {
+      ctx.fillStyle = "rgba(230,161,92,0.45)";
+      ctx.beginPath();
+      ctx.ellipse(x, piedi - 3, 29, 10, 0, 0, TAU);
+      ctx.fill();
+      ctx.drawImage(tela, x - TELA_W / 2, piedi - TERRA);
+    }
 
     // Un disegno in anticipo ogni due fotogrammi, mai insieme a uno che serviva subito
     riposa = !riposa;

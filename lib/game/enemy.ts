@@ -1,3 +1,5 @@
+import { passoInAcqua, TILE_SIZE } from './mondo';
+
 export const CREATURA = 'creatura:'; // inizio del tipo di una creatura delle missioni, seguito dal suo nome
 
 const GIRO = 90;        // quanto si allontana dalla sua tana, in unità del mondo
@@ -67,13 +69,14 @@ export class Enemy {
     if (prima && !this.insegue) { this.meta = null; this.sosta = SOSTA[0]; }
   }
 
-  // Un passo verso l'eroe; se trova un ostacolo ci scivola accanto
+  // Un passo verso l'eroe; se trova un ostacolo ci scivola accanto. Anche lui rallenta nell'acqua bassa
   private rincorri(preda: { x: number; y: number }, bloccato: (x: number, y: number) => boolean) {
+    const corsa = CORSA * passoInAcqua(this.x / TILE_SIZE, (this.y + this.height / 2) / TILE_SIZE);
     const dx = preda.x - this.x, dy = preda.y - this.y, dist = Math.hypot(dx, dy) || 1;
-    const x = this.x + (dx / dist) * CORSA, y = this.y + (dy / dist) * CORSA, daX = this.x, daY = this.y;
+    const x = this.x + (dx / dist) * corsa, y = this.y + (dy / dist) * corsa, daX = this.x, daY = this.y;
     if (!bloccato(x, y)) { this.x = x; this.y = y; }
-    else if (Math.abs(dx) > 2 && !bloccato(this.x + Math.sign(dx) * CORSA, this.y)) this.x += Math.sign(dx) * CORSA;
-    else if (Math.abs(dy) > 2 && !bloccato(this.x, this.y + Math.sign(dy) * CORSA)) this.y += Math.sign(dy) * CORSA;
+    else if (Math.abs(dx) > 2 && !bloccato(this.x + Math.sign(dx) * corsa, this.y)) this.x += Math.sign(dx) * corsa;
+    else if (Math.abs(dy) > 2 && !bloccato(this.x, this.y + Math.sign(dy) * corsa)) this.y += Math.sign(dy) * corsa;
     if (Math.abs(dx) > 4) this.sinistra = dx < 0;
     const fatta = Math.hypot(this.x - daX, this.y - daY);
     this.strada = fatta ? this.strada + fatta : 0;

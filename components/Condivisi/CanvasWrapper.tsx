@@ -225,9 +225,9 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       const inEmote = emoteRef.current && tipo ? tipo : null, mossa = inEmote ? mossaEmote(inEmote.id, Math.max(0, ms)) : null;
       if (mossa) Object.assign(stato, { dirX: mossa.dirX ?? stato.dirX, dirY: mossa.dirY ?? stato.dirY, vx: mossa.passo });
       // Dipinge l'eroe con freccia e fumetto
-      const dipingi = (ctx: CanvasRenderingContext2D, x: number, piedi: number) => {
+      const dipingi = (ctx: CanvasRenderingContext2D, x: number, piedi: number, acqua: number) => {
         if (strada) disegnaFreccia(ctx, x, piedi, strada.x - io.x, strada.y - io.y, ora);
-        eroeRef.current?.disegna(ctx, x + (mossa?.dx ?? 0), piedi + (mossa?.dy ?? 0), stato);
+        eroeRef.current?.disegna(ctx, x + (mossa?.dx ?? 0), piedi + (mossa?.dy ?? 0), { ...stato, acqua });
         if (inEmote) disegnaFumetto(ctx, x, piedi, inEmote, Math.max(0, ms));
       };
       vista?.disegna(ora, qui, figure, dipingi, { zoom: posa?.zoom, scia, segnale: meta && { x: meta.x * TILE_SIZE, y: meta.y * TILE_SIZE + eroe.height / 2 } });
@@ -247,7 +247,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       const piena = fotografa();
       vista?.disegna(ora, qui, figure.filter((f) => f !== soggetto), null);
       const vuota = fotografa();
-      vista?.disegna(ora, qui, figure, (ctx, x, piedi) => eroeRef.current?.disegna(ctx, x, piedi, stato));
+      vista?.disegna(ora, qui, figure, (ctx, x, piedi, acqua) => eroeRef.current?.disegna(ctx, x, piedi, { ...stato, acqua }));
       onIncontroRef.current?.(soggetto, { piena, vuota });
     };
     fotogramma = requestAnimationFrame(render);
