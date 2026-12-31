@@ -1,20 +1,24 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Platform, ScrollView, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
+import { Campo, Pulsante, Sezione, Tendina, css, s } from "@/components/Admin/Moduli";
+import { PannelloCase } from "@/components/Admin/PannelloCase";
+import { RoutineNpc } from "@/components/Admin/RoutineNpc";
 import { SceltaAspetto } from "@/components/Admin/SceltaAspetto";
 import { RitrattoPersonaggio } from "@/components/UI/RitrattoPersonaggio";
 import {
-  FAZIONI, STATISTICHE, TIPI, completaDaLavoro, doppione, leggiPersonaggi, moduloVuoto, nomeNelleMissioni, ricordaPannello, salvaPersonaggioNpc, sonoAdmin,
+  FAZIONI, STATISTICHE, TIPI, completaDaLavoro, doppione, leggiCase, leggiPersonaggi, moduloVuoto, nomeNelleMissioni, ricordaPannello, salvaPersonaggioNpc, sonoAdmin,
   type CampoRiservato, type Modulo,
 } from "@/lib/admin";
 import { SPECIE, aspettoCompleto } from "@/lib/data/aspetto";
+import { impostaCase, type Casa } from "@/lib/data/Case";
+import { fetchItemsFromSupabase } from "@/lib/data/items";
 import { LUOGHI, fetchMappaFromSupabase } from "@/lib/data/Mappa";
 import { RAZZE, fetchRazzeFromSupabase } from "@/lib/data/razze";
 import { aspettoGenerico, semeDi, sessoDi, specieDi } from "@/lib/game/abitanti";
 import { P } from "@/src/theme";
 
-const TENUE = "#B5AC9C";
 const RAZZE_NPC = [...Object.keys(SPECIE), "Razza_06"]; // le 12 giocabili più i Mezzo-Elfi, che esistono solo come NPC
 const ORARI = ["Sempre", "06:00 / 18:00", "18:00 / 06:00"];
 const RISERVATI: [CampoRiservato, string, number][] = [
@@ -23,60 +27,9 @@ const RISERVATI: [CampoRiservato, string, number][] = [
 ];
 
 type Stato = "attesa" | "fuori" | "negato" | "errore" | "dentro";
-type Voce = { id: string; nome: string };
 
 // Dà un seme casuale per un aspetto nuovo
 const semeNuovo = () => Math.floor(Math.random() * 0xffffffff);
-
-// Pulsante del pannello
-function Pulsante({ testo, onPress, pieno = false, spento = false }: { testo: string; onPress: () => void; pieno?: boolean; spento?: boolean }) {
-  return (
-    <TouchableOpacity style={[s.pulsante, pieno && s.pieno, spento && { opacity: 0.45 }]} onPress={onPress} disabled={spento} accessibilityRole="button">
-      <Text style={[s.pulsanteTesto, pieno && { color: P.BG }]}>{testo}</Text>
-    </TouchableOpacity>
-  );
-}
-
-// Campo di testo con etichetta; con "righe" diventa un riquadro, con "voci" suggerisce mentre si scrive
-function Campo({ nome, valore, onCambia, onEsci, righe, voci, numerico }: { nome: string; valore: string; onCambia: (v: string) => void; onEsci?: () => void; righe?: number; voci?: string[]; numerico?: boolean }) {
-  const elenco = voci ? `voci-${nome}` : undefined;
-  return (
-    <label style={css.etichetta}>
-      {nome}
-      {righe ? <textarea aria-label={nome} style={css.campo} rows={righe} value={valore} onChange={(e) => onCambia(e.target.value)} />
-        : <input aria-label={nome} style={css.campo} value={valore} list={elenco} inputMode={numerico ? "numeric" : undefined} autoComplete="off" onBlur={onEsci} onChange={(e) => onCambia(numerico ? e.target.value.replace(/\D/g, "") : e.target.value)} />}
-      {voci && <datalist id={elenco}>{voci.map((v) => <option key={v} value={v} />)}</datalist>}
-    </label>
-  );
-}
-
-// Menu a tendina con etichetta; mostra anche un valore che non è nell'elenco, per non perderlo
-function Tendina({ nome, valore, voci, vuoto, onCambia }: { nome: string; valore: string; voci: Voce[]; vuoto?: string; onCambia: (v: string) => void }) {
-  return (
-    <label style={css.etichetta}>
-      {nome}
-      <select aria-label={nome} style={css.campo} value={valore} onChange={(e) => onCambia(e.target.value)}>
-        {vuoto !== undefined && <option value="">{vuoto}</option>}
-        {valore && !voci.some((v) => v.id === valore) && <option value={valore}>{valore}</option>}
-        {voci.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
-      </select>
-    </label>
-  );
-}
-
-// Sezione che si apre e si chiude
-function Sezione({ titolo, aperta = false, children }: { titolo: string; aperta?: boolean; children: React.ReactNode }) {
-  const [vista, setVista] = useState(aperta);
-  return (
-    <View style={s.sezione}>
-      <TouchableOpacity onPress={() => setVista(!vista)} style={s.sezioneTesta} accessibilityRole="button" accessibilityState={{ expanded: vista }}>
-        <Text style={s.sezioneTitolo}>{titolo}</Text>
-        <Text style={s.sezioneTitolo}>{vista ? "−" : "+"}</Text>
-      </TouchableOpacity>
-      {vista && children}
-    </View>
-  );
-}
 
 // Pagina che spiega perché il pannello non si apre, con il pulsante per rimediare
 function Avviso({ testo, pulsante, onPress }: { testo: string; pulsante?: string; onPress?: () => void }) {
@@ -94,13 +47,22 @@ export default function Admin() {
   const { utente, caricando, signOut } = useAuth();
   const [stato, setStato] = useState<Stato>("attesa");
   const [tutti, setTutti] = useState<Modulo[]>([]);
+  const [elencoCase, setElencoCase] = useState<Casa[]>([]);
+  const [scheda, setScheda] = useState<"personaggi" | "case">("personaggi");
 
-  // Verifica l'accesso e carica personaggi, luoghi e razze
+  // Aggiorna l'elenco delle case, anche per il mondo che disegna le piante
+  function cambiaCase(nuove: Casa[]) {
+    impostaCase(nuove);
+    setElencoCase(nuove);
+  }
+
+  // Verifica l'accesso e carica personaggi, case, luoghi, razze e oggetti
   async function apri() {
     setStato("attesa");
     try {
       if (!(await sonoAdmin())) return setStato("negato");
-      const [personaggi] = await Promise.all([leggiPersonaggi(), fetchMappaFromSupabase(), fetchRazzeFromSupabase()]);
+      const [personaggi, lette] = await Promise.all([leggiPersonaggi(), leggiCase(), fetchMappaFromSupabase(), fetchRazzeFromSupabase(), fetchItemsFromSupabase()]);
+      cambiaCase(lette);
       setTutti(personaggi);
       setStato("dentro");
     } catch (e) {
@@ -126,11 +88,21 @@ export default function Admin() {
   if (stato === "negato") return <Avviso testo="Questo account non è amministratore." pulsante="Cambia account" onPress={accedi} />;
   if (stato === "errore") return <Avviso testo="Personaggi non caricati. Controlla la connessione." pulsante="Riprova" onPress={apri} />;
   if (stato === "attesa") return <View style={[s.schermo, s.centro]}><ActivityIndicator size="large" color={P.GOLD} /></View>;
-  return <Pannello tutti={tutti} setTutti={setTutti} />;
+  // Le due schede restano aperte insieme, così passando dall'una all'altra non si perde ciò che si stava scrivendo
+  return (
+    <View style={s.schermo}>
+      <View style={s.schede}>
+        <Pulsante testo="Personaggi" pieno={scheda === "personaggi"} onPress={() => setScheda("personaggi")} />
+        <Pulsante testo="Case" pieno={scheda === "case"} onPress={() => setScheda("case")} />
+      </View>
+      <View style={[{ flex: 1 }, scheda !== "personaggi" && { display: "none" }]}><Pannello tutti={tutti} setTutti={setTutti} elencoCase={elencoCase} attivo={scheda === "personaggi"} /></View>
+      <View style={[{ flex: 1 }, scheda !== "case" && { display: "none" }]}><PannelloCase elenco={elencoCase} cambiaElenco={cambiaCase} tutti={tutti} setTutti={setTutti} /></View>
+    </View>
+  );
 }
 
 // Il pannello: elenco dei personaggi, scheda da compilare e ritratto
-function Pannello({ tutti, setTutti }: { tutti: Modulo[]; setTutti: React.Dispatch<React.SetStateAction<Modulo[]>> }) {
+function Pannello({ tutti, setTutti, elencoCase, attivo }: { tutti: Modulo[]; setTutti: React.Dispatch<React.SetStateAction<Modulo[]>>; elencoCase: Casa[]; attivo: boolean }) {
   const { width } = useWindowDimensions();
   const largo = width >= 1000;
   const [modulo, setModulo] = useState<Modulo>(moduloVuoto);
@@ -162,6 +134,10 @@ function Pannello({ tutti, setTutti }: { tutti: Modulo[]; setTutti: React.Dispat
   }, [modulo.nome, modulo.ruolo, modulo.id_razza, modulo.sesso, modulo.aspetto, seme]);
   const uguale = doppione(modulo, tutti), missioni = nomeNelleMissioni(modulo.id);
   const pronto = !!modulo.nome.trim() && !!modulo.ruolo.trim() && !salvando;
+
+  // Se nella scheda Case gli si dà o toglie una casa, si vede subito anche qui
+  const salvato = tutti.find((p) => p.id === modulo.id);
+  useEffect(() => { if (salvato) setModulo((m) => (m.id === salvato.id ? { ...m, casa: salvato.casa, lavoro: salvato.lavoro, routine: m.routine.filter((q) => !q.dove || elencoCase.some((k) => k.id === q.dove)) } : m)); }, [salvato?.casa, salvato?.lavoro, elencoCase]);
 
   // Cambia uno o più campi della scheda
   function cambia(u: Partial<Modulo>) {
@@ -223,7 +199,7 @@ function Pannello({ tutti, setTutti }: { tutti: Modulo[]; setTutti: React.Dispat
   // Con Ctrl+Invio salva e passa al prossimo; avvisa se si chiude la pagina con modifiche non salvate
   useEffect(() => {
     const tasto = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
+      if (!attivo || !(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
       // Il pulsante selezionato non deve ricevere lo stesso Invio
       e.preventDefault();
       e.stopPropagation();
@@ -297,6 +273,7 @@ function Pannello({ tutti, setTutti }: { tutti: Modulo[]; setTutti: React.Dispat
         <input type="checkbox" checked={modulo.visibile} onChange={(e) => cambia({ visibile: e.target.checked })} style={{ width: 20, height: 20, accentColor: P.GOLD }} />
         Visibile nel gioco
       </label>
+      <RoutineNpc modulo={modulo} cambia={cambia} elencoCase={elencoCase} />
       <Sezione titolo="Livello e statistiche">
         <div style={css.campi}>
           <Campo nome="Classe" valore={modulo.classe} onCambia={(classe) => cambia({ classe })} />
@@ -342,41 +319,3 @@ function Pannello({ tutti, setTutti }: { tutti: Modulo[]; setTutti: React.Dispat
     </View>
   );
 }
-
-// Stili dei campi HTML, che non passano da StyleSheet
-const css: Record<string, React.CSSProperties> = {
-  campi:     { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 150px), 1fr))", gap: 12 },
-  etichetta: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0, color: TENUE, fontSize: 13, fontFamily: "system-ui, sans-serif" },
-  campo:     { boxSizing: "border-box", width: "100%", minHeight: 40, padding: "8px 10px", borderRadius: 6, border: "1px solid #4A4236", background: "#141217", color: P.TEXT, fontSize: 16, fontFamily: "inherit", colorScheme: "dark", resize: "vertical" },
-  spunta:    { display: "flex", alignItems: "center", gap: 8, minHeight: 40, color: P.TEXT, fontSize: 15, fontFamily: "system-ui, sans-serif", cursor: "pointer" },
-};
-
-const s = StyleSheet.create({
-  schermo:       { flex: 1, backgroundColor: P.BG },
-  centro:        { alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
-  titolo:        { color: P.GOLD_LT, fontSize: 18, fontWeight: "700", flexShrink: 1 },
-  testo:         { color: P.TEXT, fontSize: 14 },
-  nota:          { color: TENUE, fontSize: 13 },
-  errore:        { color: "#F08A7E", fontSize: 14 },
-  esito:         { paddingHorizontal: 16, paddingVertical: 8, fontSize: 14 },
-  barra:         { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: P.BORDER, backgroundColor: P.PANEL },
-  corpo:         { flex: 1, flexDirection: "row", minHeight: 0 },
-  colonna:       { flex: 1, padding: 16, gap: 10 },
-  lato:          { flexGrow: 0, flexShrink: 0, flexBasis: 300, borderRightWidth: 1, borderRightColor: P.BORDER },
-  contenuto:     { padding: 16, gap: 20, paddingBottom: 60 },
-  affiancati:    { flexDirection: "row", gap: 28, maxWidth: 1200 },
-  gruppo:        { gap: 14 },
-  cornice:       { alignItems: "center", paddingVertical: 10, borderRadius: 8, backgroundColor: "#141217" },
-  pulsante:      { minHeight: 40, paddingHorizontal: 14, alignItems: "center", justifyContent: "center", borderRadius: 6, borderWidth: 1, borderColor: P.GOLD },
-  pieno:         { backgroundColor: P.GOLD },
-  pulsanteTesto: { color: P.GOLD_LT, fontSize: 14, fontWeight: "700" },
-  voce:          { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 6, gap: 2 },
-  voceAperta:    { backgroundColor: "rgba(201,168,76,0.14)" },
-  voceNome:      { color: P.TEXT, fontSize: 15, fontWeight: "600" },
-  servizi:       { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  servizio:      { minHeight: 34, paddingHorizontal: 12, justifyContent: "center", borderRadius: 17, borderWidth: 1, borderColor: "#4A4236" },
-  servizioAttivo: { borderColor: P.GOLD_LT, backgroundColor: "rgba(201,168,76,0.14)" },
-  sezione:       { gap: 12, borderTopWidth: 1, borderTopColor: P.BORDER },
-  sezioneTesta:  { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 44 },
-  sezioneTitolo: { color: P.GOLD_LT, fontSize: 15, fontWeight: "700" },
-});

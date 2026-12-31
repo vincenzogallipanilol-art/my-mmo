@@ -26,6 +26,7 @@ import { ITEMS, RARITA_COLOR, fetchItemsFromSupabase, getIconaItem } from "@/lib
 import { PASSI_PER_TIRO, tiraDrop, type Drop } from "@/lib/data/drop";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { aggiungiItem, calcolaPercVitale, calcolaStatTotali, checkLevelUp } from "@/components/Condivisi/Formulario";
+import { fetchCaseFromSupabase } from "@/lib/data/Case";
 import { fetchNpcsFromSupabase } from "@/lib/data/Npc";
 import { QUESTS, fetchQuestsFromSupabase } from "@/lib/data/Quest";
 import { adattaQuest } from "@/lib/data/accoglienza";
@@ -49,7 +50,7 @@ import type { Rotta } from "@/lib/game/rotta";
 
 const ATTESA_SALVATAGGIO = 1500; // millisecondi: i drop si salvano a gruppi, non uno per uno
 const ATTESA_POSIZIONE = 15000;  // millisecondi tra un salvataggio e l'altro della posizione, mentre si cammina
-const TAPPE = 5;                 // passi del caricamento: quattro raccolte di dati e il primo disegno del mondo
+const TAPPE = 6;                 // passi del caricamento: cinque raccolte di dati e il primo disegno del mondo
 const BUIO = 380, VIAGGIO = 1300; // millisecondi per oscurare lo schermo e di viaggio in carovana o in galleria
 const MAX_STENDARDI = 3;         // stendardi in attesa: oltre si tengono i più recenti
 const EXP_TRAVERSATA = 25, EXP_LIVELLO = 3; // exp per chi attraversa una galleria da una parte all'altra, una volta al giorno: base e per livello
@@ -117,6 +118,7 @@ export default function Home() {
         fetchItemsFromSupabase(),
         fetchMappaFromSupabase(),
         fetchNpcsFromSupabase(),
+        fetchCaseFromSupabase(),
         fetchQuestsFromSupabase(),
       ].map((raccolta) => raccolta.then(() => setTappe((n) => n + 1))));
       setItemsLoaded(true);

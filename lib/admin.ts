@@ -1,10 +1,12 @@
 import { Platform } from "react-native";
 import { leggiRaccolta, supabase } from "./supabase";
 import type { Aspetto } from "./data/aspetto";
+import { leggiCasa, type Casa } from "./data/Case";
 import { GIA_PRESENTI, SOLO_QUEST } from "./data/personaggiQuest";
+import type { Passo } from "./game/routine";
 
 // ─────────────────────────────────────────────────────────────
-// ADMIN — lettura e salvataggio dei personaggi dal pannello admin
+// ADMIN — lettura e salvataggio di personaggi e case dal pannello admin
 // ─────────────────────────────────────────────────────────────
 
 // Parte della scheda che i giocatori non possono leggere
@@ -13,7 +15,7 @@ export type CampoRiservato = (typeof CAMPI_RISERVATI)[number];
 
 export const STATISTICHE = ["HP", "VIG", "MNA", "FOR", "INT", "VEL", "COS", "LUK"] as const;
 
-// Scheda come si scrive nel modulo: tutto testo, tranne servizi, visibilità e aspetto
+// Scheda come si scrive nel modulo: tutto testo, tranne elenchi, visibilità e aspetto
 export type Modulo = {
   id: string | null; // null = personaggio nuovo
   nome: string; titolo: string; ruolo: string; id_razza: string; sesso: string;
@@ -21,6 +23,9 @@ export type Modulo = {
   orario_attivita: string; budget_oro: string; descrizione_social: string; visibile: boolean;
   classe: string; livello: string; rarita: string; statistiche: Record<string, string>;
   aspetto: Aspetto | null; // null = aspetto generico
+  casa: string; lavoro: string; gesto: string; // id della casa in cui abita e di quella in cui lavora, cosa fa mentre lavora
+  routine: Passo[];                            // vuota = giornata tipica del mestiere
+  vende: string[]; compra: string[];           // id degli oggetti, categorie
   riservati: Record<CampoRiservato, string>;
 };
 
@@ -62,17 +67,19 @@ export function moduloVuoto(tieni: Partial<Modulo> = {}): Modulo {
     id: null, nome: "", titolo: "", ruolo: "", id_razza: "Razza_01", sesso: "", id_luogo_attuale: "Loc_0002", id_fazione: "",
     tipo_interazione: "", servizi: [], orario_attivita: "", budget_oro: "", descrizione_social: "", visibile: true,
     classe: "", livello: "", rarita: "", statistiche: {}, aspetto: null,
+    casa: "", lavoro: "", gesto: "", routine: [], vende: [], compra: [],
     riservati: Object.fromEntries(CAMPI_RISERVATI.map((c) => [c, ""])) as Modulo["riservati"], ...tieni,
   };
 }
 
 // Trasforma una riga del database in modulo
 function inModulo(id: string, d: Record<string, any>, r: Record<string, any>): Modulo {
-  const campi = ["nome", "titolo", "ruolo", "id_razza", "sesso", "id_luogo_attuale", "id_fazione", "tipo_interazione", "orario_attivita", "budget_oro", "descrizione_social", "classe", "livello", "rarita"];
+  const campi = ["nome", "titolo", "ruolo", "id_razza", "sesso", "id_luogo_attuale", "id_fazione", "tipo_interazione", "orario_attivita", "budget_oro", "descrizione_social", "classe", "livello", "rarita", "casa", "lavoro", "gesto"], elenco = (v: unknown) => (Array.isArray(v) ? v : []);
   return moduloVuoto({
     id, ...Object.fromEntries(campi.map((c) => [c, testo(d[c])])),
     servizi: testo(d.lista_servizi).split(",").map((x) => x.trim()).filter(Boolean),
     visibile: d.visibile !== false, aspetto: d.aspetto ?? null,
+    routine: elenco(d.routine), vende: elenco(d.vende), compra: elenco(d.compra),
     statistiche: Object.fromEntries(Object.entries(d.statistiche ?? {}).map(([k, v]) => [k, testo(v)])),
     riservati: Object.fromEntries(CAMPI_RISERVATI.map((c) => [c, testo(r[c])])) as Modulo["riservati"],
   });
@@ -101,6 +108,24 @@ export async function salvaPersonaggioNpc(m: Modulo): Promise<string> {
   const { data, error } = await supabase.rpc("mmo_salva_npc", { p_id: id, p_dati: dati, p_scheda: scheda });
   if (error) throw error;
   return data as string;
+}
+
+// Legge tutte le case del pannello
+export async function leggiCase(): Promise<Casa[]> {
+  return (await leggiRaccolta("Case")).flatMap((r) => leggiCasa(r.id, r.dati) ?? []);
+}
+
+// Salva una casa nuova (id nullo) o modificata e restituisce il suo id
+export async function salvaCasa(id: string | null, casa: Omit<Casa, "id">): Promise<string> {
+  const { data, error } = await supabase.rpc("mmo_salva_casa", { p_id: id, p_dati: { ...casa, nome: casa.nome.trim() } });
+  if (error) throw error;
+  return data as string;
+}
+
+// Elimina una casa; il database la toglie anche a chi ci abitava o ci lavorava
+export async function eliminaCasa(id: string): Promise<void> {
+  const { error } = await supabase.rpc("mmo_elimina_casa", { p_id: id });
+  if (error) throw error;
 }
 
 // Trova il nome con cui le missioni chiamano un personaggio, se lo usano
