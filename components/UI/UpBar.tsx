@@ -8,7 +8,7 @@ import { norm, useOrizzontale } from "@/src/schermo";
 
 const { GOLD_LT, ROSSO, ROSSO_LT } = P;
 
-// Barre verticali di vita, vigore e mana, una accanto all'altra; lasciano passare il tocco
+// Provette di vita, vigore e mana, una sotto l'altra sul bordo sinistro; lasciano passare il tocco
 export function BarreVitali({ personaggio, statTotali, hpPerc, vigPerc, manaPerc }: any) {
   return (
     <View style={styles.barre} pointerEvents="none">
@@ -32,7 +32,7 @@ export function UpBar({ personaggio }: any) {
 }
 
 const styles = StyleSheet.create({
-  barre: { flexDirection: 'row', gap: norm(2) },
+  barre: { gap: norm(4) },
   valuteOrizzontale: { top: norm(8), right: LARGHEZZA_BUSSOLA + norm(18) },
   valute: { position: 'absolute', zIndex: 10, top: ALTEZZA_BUSSOLA + norm(14), right: norm(10), gap: norm(5), alignItems: 'flex-end' },
 });

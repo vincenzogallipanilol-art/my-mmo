@@ -8,12 +8,12 @@ function conPunti(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ".");
 }
 
-// Una valuta: solo icona e quantità; il nome lo leggono i lettori di schermo
+// Una valuta: quantità e icona a destra; il nome lo leggono i lettori di schermo
 export function ValutaBox({ valuta, val, color }: { valuta: Valuta; val: number; color: string }) {
   return (
     <View style={vb.wrap} accessible accessibilityLabel={`${valuta}: ${val}`}>
-      <IconaValuta valuta={valuta} lato={norm(16)} />
       <Text style={[vb.val, { color }]}>{conPunti(val)}</Text>
+      <IconaValuta valuta={valuta} lato={norm(16)} />
     </View>
   );
 }

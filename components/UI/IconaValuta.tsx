@@ -1,9 +1,9 @@
 import React from "react";
-import Svg, { Path } from "react-native-svg";
+import { IconaPixel } from "@/components/UI/IconaPixel";
 
 export type Valuta = "argento" | "oro" | "diamanti";
 
-// Disegni a quadretti, come il mondo di gioco: ogni lettera è un colore della tavolozza, il punto è vuoto
+// Disegni a quadretti: contorno, luce, colore e ombra
 const MONETA = [
   "...oooooo...",
   "..ollllllo..",
@@ -38,17 +38,7 @@ const COLORI: Record<Valuta, Record<string, string>> = {
   diamanti: { o: "#0C4260", l: "#E6FCFF", m: "#62DCFA", d: "#2596D1" },
 };
 
-// Unisce i quadretti dello stesso colore in un solo tracciato
-function tracciato(disegno: string[], colore: string): string {
-  return disegno.flatMap((riga, y) => [...riga].map((c, x) => (c === colore ? `M${x} ${y}h1v1h-1z` : ""))).join("");
-}
-
 // Icona di una valuta: moneta d'argento, moneta d'oro o diamante
 export function IconaValuta({ valuta, lato }: { valuta: Valuta; lato: number }) {
-  const disegno = valuta === "diamanti" ? GEMMA : MONETA;
-  return (
-    <Svg width={lato} height={lato} viewBox="0 0 12 12">
-      {Object.entries(COLORI[valuta]).map(([k, colore]) => <Path key={k} d={tracciato(disegno, k)} fill={colore} {...({ shapeRendering: "crispEdges" } as object)} />)}
-    </Svg>
-  );
+  return <IconaPixel disegno={valuta === "diamanti" ? GEMMA : MONETA} colori={COLORI[valuta]} lato={lato} />;
 }

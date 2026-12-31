@@ -354,7 +354,7 @@ export default function Home() {
       <UpBar personaggio={{ ...p, argento: (p.argento ?? 0) + raccolto.argento, oro: (p.oro ?? 0) + raccolto.oro }} />
       </View>
 
-      {/* In alto a sinistra: missione o meta, sotto le barre vitali e accanto quello che si trova */}
+      {/* In alto a sinistra: missione o meta, sotto le barre vitali in colonna e accanto quello che si trova */}
       <View style={[s.informazioni, { top: sottoBarra }, foto && s.nascosto]} pointerEvents="box-none">
         <View style={s.colonna} pointerEvents="box-none">
           {obiettivo && <Tracciatore obiettivo={obiettivo} rotta={rottaRef} guida={guida} cambiaGuida={() => setGuida(!guida)}
