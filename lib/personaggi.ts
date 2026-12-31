@@ -55,7 +55,10 @@ export type Personaggio = {
   npc_parlati: string[];
   gilda_id: string | null;
   farming_attivo: { materiale_id: string; started_at: number; durata_minuti: number } | null;
-  lavoro_attivo:  { lavoro_id:    string; started_at: number; durata_minuti: number } | null;
+  lavoro_attivo:  Turno | null;            // turno lungo in corso
+  lavoro_breve?:  Turno | null;            // turno breve in corso
+  mestieri?:      Record<string, number>;  // turni completati per ogni lavoro: danno il grado
+  incarichi_lavoro?: IncarichiLavoro;      // incarichi del giorno delle bacheche
   torneo_attivo:  {
     tier_id:          string;
     round_corrente:   number;
@@ -95,6 +98,13 @@ export type Personaggio = {
   mpMax?: number;
   equipaggiamento?: EquipSlots;
 };
+
+// Turno di lavoro preso a una bacheca (lib/data/lavori.ts)
+export type Turno = { lavoro_id: string; started_at: number; durata_minuti: number; citta?: string };
+
+// Quello che si è fatto oggi per ogni città; "riscossi" sono i numeri degli incarichi già pagati
+export type ContoCitta = { turni: Record<string, number>; prove: number; riscossi: number[] };
+export type IncarichiLavoro = { giorno: string; citta: Record<string, ContoCitta> };
 
 export type Investimento = {
   id: string;
