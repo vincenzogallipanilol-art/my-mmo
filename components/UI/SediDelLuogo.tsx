@@ -6,9 +6,10 @@ import { ATTIVITA, SEDI_PER_GRANDEZZA } from "@/lib/data/attivita";
 import { INSEDIAMENTI, UNITA } from "@/lib/game/rilievo";
 import { ICONE_LUOGHI } from "@/lib/data/iconeMappa";
 
-// Elenca gli edifici delle attività di un insediamento, con le stesse icone del radar; x e y sono in unità della mappa
-export function SediDelLuogo({ nome, x, y }: { nome: string; x: number; y: number }) {
-  const e = INSEDIAMENTI.find((q) => q.nome === nome && Math.hypot(q.x / UNITA - x, q.y / UNITA - y) < 3);
+// Elenca gli edifici delle attività di un insediamento, con le stesse icone del radar; x e y sono in unità della mappa,
+// senza x e y si cerca la capitale con quel nome
+export function SediDelLuogo({ nome, x, y }: { nome: string; x?: number; y?: number }) {
+  const e = INSEDIAMENTI.find((q) => q.nome === nome && (x === undefined || y === undefined ? q.grandezza === 2 : Math.hypot(q.x / UNITA - x, q.y / UNITA - y) < 3));
   if (!e) return null;
   return (
     <View style={s.righe}>

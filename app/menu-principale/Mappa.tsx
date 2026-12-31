@@ -465,6 +465,7 @@ function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasp
           </View>
         )}
         {!speciale && <Riga nome="Capitale" valore={regione.capitale} />}
+        {!speciale && <SediDelLuogo nome={regione.capitale} />}
         {!speciale && (
           <View style={s.riga}>
             <Text style={s.rigaNome}>Luoghi visitati</Text>
