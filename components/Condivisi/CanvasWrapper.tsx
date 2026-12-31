@@ -3,6 +3,7 @@ import { Platform, Pressable, Text, View, StyleSheet, PanResponder, Animated } f
 import { Ionicons } from '@expo/vector-icons';
 import { P } from "@/src/theme";
 import type { Aspetto, Specie } from '../../lib/data/aspetto';
+import { compagniVisibili } from '../../lib/game/compagni';
 import { creaEroe } from '../../lib/game/eroe';
 import { GameEngine, TILE_SIZE, type Soggetto } from '../../lib/game/engine';
 import { creaVista, type Vista } from '../../lib/game/vista';
@@ -290,7 +291,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       // Dal cerchio di pietre lo sguardo si allarga, resta e poi torna
       const visto = panoramaRef.current ? (ora - panoramaRef.current) / DURATA_PANORAMA : 1, largo = visto >= 0 && visto < 1 ? Math.min(1, visto * 5, (1 - visto) * 5) : 0;
       const panorama = 1 + (ZOOM_PANORAMA - 1) * largo * largo * (3 - 2 * largo);
-      vista?.disegna(ora, qui, figure, dipingi, { zoom: posa?.zoom ?? panorama, alto: eroe.z, scia, segnale: meta && { x: meta.x * TILE_SIZE, y: meta.y * TILE_SIZE + eroe.height / 2 } });
+      const compagni = compagniVisibili(ora, io, eroe.height / 2); // gli altri giocatori
+      vista?.disegna(ora, qui, figure, dipingi, { compagni, zoom: posa?.zoom ?? panorama, alto: eroe.z, scia, segnale: meta && { x: meta.x * TILE_SIZE, y: meta.y * TILE_SIZE + eroe.height / 2 } });
       if (scattoRef.current) { scattoRef.current(fotografa(1)); scattoRef.current = null; }
       if (posa) return;
       if (!disegnato) { disegnato = true; onPronto?.(); }
@@ -305,9 +307,9 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       engine.daiTregua();
       eroe.vx = eroe.vy = 0;
       const piena = fotografa();
-      vista?.disegna(ora, qui, figure.filter((f) => f !== soggetto), null);
+      vista?.disegna(ora, qui, figure.filter((f) => f !== soggetto), null, { compagni });
       const vuota = fotografa();
-      vista?.disegna(ora, qui, figure, (ctx, x, piedi, acqua) => eroeRef.current?.disegna(ctx, x, piedi, { ...stato, acqua }));
+      vista?.disegna(ora, qui, figure, (ctx, x, piedi, acqua) => eroeRef.current?.disegna(ctx, x, piedi, { ...stato, acqua }), { compagni });
       onIncontroRef.current?.(soggetto, { piena, vuota });
     };
     fotogramma = requestAnimationFrame(render);
