@@ -122,11 +122,12 @@ export class Player {
     const { vx, vy } = this, daX = this.x, daY = this.y;
     if (vx) { if (libero(this.x + vx, this.y)) this.x += vx; else this.vx = 0; }
     if (vy) { if (libero(this.x, this.y + vy)) this.y += vy; else this.vy = 0; }
+    // Se il varco sta dalla parte opposta smette di spingere contro lo spigolo, altrimenti resterebbe lì in bilico.
     // Un asse è bloccato e sull'altro non ci si muove abbastanza: cerca il varco più vicino, prima dal lato verso cui si va
     const passo = Math.hypot(vx, vy) * FIANCO;
     if (passo < 0.2) return;
-    if (this.vx !== vx && Math.abs(this.y - daY) < passo) this.aggira(Math.sign(vy) || 1, passo, (l) => libero(daX + vx, this.y + l), (l) => (libero(this.x, this.y + l) ? ((this.y += l), true) : false));
-    if (this.vy !== vy && Math.abs(this.x - daX) < passo) this.aggira(Math.sign(vx) || 1, passo, (l) => libero(this.x + l, daY + vy), (l) => (libero(this.x + l, this.y) ? ((this.x += l), true) : false));
+    if (this.vx !== vx && Math.abs(this.y - daY) < passo) this.aggira(Math.sign(vy) || 1, passo, (l) => libero(daX + vx, this.y + l), (l) => (libero(this.x, this.y + l) ? ((this.y += l), l * vy < 0 && (this.vy = 0), true) : false));
+    if (this.vy !== vy && Math.abs(this.x - daX) < passo) this.aggira(Math.sign(vx) || 1, passo, (l) => libero(this.x + l, daY + vy), (l) => (libero(this.x + l, this.y) ? ((this.x += l), l * vx < 0 && (this.vx = 0), true) : false));
   }
 
   // Scivola di lato di un passo se poco più in là, da una parte o dall'altra, la via è libera

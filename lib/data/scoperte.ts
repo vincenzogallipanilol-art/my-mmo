@@ -12,6 +12,13 @@ export type SceltaEvento = { testo: string; costo?: number; prova?: Prova; bene:
 // "figura" segue l'ordine dei disegni in lib/game/arredi.ts: falò, carro rotto, altare, forziere maledetto
 export type Evento = { nome: string; racconto: string; scelte: SceltaEvento[] };
 
+// Nomi delle gallerie
+export const NOMI_GALLERIE = [
+  "Galleria dei Sussurri", "Galleria di Vecchio Ferro", "Galleria delle Ossa", "Cunicolo del Corvo", "Galleria dell'Eco", "Passaggio dei Contrabbandieri", "Galleria di Mezzanotte", "Gola di Pietra Nera",
+  "Galleria del Minatore Perduto", "Cunicolo delle Lanterne", "Galleria dei Tre Respiri", "Ventre di Hurm", "Galleria del Re Sepolto", "Cunicolo Storto", "Galleria della Goccia", "Passaggio di Saur",
+];
+
+// Nomi delle rovine
 export const NOMI_ROVINE = [
   "Rovine di Vel-Ashar", "Colonne del Giuramento", "Tempio Spezzato", "Resti di Ormund", "Portico dei Senza Nome", "Bastione Caduto", "Arco di Thessara",
   "Casa delle Dodici Stelle", "Torre Muta", "Soglia di Kaelum", "Rovine del Re Cieco", "Cripta all'Aperto", "Sala del Vento", "Mura di Issen", "Osservatorio Perduto", "Pietre di Morwen", "Chiostro della Cenere",

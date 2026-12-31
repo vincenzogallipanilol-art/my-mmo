@@ -13,6 +13,7 @@ import type { Obiettivo } from '../../lib/logic/traccia';
 import { GRANA } from '../../lib/game/mondo';
 import { ascoltaDa, avviaSuoni } from '../../lib/game/suoni';
 import type { Scoperta } from '../../lib/game/scoperte';
+import { lasciaSotterraneo, sotterraneo } from '../../lib/game/sotterraneo';
 
 const { GOLD } = P;
 
@@ -31,12 +32,12 @@ const RIDUCI_FOTO = 0.6;        // misura della fotografia del mondo usata come 
 // Simbolo e verbo del pulsante per ogni scoperta
 const GESTI: Record<Scoperta['tipo'], [React.ComponentProps<typeof Ionicons>['name'], string]> = {
   rovina: ['search', 'Esplora'], cassa: ['lock-open', 'Apri'], tesoro: ['hand-left', 'Raccogli'], viandante: ['chatbubble-ellipses', 'Parla con'], evento: ['sparkles', 'Avvicinati a'], panorama: ['eye', 'Entra nel'],
-  cartello: ['navigate', 'Leggi il'], carovana: ['bus', 'Sali sulla'], galleria: ['enter', 'Entra nella'], ponte: ['hammer', 'Ripara il'], rifugio: ['bed', 'Entra nel'],
+  cartello: ['navigate', 'Leggi il'], carovana: ['bus', 'Sali sulla'], galleria: ['enter', 'Entra nella'], ponte: ['hammer', 'Ripara il'], rifugio: ['bed', 'Entra nel'], uscita: ['sunny', 'Torna in superficie:'],
 };
 
 type Punto = { x: number; y: number }; // in caselle del mondo
 // Azioni che le altre schermate possono chiedere al mondo
-export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void; teletrasporta: (p: Punto) => void;
+export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void; teletrasporta: (p: Punto) => void; entra: (galleria: Scoperta, livello: number) => void;
   emote: (id: string) => void; gira: (gradi: number) => void; panorama: () => void; scatta: () => Promise<string> };
 // Modalità foto: la visuale si avvicina e il mondo smette di muoversi, tranne l'eroe
 export type Posa = { zoom: number };
@@ -66,6 +67,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   const [corre, setCorre] = useState(false);                   // stesso valore, per colorare la leva
   const saltaRef = useRef(false);                              // salto chiesto: parte al prossimo aggiornamento
   const panoramaRef = useRef(0);                               // momento in cui è cominciato lo sguardo dall'alto
+  const [buio, setBuio] = useState(false);                     // dentro una galleria la luce arriva solo attorno all'eroe
   const campoRef = useRef<View>(null);                          // zona del mondo che si può toccare
   const [campo, setCampo] = useState({ larghezza: 0, altezza: 0 });
   const [leva, setLeva] = useState<{ x: number; y: number; attiva: boolean } | null>(null); // dov'è, o dov'era, la leva nel mondo
@@ -162,6 +164,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   useEffect(() => {
     const canvas = canvasRef.current;
     if (Platform.OS !== 'web' || !canvas) { onPronto?.(); return; }
+    lasciaSotterraneo(); // si ricomincia sempre in superficie
     let disegnato = false; // diventa vero al primo fotogramma: da lì il mondo si può mostrare
     const engine = new GameEngine(partenza), eroe = engine.player;
     let vista: Vista | null = creaVista(canvas);
@@ -198,12 +201,13 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       }
     };
 
-    // Comunica ogni tanto dove si trova l'eroe
+    // Comunica ogni tanto dove si trova l'eroe; dentro una galleria vale la bocca da cui è entrato
     const avvisa = (ora: number) => {
       if (ora - avvisato < AVVISO_POSIZIONE) return;
       avvisato = ora;
-      ascoltaDa(eroe.x / TILE_SIZE, eroe.y / TILE_SIZE);
-      onPosizioneRef.current({ x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE });
+      const sotto = sotterraneo(), dove = sotto ? sotto.bocche[sotto.da] : { x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE };
+      ascoltaDa(dove.x, dove.y);
+      onPosizioneRef.current(dove);
     };
 
     // Copia il mondo disegnato in un'immagine, più piccola o a grandezza piena
@@ -232,7 +236,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       setVicino(s);
     };
 
-    if (comandi) comandi.current = { togli: (s) => engine.togli(s), allontana: (s) => engine.allontana(s), teletrasporta: (p) => { engine.porta(p); prima = { x: eroe.x, y: eroe.y }; avvisato = 0; },
+    if (comandi) comandi.current = { togli: (s) => engine.togli(s), allontana: (s) => engine.allontana(s), teletrasporta: (p) => { engine.esci(); setBuio(false); engine.porta(p); prima = { x: eroe.x, y: eroe.y }; avvisato = 0; },
+      entra: (galleria, livello) => { engine.entra(galleria, livello); setBuio(true); prima = { x: eroe.x, y: eroe.y }; avvisato = 0; },
       emote: (id) => { emoteRef.current = { id, da: performance.now() }; },
       panorama: () => { panoramaRef.current = performance.now(); },
       gira: (gradi) => { const a = Math.atan2(eroe.dirY, eroe.dirX) - (gradi * Math.PI) / 180; eroe.dirX = Math.cos(a); eroe.dirY = Math.sin(a); },
@@ -256,7 +261,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       const qui = { x: prima.x + (eroe.x - prima.x) * k, y: prima.y + (eroe.y - prima.y) * k + eroe.height / 2 };
       const figure = [...engine.abitanti, ...engine.enemies];
 
-      const io = { x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE }, meta = guida && !posa ? rotta.current.meta ?? null : null;
+      const io = { x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE }, sotto = sotterraneo(), meta = !guida || posa ? null : sotto ? sotto.uscite[1 - sotto.da] : rotta.current.meta ?? null; // sotto terra la freccia porta all'altra uscita
       const lontano = !!meta && Math.hypot(meta.x - io.x, meta.y - io.y) > ARRIVATO;
       const strada = meta && lontano ? segui(io, meta) : null;
 
@@ -321,6 +326,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   return (
     <View style={styles.mondo}>
       <canvas id="gameCanvas" ref={canvasRef} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }} />
+
+      {buio && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundImage: 'radial-gradient(circle at 50% 56%, rgba(4,4,10,0) 18%, rgba(4,4,10,0.45) 48%, rgba(4,4,10,0.86) 92%)' } as object]} />}
 
       {/* Zona da toccare: grande quanto il mondo, la leva compare sotto il dito */}
       <View

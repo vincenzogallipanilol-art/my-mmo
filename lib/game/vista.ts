@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { NPC, npcPng, type Figura } from "./abitanti";
-import { altezza } from "./altezze";
+import { altezza as altezzaMondo } from "./altezze";
 import { CASELLA_PX, GRANA, immersione, ZONA, zona, type Oggetto } from "./mondo";
 import { TERRA as TERRA_CREATURA } from "./creature";
 import { CREATURA } from "./enemy";
@@ -15,6 +15,7 @@ import { colore, grana, macchie } from "./natura";
 import { nemicoPng } from "./nemici";
 import { creaPittore, type Posto } from "./pittore";
 import { statoPonti } from "./rilievo";
+import { sotterraneo, statoSotto } from "./sotterraneo";
 import { disegnaRiquadro, RIQUADRO } from "./terreno";
 
 const CASELLE_VISIBILI = 11;  // caselle sul lato corto dello schermo con la vecchia visuale
@@ -29,10 +30,10 @@ const POSTI_NPC = 34, NPC_W = 84, NPC_H = 120; // NPC tenuti insieme sul foglio 
 
 // Quanto ogni pianta si piega al vento e quanto frusciano le foglie, in pixel; ciò che manca sta fermo
 const MOSSO: { [t in Tipo]?: [number, number] } = {
-  albero: [5, 0.8], cespuglio: [2.2, 0.7], felce: [3, 0.5], erba: [5, 0], fiori: [3, 0], canne: [6, 0],
+  torcia: [0, 1.1], albero: [5, 0.8], cespuglio: [2.2, 0.7], felce: [3, 0.5], erba: [5, 0], fiori: [3, 0], canne: [6, 0],
 };
 // Chi è alto e può nascondere l'eroe: quando lo copre diventa trasparente
-const ALTI = new Set<Tipo>(["albero", "casa", "torre", "mura", "castello", "tempio", "bancarella", "rovina", "galleria", "carro", "rifugio", "monumento"]);
+const ALTI = new Set<Tipo>(["albero", "casa", "torre", "mura", "castello", "tempio", "bancarella", "rovina", "galleria", "carro", "rifugio", "monumento", "pilastro", "puntello"]);
 const ATTORNO_PONTE = 40 * CASELLA_PX;     // suolo da ridisegnare quando un ponte viene riparato
 const MARGINE = 300, MARGINE_SOTTO = 660;  // quanto sporgono le figure più grandi, in pixel disegnati
 const SOPRA = 34;                          // di quanto viene avanti, nell'ordine di disegno, chi è sollevato da terra
@@ -69,7 +70,11 @@ const DISEGNI: { [n: string]: string[][] } = {
   fumo: [["", "#c8c8c4", "#d8d8d2", ""], ["#b4b4b4", "#d0d0cc", "#e2e2dc", "#c8c8c4"], ["#a4a4a8", "#bcbcbc", "#d0d0cc", "#b4b4b4"], ["", "#a4a4a8", "#b4b4b4", ""]],
 };
 
+const SOTTOTERRA: Aria = { velo: [0.03, 0.03, 0.05], particella: "polline", quante: 0.35 };
+
 type Eroe = { x: number; y: number };
+// Altezza del terreno in un punto, in caselle; dentro le gallerie è tutto in piano
+const altezza = (x: number, y: number) => (sotterraneo() ? 0 : altezzaMondo(x, y));
 // Aggiunte al disegno: "zoom" avvicina la visuale, "segnale" è la meta da indicare (in unità del mondo), "scia" il disegno lasciato camminando, "alto" quanto l'eroe è sollevato da terra
 export type Aggiunte = { alto?: number; zoom?: number; segnale?: Eroe | null; scia?: string[][] | null };
 export type Vista = NonNullable<ReturnType<typeof creaVista>>;
@@ -256,7 +261,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
     }
   };
 
-  let velo = [0, 0, 0], ponti = statoPonti.versione;
+  let velo = [0, 0, 0], ponti = statoPonti.versione, sotto = statoSotto.versione;
 
   // Disegna un fotogramma; eroe è il punto dei suoi piedi in unità del mondo, disegnaEroe lo dipinge sulla tela sapendo quanto è immerso; senza, l'eroe non compare
   function disegna(ora: number, eroe: Eroe, enemies: Figura[], disegnaEroe: ((ctx: CanvasRenderingContext2D, x: number, piedi: number, acqua: number) => void) | null, aggiunte: Aggiunte = {}) {
@@ -268,6 +273,11 @@ export function creaVista(canvas: HTMLCanvasElement) {
     const zoom = (Math.abs(intero / ideale - 1) < 0.25 ? intero : ideale) / PIU_LONTANO * (aggiunte.zoom ?? 1), t = ora / 1000;
     const X = eroe.x * GRANA, Y = eroe.y * GRANA, v = p.vista(zoom, w, h), [scende, sale] = dislivelli(X, Y, v.lato, v.alto, v.basso);
     v.alto += scende; v.basso += sale;
+    // Entrando o uscendo da una galleria cambia tutto: suolo, figure e luce
+    if (sotto !== statoSotto.versione) {
+      sotto = statoSotto.versione; lavoro = null; avviato = false; zonaPreparata = ""; velo = [0, 0, 0]; onde = []; gocce = []; scia = [];
+      p.scorda(-Infinity, -Infinity, Infinity, Infinity);
+    }
     // Un ponte appena riparato cambia il suolo attorno
     if (ponti !== statoPonti.versione) {
       ponti = statoPonti.versione; lavoro = null;
@@ -299,7 +309,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
     while (daPreparare.length) { const o = daPreparare.pop()!; if (!posti.has(o.tipo + o.variante)) { prendi(o.tipo, o.variante); break; } }
 
     // La foschia prende piano il colore del territorio
-    const aria = ARIA[zona(Math.floor(X / ZONA_PX), Math.floor(Y / ZONA_PX)).bioma];
+    const aria = sotterraneo() ? SOTTOTERRA : ARIA[zona(Math.floor(X / ZONA_PX), Math.floor(Y / ZONA_PX)).bioma];
     velo = velo.map((q, i) => (q ? q + (aria.velo[i] - q) * 0.01 : aria.velo[i]));
 
     p.inizia(X, Y, zoom, t % 6283, velo);
