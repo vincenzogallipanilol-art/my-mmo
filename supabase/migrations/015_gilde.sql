@@ -46,7 +46,7 @@ begin
   if v_dati->>'gilda_id' is null then raise exception 'Nessuna gilda'; end if;
   if v_testo = '' then raise exception 'Messaggio vuoto'; end if;
   -- Un messaggio alla volta per account, anche se ne arrivano molti insieme
-  perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 13));
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 15));
   if exists (
     select 1 from public.mmo_gilda_chat c join public.mmo_personaggi p on p.id = c.pg_id
      where p.uid = v_uid and c.creato_il > now() - interval '2 seconds'

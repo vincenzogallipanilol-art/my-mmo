@@ -1,7 +1,7 @@
 import { supabase } from "./supabase";
 
 // ─────────────────────────────────────────────────────────────
-// GILDA ONLINE — elenco dei membri veri e chat riservata a chi è iscritto (migrazione 013)
+// GILDA ONLINE — elenco dei membri veri e chat riservata a chi è iscritto (migrazione 015)
 // ─────────────────────────────────────────────────────────────
 
 export type Membro = { id: string; nome: string; livello: number; id_razza: string; nome_razza: string; rep: number; storia: number; online: boolean };
