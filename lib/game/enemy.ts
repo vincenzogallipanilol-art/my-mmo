@@ -1,10 +1,12 @@
+import { getCreaturaByNome } from '../data/Creature';
 import { passoInAcqua, TILE_SIZE } from './mondo';
 
-export const CREATURA = 'creatura:'; // inizio del tipo di una creatura delle missioni, seguito dal suo nome
+export const CREATURA = 'creatura:'; // inizio del tipo di nemici e animali del foglio, seguito dal loro nome
 
 const GIRO = 90;        // quanto si allontana dalla sua tana, in unità del mondo
 const PASSO = 0.45;     // velocità della passeggiata
-const CORSA = 1.6;      // velocità dell'inseguimento: l'eroe a piena velocità lo semina
+const CORSA = 1.6;      // velocità dell'inseguimento di banditi e draugr: l'eroe a piena velocità li semina
+const CORSA_MIN = 1, CORSA_VEL = 0.1; // le altre creature corrono secondo la loro VEL: da 1,1 (VEL 1) a 2 (VEL 10)
 const VEDE = 192;       // distanza a cui si accorge dell'eroe
 const PERDE = 290;      // distanza a cui lo perde di vista
 const CONFINE = 520;    // quanto si allontana al massimo dalla tana inseguendo
@@ -27,10 +29,12 @@ export class Enemy {
   strada: number;       // strada fatta, per animare il passo
   sinistra: boolean;    // verso in cui guarda
   insegue: boolean;     // true mentre va incontro all'eroe
+  corsa: number;        // velocità dell'inseguimento
   quieto: boolean;      // true se aspetta l'eroe senza inseguirlo: le creature delle missioni
+  nuota: boolean;       // true se vive nell'acqua e non può uscirne
 
-  // Crea un nemico del tipo richiesto nella sua tana
-  constructor(x: number, y: number, type: string = 'bandit') {
+  // Crea un nemico del tipo richiesto nella sua tana, con le statistiche della sua scheda
+  constructor(x: number, y: number, type: string = 'bandit', quieto: boolean = false, nuota: boolean = false) {
     this.x = x;
     this.y = y;
     this.type = type;
@@ -42,22 +46,15 @@ export class Enemy {
     this.sinistra = Math.random() < 0.5;
     this.width = 24;
     this.height = 24;
+    this.quieto = quieto;
+    this.nuota = nuota;
 
-    this.quieto = type.startsWith(CREATURA);
-
-    if (this.quieto) {
-      this.name = type.slice(CREATURA.length);
-      this.maxHp = 45;
-      this.color = '#9b59b6';
-    } else if (type === 'draugr') {
-      this.name = 'Draugr Inquieto';
-      this.maxHp = 80;
-      this.color = '#7f8c8d';
-    } else {
-      this.name = 'Bandito';
-      this.maxHp = 45;
-      this.color = '#e67e22';
-    }
+    const creatura = type.startsWith(CREATURA);
+    this.name = creatura ? type.slice(CREATURA.length) : type === 'draugr' ? 'Draugr Inquieto' : 'Bandito';
+    const scheda = getCreaturaByNome(this.name);
+    this.maxHp = scheda.hp_max;
+    this.corsa = creatura ? CORSA_MIN + CORSA_VEL * scheda.velocita : CORSA;
+    this.color = creatura ? '#9b59b6' : type === 'draugr' ? '#7f8c8d' : '#e67e22';
     this.hp = this.maxHp;
   }
 
@@ -69,9 +66,9 @@ export class Enemy {
     if (prima && !this.insegue) { this.meta = null; this.sosta = SOSTA[0]; }
   }
 
-  // Un passo verso l'eroe; se trova un ostacolo ci scivola accanto. Anche lui rallenta nell'acqua bassa
+  // Un passo verso l'eroe; se trova un ostacolo ci scivola accanto. Rallenta nell'acqua bassa, tranne chi ci vive
   private rincorri(preda: { x: number; y: number }, bloccato: (x: number, y: number) => boolean) {
-    const corsa = CORSA * passoInAcqua(this.x / TILE_SIZE, (this.y + this.height / 2) / TILE_SIZE);
+    const corsa = this.corsa * (this.nuota ? 1 : passoInAcqua(this.x / TILE_SIZE, (this.y + this.height / 2) / TILE_SIZE));
     const dx = preda.x - this.x, dy = preda.y - this.y, dist = Math.hypot(dx, dy) || 1;
     const x = this.x + (dx / dist) * corsa, y = this.y + (dy / dist) * corsa, daX = this.x, daY = this.y;
     if (!bloccato(x, y)) { this.x = x; this.y = y; }

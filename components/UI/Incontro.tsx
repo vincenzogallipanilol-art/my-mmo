@@ -5,12 +5,13 @@ import { norm, useOrizzontale } from "@/src/schermo";
 import type { Personaggio } from "@/lib/personaggi";
 import { SPECIE } from "@/lib/data/aspetto";
 import { getCreaturaByNome } from "@/lib/data/Creature";
+import { frasiDi } from "@/lib/data/frasiCreature";
+import { getRazzaByNome } from "@/lib/data/razze";
 import { getLuogoById } from "@/lib/data/Mappa";
 import type { NpcRecord } from "@/lib/data/Npc";
 import { OBIETTIVO_ICONA, QUESTS } from "@/lib/data/Quest";
 import { adattaQuest } from "@/lib/data/accoglienza";
 import type { Soggetto } from "@/lib/game/engine";
-import { CREATURA } from "@/lib/game/enemy";
 import { giocatoreDiProfilo, soggettoDiFronte, type PrimoPiano } from "@/lib/game/primoPiano";
 import { accettaDaNpc, chiudiQuest, iniziaDialogo, probabilitaPersuasione, questDellNpc, type QuestNpc } from "@/lib/logic/incontri";
 import { getProgressoTesto } from "@/lib/logic/questLogic";
@@ -26,14 +27,6 @@ const FERMA = Platform.OS === "web" ? ({ overflow: "clip" } as object) : null; /
 // Come finisce un incontro
 export type FineIncontro = "saluto" | "combatti" | "fuggito" | "convinto";
 type Props = { soggetto: Soggetto; foto: Fotografie; personaggio: Personaggio; aggiorna: (u: Partial<Personaggio>) => Promise<void>; fine: (f: FineIncontro) => void };
-
-// Frasi dei nemici all'inizio dell'incontro e dopo ogni tentativo
-const FRASI: Record<string, { inizio: string; convinto: string; offeso: string }> = {
-  bandit: { inizio: "Fermo lì. Questa strada è mia: o la borsa, o la vita.", convinto: "…Va bene, va bene. Non ti ho mai visto. Sparisci.", offeso: "Belle parole. Peccato che non riempiano la pancia." },
-  bestia: { inizio: "Ti fissa, pronto a scattare.", convinto: "Ti annusa, si calma e si allontana.", offeso: "Non si fida: mostra i denti." },
-  "creatura:Coboldo": { inizio: "Mio! Tutto mio! Tu via, grosso!", convinto: "Uff… Coboldo va. Ma tiene il sacco!", offeso: "Bla bla bla. Coboldo morde." },
-  draugr: { inizio: "Chi… osa… svegliare i morti?", convinto: "Il giuramento… è compiuto. Torno alla terra.", offeso: "Le parole dei vivi… sono cenere." },
-};
 
 // Pulsante di scelta, con una riga di spiegazione facoltativa
 function Scelta({ testo, nota, colore = P.GOLD_LT, spento = false, onPress }: { testo: string; nota?: string; colore?: string; spento?: boolean; onPress: () => void }) {
@@ -105,7 +98,7 @@ function DialogoNpc({ npc, personaggio, aggiorna, fine }: { npc: NpcRecord } & P
 
 // Incontro con un nemico: non si chiude senza scegliere se combattere, scappare o persuaderlo
 function SceltaNemico({ soggetto, personaggio, aggiorna, fine }: Omit<Props, "foto">) {
-  const nome = "name" in soggetto ? soggetto.name : "", frasi = FRASI[soggetto.type] ?? (soggetto.type.startsWith(CREATURA) ? FRASI.bestia : FRASI.bandit), parla = frasi !== FRASI.bestia;
+  const nome = "name" in soggetto ? soggetto.name : "", frasi = frasiDi(nome), parla = !frasi.muto;
   const nemico = getCreaturaByNome(nome), stat = calcolaStatTotali(personaggio);
   const [battuta, setBattuta] = useState(frasi.inizio);
   const [esito, setEsito] = useState<{ testo: string; buono: boolean; fine?: FineIncontro } | null>(null);
@@ -185,7 +178,7 @@ export function Incontro({ soggetto, foto, personaggio, aggiorna, fine }: Props)
   const { w, h } = misura;
   // Valore che accompagna l'avvicinamento, da "a" a "b"
   const tra = (a: number, b: number, da = 0) => avvicina.interpolate({ inputRange: [da, 1], outputRange: [a, b], extrapolate: "clamp" });
-  const scalaAltro = orizzontale ? h / 88 : Math.min(h / 92, w / 54), scalaTu = orizzontale ? h / 74 : Math.min(h / 78, w / 46);
+  const scalaAltro = orizzontale ? h / altro.righe : Math.min(h / 92, w / altro.campo), scalaTu = orizzontale ? h / 74 : Math.min(h / 78, w / 46);
 
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => npc && concludi("saluto")}>
@@ -206,7 +199,7 @@ export function Incontro({ soggetto, foto, personaggio, aggiorna, fine }: Props)
         <Animated.View style={[s.pannello, orizzontale ? s.pannelloOrizzontale : { maxHeight: h * 0.46 || undefined }, orizzontale && { maxHeight: h * 0.5 || undefined }, !npc && { borderColor: ROSSO }, { opacity: tra(0, 1, 0.6), transform: [{ translateY: tra(60, 0, 0.5) }] }]}>
           <View style={s.riga}>
             <Text style={[s.nome, !npc && { color: ROSSO }]} numberOfLines={1}>{npc ? npc.nome : "name" in soggetto ? soggetto.name : ""}</Text>
-            <Text style={s.ruolo} numberOfLines={1}>{npc ? npc.titolo || npc.ruolo : "Nemico"}</Text>
+            <Text style={s.ruolo} numberOfLines={1}>{npc ? npc.titolo || npc.ruolo : "name" in soggetto && getRazzaByNome(soggetto.name)?.tipo === "Animale" ? "Animale" : "Nemico"}</Text>
             {npc && (
               <TouchableOpacity style={s.chiudi} onPress={() => concludi("saluto")} accessibilityRole="button" accessibilityLabel="Chiudi il dialogo" hitSlop={8}>
                 <Text style={s.chiudiTxt}>✕</Text>
