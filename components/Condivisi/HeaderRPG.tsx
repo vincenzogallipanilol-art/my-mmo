@@ -18,6 +18,7 @@ import { getRotazioneNpc, trovaNpcPerItem, type RotazioneNpc } from "@/lib/data/
 import { NPCS } from "@/lib/data/Npc";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { TERRE_SELVAGGE } from "@/lib/data/alyseum";
+import { cambiaSuoni, suoniAccesi } from "@/lib/game/suoni";
 import { norm, useOrizzontale } from "@/src/schermo";
 import { impostaModoFoto } from "@/src/modoFoto";
 import { cambiaRotazione, useSceltaOrizzontale } from "@/src/rotazione";
@@ -51,6 +52,7 @@ export default function HeaderRPG({ sopraMondo = false, sinistra = 0 }: { sopraM
   const { personaggio: p, signOut, setSlotAttivo } = useAuth();
 
   const [showSettings, setShowSettings] = useState(false);
+  const [suoni,        setSuoni]        = useState(suoniAccesi); // musica delle città accesa o spenta
   const [showElimina,  setShowElimina]  = useState(false);
   const [showInfoPG,   setShowInfoPG]   = useState(false);
   const [eliminando,   setEliminando]   = useState(false);
@@ -261,6 +263,13 @@ export default function HeaderRPG({ sopraMondo = false, sinistra = 0 }: { sopraM
                 <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} onPress={giraSchermo}>
                   <View style={sm.iconBox}><Ionicons name={sceltaOrizzontale ? "phone-portrait" : "phone-landscape"} size={norm(16)} color={GOLD} /></View>
                   <Text style={sm.rowTxt}>{sceltaOrizzontale ? "Gioca in verticale" : "Gioca in orizzontale"}</Text>
+                </TouchableOpacity>
+              )}
+
+              {Platform.OS === "web" && (
+                <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} onPress={() => { cambiaSuoni(!suoni); setSuoni(!suoni); }}>
+                  <View style={sm.iconBox}><Ionicons name={suoni ? "musical-notes" : "volume-mute"} size={norm(16)} color={GOLD} /></View>
+                  <Text style={sm.rowTxt}>{suoni ? "Musica delle città: accesa" : "Musica delle città: spenta"}</Text>
                 </TouchableOpacity>
               )}
 

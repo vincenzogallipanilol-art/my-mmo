@@ -11,6 +11,7 @@ import { EMOTE, disegnaFreccia, disegnaFumetto, mossaEmote } from '../../lib/gam
 import { creaGuida } from '../../lib/game/posti';
 import type { Obiettivo } from '../../lib/logic/traccia';
 import { GRANA } from '../../lib/game/mondo';
+import { ascoltaDa, avviaSuoni } from '../../lib/game/suoni';
 import type { Scoperta } from '../../lib/game/scoperte';
 
 const { GOLD } = P;
@@ -166,6 +167,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
     let vista: Vista | null = creaVista(canvas);
     let fotogramma = 0, precedente = 0, arretrato = 0, percorso = 0, avvisato = 0;
     let prima = { x: eroe.x, y: eroe.y };
+    const zittisci = avviaSuoni(); // musica e ambiente delle città
 
     // Segna il tasto come premuto, tranne mentre si scrive in un campo di testo
     const handleKeyDown = (e: KeyboardEvent) => { if (!/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName)) keysRef.current[e.key.toLowerCase()] = true; };
@@ -200,6 +202,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
     const avvisa = (ora: number) => {
       if (ora - avvisato < AVVISO_POSIZIONE) return;
       avvisato = ora;
+      ascoltaDa(eroe.x / TILE_SIZE, eroe.y / TILE_SIZE);
       onPosizioneRef.current({ x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE });
     };
 
@@ -296,6 +299,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
 
     return () => {
       cancelAnimationFrame(fotogramma);
+      zittisci();
       if (comandi) comandi.current = null;
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);

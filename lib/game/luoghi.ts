@@ -80,7 +80,7 @@ export function creaEsploratore(entrato: (insegna: Insegna, meta?: Meta) => void
       if (vicino && vicino !== abitato && nellAbitato(vicino, x, y) > 0 && esiste(vicino.nome)) {
         abitato = vicino; uscio = null;
         const meta = metaDi(vicino);
-        entrato({ nome: meta.nome, sotto: meta.nome === meta.regione ? meta.tipo : `${meta.tipo}, ${meta.regione}`, regione: meta.regione }, meta);
+        entrato({ nome: meta.nome, sotto: `${meta.tipo}, regione ${meta.regione}`, regione: meta.regione }, meta);
       }
       if (!abitato) return;
       const p = porta(abitato, x, y);

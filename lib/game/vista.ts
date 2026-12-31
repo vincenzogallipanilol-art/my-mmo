@@ -25,14 +25,14 @@ const TEMPO_SUOLO = 5, TEMPO_AVVIO = 24; // millisecondi per fotogramma dedicati
 const PARTICELLE = 34;
 const PASSO_NUBI = 13 * CASELLA_PX, NUBI_DA = 8, NUBE_W = 340, NUBE_H = 150; // distanza tra i banchi di nebbia delle montagne, altezza (in caselle) da cui compaiono e misure
 const POSTI_CREATURE = 14, CREATURA_W = 136, CREATURA_H = 125; // lo stesso per nemici e animali
-const POSTI_NPC = 16, NPC_W = 84, NPC_H = 120; // NPC tenuti insieme sul foglio e misure di ognuno: quando finiscono si riusa il più vecchio
+const POSTI_NPC = 34, NPC_W = 84, NPC_H = 120; // NPC tenuti insieme sul foglio e misure di ognuno: quando finiscono si riusa il più vecchio
 
 // Quanto ogni pianta si piega al vento e quanto frusciano le foglie, in pixel; ciò che manca sta fermo
 const MOSSO: { [t in Tipo]?: [number, number] } = {
   albero: [5, 0.8], cespuglio: [2.2, 0.7], felce: [3, 0.5], erba: [5, 0], fiori: [3, 0], canne: [6, 0],
 };
 // Chi è alto e può nascondere l'eroe: quando lo copre diventa trasparente
-const ALTI = new Set<Tipo>(["albero", "casa", "torre", "mura", "castello", "tempio", "bancarella", "rovina", "galleria", "carro", "rifugio"]);
+const ALTI = new Set<Tipo>(["albero", "casa", "torre", "mura", "castello", "tempio", "bancarella", "rovina", "galleria", "carro", "rifugio", "monumento"]);
 const ATTORNO_PONTE = 40 * CASELLA_PX;     // suolo da ridisegnare quando un ponte viene riparato
 const MARGINE = 300, MARGINE_SOTTO = 660;  // quanto sporgono le figure più grandi, in pixel disegnati
 const SOPRA = 34;                          // di quanto viene avanti, nell'ordine di disegno, chi è sollevato da terra
@@ -189,7 +189,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
   };
 
   // Nemici e NPC: l'immagine arriva poco dopo, con la sua ombra già sotto i piedi
-  const nemici: { [tipo: string]: { dove: Posto; ax: number; ay: number } | undefined } = {}, chiesti = new Set<string>();
+  const nemici: { [tipo: string]: { dove: Posto; ax: number; ay: number } | undefined } = {}, chiesti = new Set<string>(), sparsi = new Set<string>(); // "sparsi": nemici senza un posto riservato
   // I posti degli NPC si riservano subito, così non mancano quando il foglio si riempie
   const postiNpc = Array.from({ length: POSTI_NPC }, () => ({ dove: p.spazio(NPC_W, NPC_H), tipo: "" }));
   const postiCreature = Array.from({ length: POSTI_CREATURE }, () => ({ dove: p.spazio(CREATURA_W, CREATURA_H), tipo: "" }));
@@ -217,6 +217,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
       if (!acquatico(tipo)) { ctx.beginPath(); ctx.ellipse(w / 2, h - 13, 25, 9, 0, 0, Math.PI * 2); ctx.fill(); }
       ctx.drawImage(foto, Math.round((w - foto.width) / 2), 1);
       const dove = tipo.startsWith(NPC) ? riusaPosto(postiNpc, tipo) : creatura ? riusaPosto(postiCreature, tipo) : p.spazio(w, h);
+      if (!tipo.startsWith(NPC) && !creatura) sparsi.add(tipo);
       p.copia(dove, tela);
       nemici[tipo] = { dove, ax: Math.round(w / 2), ay: h - 10 };
     };
@@ -226,6 +227,15 @@ export function creaVista(canvas: HTMLCanvasElement) {
   const telaEroe = document.createElement("canvas");
   telaEroe.width = telaEroe.height = TELA_EROE;
   const ctxEroe = telaEroe.getContext("2d", { willReadFrequently: true })!, postoEroe = p.spazio(TELA_EROE, TELA_EROE);
+
+  p.fissa();
+  // Passando da un regno all'altro cambiano tutti gli edifici: quando il foglio è pieno si toglie ciò che non serve più
+  const liberaFoglio = () => {
+    if (!p.libera()) return;
+    posti.clear(); nube = null; disegnoScia = null; zonaPreparata = "";
+    for (const tipo of sparsi) { delete nemici[tipo]; chiesti.delete(tipo); }
+    sparsi.clear();
+  };
 
   // ── Suolo preparato un po' alla volta ──
   let lavoro: { c: number; r: number; passi: Generator<void, Uint32Array> } | null = null, avviato = false;
@@ -253,6 +263,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
     const densita = window.devicePixelRatio || 1, w = Math.round(canvas.clientWidth * densita), h = Math.round(canvas.clientHeight * densita);
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    liberaFoglio();
     const ideale = Math.min(w, h) / (CASELLE_VISIBILI * CASELLA_PX), intero = Math.max(1, Math.round(ideale));
     const zoom = (Math.abs(intero / ideale - 1) < 0.25 ? intero : ideale) / PIU_LONTANO * (aggiunte.zoom ?? 1), t = ora / 1000;
     const X = eroe.x * GRANA, Y = eroe.y * GRANA, v = p.vista(zoom, w, h), [scende, sale] = dislivelli(X, Y, v.lato, v.alto, v.basso);

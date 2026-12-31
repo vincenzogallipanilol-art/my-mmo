@@ -4,6 +4,7 @@ import { abitantiVicino, type Abitante } from './abitanti';
 import { abitanteDellaTana, acquatico } from './fauna';
 import { casella, passoInAcqua, passoInSalita, passoInStrada, TILE_SIZE, zona, ZONA, type Tana } from './mondo';
 import { attiva, scoperteTra, type Scoperta } from './scoperte';
+import { cittadiniVicino } from './cittadini';
 import { viandantiVicino } from './viandanti';
 import { insediamentoVicino, MAP_COLS, MAP_ROWS } from './rilievo';
 
@@ -187,7 +188,10 @@ export class GameEngine {
     }
     this.branchi = vicini;
     this.raduna();
-    this.abitanti = [...abitantiVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE), ...viandantiVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE)];
+    const x = this.player.x / TILE_SIZE, y = this.player.y / TILE_SIZE, conosciuti = abitantiVicino(x, y);
+    // La folla lascia il posto a chi dà le missioni
+    const folla = [...cittadiniVicino(x, y), ...viandantiVicino(x, y)].filter((f) => conosciuti.every((q) => Math.hypot(q.x - f.x, q.y - f.y) > TILE_SIZE * 1.6));
+    this.abitanti = [...conosciuti, ...folla];
   }
 
   // Se il mondo è cambiato sotto i piedi dell'eroe, lo porta nel punto libero più vicino

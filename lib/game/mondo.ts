@@ -164,7 +164,7 @@ function creaZona(zc: number, zr: number): Zona {
     // Tra le case resta solo qualche ciuffo
     if (s === 3 && (a() > 0.2 || nellaPiazza(insediamentoVicino(C0 + c + 0.5, R0 + r + 0.5), C0 + c + 0.5, R0 + r + 0.5) > -1)) continue;
     const bioma = pescaBioma(C0 + c + 0.5, R0 + r + 0.5, a());
-    if (caselle[i] === 2) { if (bioma === 12 && a() < 0.2) metti("canne", [0, 1], r, c, 1, 30); continue; }
+    if (caselle[i] === 2) { if (a() < (bioma === 12 ? 0.2 : s === 3 ? 0.07 : 0)) metti("canne", [0, 1], r, c, 1, 30); continue; }
     if (s === 2) { if (a() < 0.05) metti("sassi", bioma === 1 || bioma === 13 ? [2] : [0, 1], r, c, 1, 40); continue; }
     // Sulla neve spuntano solo pochi sassi
     if (altezza(C0 + c, R0 + r) > 3 && innevato(C0 + c + 0.5, R0 + r + 0.5, pesi) > 0.4) { if (a() < 0.04) metti("sassi", [3], r, c, 1, 44); continue; }

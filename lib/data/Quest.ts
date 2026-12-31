@@ -1,4 +1,5 @@
 import { leggiRaccolta } from "../supabase";
+import { QUEST_CITTA } from "./gentiCitta";
 import { QUEST_RAZZA } from "./questRazza";
 
 // ─────────────────────────────────────────────────────────────
@@ -102,7 +103,7 @@ export const fetchQuestsFromSupabase = async (): Promise<Quest[]> => {
       });
     });
 
-    fetched.push(...QUEST_RAZZA);
+    fetched.push(...QUEST_RAZZA, ...QUEST_CITTA);
 
     // ordina: Principale → Secondaria → Giornaliera, poi per ordine_catena
     const ordTipo: Record<Quest["tipo"], number> = { Principale: 0, Secondaria: 1, Giornaliera: 2 };
