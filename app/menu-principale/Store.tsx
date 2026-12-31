@@ -1,3 +1,4 @@
+import { prezzoScontato } from "@/lib/data/gilde";
 import React, { useState, useMemo, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -242,9 +243,9 @@ export default function Store() {
     return seedShuffle(eligible, seed).slice(0, 3);
   }, [pronti]);
 
-  // Prezzo Bottega in argento (fallback su prezzo_oro * 10 se prezzo_argento === 0)
+  // Prezzo Bottega in argento (fallback su prezzo_oro * 10 se prezzo_argento === 0), con lo sconto di chi è nella Gilda dei Mercanti
   function prezzoBottega(item: Item): number {
-    return item.prezzo_argento > 0 ? item.prezzo_argento : item.prezzo_oro * 10;
+    return prezzoScontato(item.prezzo_argento > 0 ? item.prezzo_argento : item.prezzo_oro * 10, p);
   }
 
   // Prezzo nella valuta scelta: è quello mostrato nel dettaglio e quello pagato davvero

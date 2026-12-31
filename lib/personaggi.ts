@@ -7,6 +7,7 @@ import { equipIniziale } from "./data/vestitiIniziali";
 import type { IdClasse } from "./data/classi";
 import type { Aspetto } from "./data/aspetto";
 import type { Traccia } from "./logic/traccia";
+import type { DatiGilda } from "./data/gilde";
 
 export type Personaggio = {
   id: string;
@@ -54,6 +55,7 @@ export type Personaggio = {
   quest_progresso: Record<string, number>;
   npc_parlati: string[];
   gilda_id: string | null;
+  gilda_dati?: DatiGilda;   // reputazione, incarichi e storia della gilda (lib/data/gilde.ts)
   farming_attivo: { materiale_id: string; started_at: number; durata_minuti: number } | null;
   lavoro_attivo:  { lavoro_id:    string; started_at: number; durata_minuti: number } | null;
   torneo_attivo:  {

@@ -9,6 +9,7 @@
 import { ITEMS } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import { getBonusClasse } from "@/lib/data/classi";
+import { getBonusGradi } from "@/lib/data/gilde";
 import type { Personaggio } from "@/lib/personaggi";
 import { bonusPozioni, leggiEffetto } from "@/lib/logic/pozioni";
 import type { DimensionValue } from "react-native";
@@ -59,8 +60,8 @@ export function checkLevelUp(p: Personaggio): Partial<Personaggio> {
   const nuovoManaMax   = (p.mana_max   ?? 0) + 5 * saliti;
   const nuovoVigoreMax = (p.vigore_max ?? 0) + 5 * saliti;
 
-  // Bonus equipaggiamento — per ripristinare al massimo reale (base + equip)
-  const bonusEquip = calcolaBonusEquip(p.equip);
+  // Bonus di equipaggiamento e grado di gilda — per ripristinare al massimo reale
+  const bonusEquip = calcolaBonusEquip(p.equip), gradi = getBonusGradi(p);
 
   return {
     livello:    nuovoLivello,
@@ -68,9 +69,9 @@ export function checkLevelUp(p: Personaggio): Partial<Personaggio> {
     hp_max:     nuovoHpMax,
     mana_max:   nuovoManaMax,
     vigore_max: nuovoVigoreMax,
-    hp:         nuovoHpMax     + bonusEquip.hp,
-    mana:       nuovoManaMax   + bonusEquip.mana,
-    vigore:     nuovoVigoreMax + bonusEquip.vigore,
+    hp:         nuovoHpMax     + bonusEquip.hp     + gradi.hp_max,
+    mana:       nuovoManaMax   + bonusEquip.mana   + gradi.mana_max,
+    vigore:     nuovoVigoreMax + bonusEquip.vigore + gradi.vigore_max,
   };
 }
 
@@ -104,22 +105,22 @@ export function calcolaBonusEquip(equip: EquipSlots): {
 }
 
 /**
- * Restituisce le statistiche totali del personaggio (base + bonus equip + bonus classe).
+ * Restituisce le statistiche totali del personaggio (base + bonus equip + bonus classe + gradi di gilda).
  * Usata ovunque si mostri il valore effettivo delle stat.
  */
 export function calcolaStatTotali(p: Personaggio) {
   const bonus  = calcolaBonusEquip(p.equip);
   const classe = getBonusClasse(p.archetipo);
-  const pozioni = bonusPozioni(p);
+  const pozioni = bonusPozioni(p), gradi = getBonusGradi(p);
   return {
-    for: (p.for ?? 0) + bonus.for + classe.for + pozioni.for,
-    int: (p.int ?? 0) + bonus.int + classe.int,
-    vel: (p.vel ?? 0) + bonus.vel + classe.vel,
-    cos: (p.cos ?? 0) + bonus.cos + classe.cos + pozioni.cos,
-    luk: (p.luk ?? 0) + bonus.luk + classe.luk,
-    hp_max:     (p.hp_max     ?? 0) + bonus.hp,
-    mana_max:   (p.mana_max   ?? 0) + bonus.mana,
-    vigore_max: (p.vigore_max ?? 0) + bonus.vigore,
+    for: (p.for ?? 0) + bonus.for + classe.for + pozioni.for + gradi.for,
+    int: (p.int ?? 0) + bonus.int + classe.int + gradi.int,
+    vel: (p.vel ?? 0) + bonus.vel + classe.vel + gradi.vel,
+    cos: (p.cos ?? 0) + bonus.cos + classe.cos + pozioni.cos + gradi.cos,
+    luk: (p.luk ?? 0) + bonus.luk + classe.luk + gradi.luk,
+    hp_max:     (p.hp_max     ?? 0) + bonus.hp + gradi.hp_max,
+    mana_max:   (p.mana_max   ?? 0) + bonus.mana + gradi.mana_max,
+    vigore_max: (p.vigore_max ?? 0) + bonus.vigore + gradi.vigore_max,
   };
 }
 
