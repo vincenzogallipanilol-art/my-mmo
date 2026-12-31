@@ -1,4 +1,5 @@
 import { leggiRaccolta } from "../supabase";
+import type { Passo } from "../game/routine";
 import type { Aspetto } from "./aspetto";
 
 // ─────────────────────────────────────────────────────────────
@@ -19,6 +20,12 @@ export type NpcRecord = {
   titolo?: string;    // es. "Re di Mythalia": se c'è, si legge al posto del ruolo
   sesso?: string;     // "maschio" o "femmina"; se manca si ricava dal nome
   aspetto?: Aspetto;  // aspetto scelto nel pannello admin; se manca nasce da razza e ruolo
+  casa?: string;      // casa del pannello in cui abita
+  lavoro?: string;    // casa del pannello in cui lavora
+  gesto?: string;     // cosa fa mentre lavora; se manca dipende dal posto
+  routine?: Passo[];  // la sua giornata; se manca è quella tipica del mestiere
+  vende?: string[];   // id degli oggetti che vende
+  compra?: string[];  // categorie di oggetti che compra
   immagine?: any;
 };
 
@@ -43,7 +50,7 @@ let _npcsCaricati = false;
  *   id_luogo_attuale    → luogo_id
  *   descrizione_social  → dialogo
  *   id_razza            → id_razza
- *   titolo, sesso, aspetto → stessi nomi
+ *   titolo, sesso, aspetto, casa, lavoro, gesto, routine, vende, compra → stessi nomi
  *   visibile = false    → il personaggio non entra in gioco
  */
 // Carica i dati da Supabase una sola volta e li tiene in memoria
@@ -77,6 +84,12 @@ export const fetchNpcsFromSupabase = async (): Promise<NpcRecord[]> => {
         titolo:   d.titolo   || undefined,
         sesso:    d.sesso    || undefined,
         aspetto:  d.aspetto  ?? undefined,
+        casa:     d.casa     || undefined,
+        lavoro:   d.lavoro   || undefined,
+        gesto:    d.gesto    || undefined,
+        routine:  Array.isArray(d.routine) ? d.routine : undefined,
+        vende:    Array.isArray(d.vende)   ? d.vende   : undefined,
+        compra:   Array.isArray(d.compra)  ? d.compra  : undefined,
         ...(NPC_IMMAGINI_LOCALI[id] ? { immagine: NPC_IMMAGINI_LOCALI[id] } : {}),
       });
     });

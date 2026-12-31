@@ -1,11 +1,12 @@
 // ─────────────────────────────────────────────────────────────
 // ABITANTI — gli NPC che si incontrano nel mondo: dove stanno, che aspetto hanno e come si disegnano
-// Ognuno sta sempre nello stesso punto e ha sempre lo stesso aspetto, ricavati dal suo id
+// Ognuno ha sempre lo stesso aspetto e lo stesso posto in piazza, ricavati dal suo id; chi ha una routine da lì si muove
 // ─────────────────────────────────────────────────────────────
 
 import { ALYSEUM, luoghiVisibili } from "../data/alyseum";
 import { SPECIE, aspettoCompleto, aspettoIniziale, opzioniAspetto, type Aspetto, type Specie } from "../data/aspetto";
 import { GENTI, type Gente } from "../data/gentiCitta";
+import { CASE } from "../data/Case";
 import { NPCS, type NpcRecord } from "../data/Npc";
 import { GIA_PRESENTI, SOLO_QUEST } from "../data/personaggiQuest";
 import type { Enemy } from "./enemy";
@@ -13,6 +14,7 @@ import { casella, piazzaDelLuogo, TILE_SIZE } from "./mondo";
 import { caso } from "./natura";
 import { UNITA } from "./rilievo";
 import { ritrattoPng } from "./ritratto";
+import { dimora, haRoutine, nuovoVivo, riprendi, type Vivo } from "./routine";
 
 export const VIANDANTE = "viandante:"; // inizio dell'id di chi si incontra per strada: non dà missioni e non viene ricordato
 export const NPC = "npc:";        // inizio del tipo di figura di un NPC, per distinguerlo dai nemici
@@ -22,8 +24,8 @@ const DISTANZA = 2.6;             // caselle tra un NPC e l'altro
 const GIRI_MASSIMI = 900;         // tentativi per trovare una casella libera
 
 // Ciò che serve per disegnare qualcuno in piedi nel mondo
-export type Figura = Pick<Enemy, "x" | "y" | "height" | "type" | "strada" | "sinistra" | "tana">;
-export type Abitante = Figura & { scheda: NpcRecord };
+export type Figura = Pick<Enemy, "x" | "y" | "height" | "type" | "strada" | "sinistra" | "tana"> & { vivo?: Vivo }; // vivo: solo per chi ha una routine
+export type Abitante = Figura & { scheda: NpcRecord; turno?: number }; // turno: 0 per il primo che lavora in un posto, poi i suoi aiutanti
 
 // Razze senza un disegno proprio: usano quello della più simile
 const SIMILI: Record<string, Specie> = { Razza_06: "elfo", Razza_10: "yuanti" };
@@ -118,12 +120,12 @@ export function aspettoNpc(n: NpcRecord): { specie: Specie; aspetto: Aspetto } {
   return fatto;
 }
 
-let elenco: NpcRecord[] = [], elencoDi: NpcRecord[] | null = null;
+let elenco: NpcRecord[] = [], elencoDi: NpcRecord[] | null = null, caseDi = CASE;
 
 // Unisce gli NPC del database ai personaggi delle missioni
 function tutti(): NpcRecord[] {
-  if (elencoDi === NPCS) return elenco;
-  elencoDi = NPCS;
+  if (elencoDi === NPCS && caseDi === CASE) return elenco;
+  elencoDi = NPCS; caseDi = CASE;
   elenco = NPCS.map((n) => ({ ...n, ...(GIA_PRESENTI.find((g) => g.id === n.id) ?? {}) })).concat(SOLO_QUEST);
   gruppi.clear();
   return elenco;
@@ -137,12 +139,16 @@ export function registraNpc(n: NpcRecord): NpcRecord {
   return n;
 }
 
+// Dà specie e aspetto di un NPC dal suo tipo di figura; null se non esiste
+export function aspettoDelTipo(tipo: string): { specie: Specie; aspetto: Aspetto } | null {
+  const n = diPassaggio.get(tipo.slice(NPC.length)) ?? tutti().find((q) => NPC + q.id === tipo);
+  return n ? aspettoNpc(n) : null;
+}
+
 // Restituisce l'immagine di un NPC dal suo tipo di figura
 export function npcPng(tipo: string): string {
-  const n = diPassaggio.get(tipo.slice(NPC.length)) ?? tutti().find((q) => NPC + q.id === tipo);
-  if (!n) return "";
-  const { specie, aspetto } = aspettoNpc(n);
-  return ritrattoPng(specie, aspetto);
+  const q = aspettoDelTipo(tipo);
+  return q ? ritrattoPng(q.specie, q.aspetto) : "";
 }
 
 const gruppi = new Map<string, Abitante[]>();
@@ -153,9 +159,24 @@ export function centroDi(id: string): { x: number; y: number } {
   return speciale ? { x: speciale.x * UNITA, y: speciale.y * UNITA } : piazzaDelLuogo(id);
 }
 
-// Mette gli NPC di un luogo attorno al centro, su caselle libere e distanti tra loro
+const BORGO = "@"; // inizio del gruppo di chi ha casa o lavoro in un certo abitato
+
+// Dice con chi sta un NPC: gli abitanti del suo luogo o, se ha casa o lavoro, quelli dell'abitato in cui si trovano
+export function gruppoDi(n: NpcRecord): string {
+  const e = dimora(n);
+  return e ? `${BORGO}${e.x},${e.y}` : n.luogo_id;
+}
+
+// Dà il centro di un gruppo, in caselle
+function centroGruppo(id: string): { x: number; y: number } {
+  if (!id.startsWith(BORGO)) return centroDi(id);
+  const [x, y] = id.slice(BORGO.length).split(",").map(Number);
+  return { x, y };
+}
+
+// Mette gli NPC di un gruppo attorno al centro, su caselle libere e distanti tra loro
 function sistema(id: string, centro: { x: number; y: number }): Abitante[] {
-  const messi: Abitante[] = [];
+  const messi: Abitante[] = [], turni = new Map<string, number>();
   // Una casella va bene se è libera, insieme a quelle accanto, e lontana dagli altri
   const adatta = (c: number, r: number) => {
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (casella(c + i, r + j) !== 0) return false;
@@ -163,24 +184,26 @@ function sistema(id: string, centro: { x: number; y: number }): Abitante[] {
   };
   let giro = 0;
   // Chi dà le missioni sta più vicino al centro
-  for (const scheda of tutti().filter((n) => n.luogo_id === id).sort((p, q) => Number(!!q.id_quest || q.tipo === "Quest") - Number(!!p.id_quest || p.tipo === "Quest"))) {
+  for (const scheda of tutti().filter((n) => gruppoDi(n) === id).sort((p, q) => Number(!!q.id_quest || q.tipo === "Quest") - Number(!!p.id_quest || p.tipo === "Quest"))) {
     for (; giro < GIRI_MASSIMI; giro++) {
       const angolo = giro * 2.399963, raggio = PRIMO_GIRO + Math.sqrt(giro) * 0.62;
       const c = Math.floor(centro.x + Math.cos(angolo) * raggio), r = Math.floor(centro.y + Math.sin(angolo) * raggio);
       if (!adatta(c, r)) continue;
       const x = (c + 0.5) * TILE_SIZE, y = (r + 0.5) * TILE_SIZE;
-      messi.push({ x, y, height: 24, type: NPC + scheda.id, strada: 0, sinistra: false, tana: { x, y }, scheda });
+      messi.push({ x, y, height: 24, type: NPC + scheda.id, strada: 0, sinistra: false, tana: { x, y }, scheda, ...(haRoutine(scheda) ? { vivo: nuovoVivo() } : {}) });
+      if (scheda.lavoro) { const n = turni.get(scheda.lavoro) ?? 0; messi[messi.length - 1].turno = n; turni.set(scheda.lavoro, n + 1); }
       break;
     }
   }
   return messi;
 }
 
-// Restituisce gli NPC di un luogo, già al loro posto
+// Restituisce gli NPC di un gruppo, già al loro posto
 export function abitantiDi(id: string): Abitante[] {
   tutti();
   let gruppo = gruppi.get(id);
-  if (!gruppo) gruppi.set(id, (gruppo = sistema(id, centroDi(id))));
+  if (!gruppo) gruppi.set(id, (gruppo = sistema(id, centroGruppo(id))));
+  for (const a of gruppo) riprendi(a);
   return gruppo;
 }
 
@@ -192,9 +215,9 @@ export function trovaNpc(idQuest: string): NpcRecord | undefined {
 // Restituisce gli NPC dei luoghi vicini a un punto, in caselle
 export function abitantiVicino(x: number, y: number): Abitante[] {
   const schede = tutti(), aperti = new Set(luoghiVisibili().map((l) => l.id)), vicini: Abitante[] = [];
-  for (const id of new Set(schede.map((n) => n.luogo_id))) {
+  for (const id of new Set(schede.map(gruppoDi))) {
     if (ALYSEUM.luoghi.some((l) => l.id === id) && !aperti.has(id)) continue;
-    const centro = centroDi(id);
+    const centro = centroGruppo(id);
     if (Math.hypot(centro.x - x, centro.y - y) > VICINO_AL_LUOGO) continue;
     vicini.push(...abitantiDi(id));
   }

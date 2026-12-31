@@ -26,7 +26,13 @@ export type Posa = {
   vento: number;     // spostamento di capelli e piume
   sguardo: number;   // rotazione della testa rispetto al corpo
   chiusi: boolean;   // occhi chiusi
+  chino?: number;    // 0 dritto, 1 piegato in avanti sul lavoro
+  gesti?: [Braccio | null, Braccio | null]; // braccio sinistro e destro mentre si fa qualcosa; null lo lascia pendere
 };
+
+export type Strumento = "martello" | "sega" | "mestolo" | "panno" | "scopa" | "libro" | "boccale" | "lancia";
+// Angoli in radianti: 0 verso terra, un quarto di giro in avanti, mezzo giro in alto. "piega" è il gomito, "verso" dove punta lo strumento
+export type Braccio = { su: number; piega: number; stretto?: number; strumento?: Strumento; verso?: number };
 
 type V = [number, number, number];                          // verso destra, altezza nel ritratto, in avanti
 type Pezzo = { d: number; f: () => void };
@@ -236,7 +242,7 @@ function busto(g: Figura, righe: Righe) {
 
 // Dice quanto il corpo si sporge in avanti a una certa altezza, mentre cammina
 function chinata(g: Figura, y: number): number {
-  return Math.max(0, (g.z.anca - y) / 40) * 2.6 * g.p.corsa;
+  return Math.max(0, (g.z.anca - y) / 40) * (2.6 * g.p.corsa + 9 * (g.p.chino ?? 0));
 }
 
 // ── Braccia ───────────────────────────────────────────────────
@@ -246,6 +252,12 @@ function puntiBraccio(g: Figura, l: Lato): [V, V, V] {
   const { z, p } = g, { ls, spalla, anca, vita, gr } = z, su = g.su(spalla), fuori = Math.max(ls + 3, vita + gr - 1);
   const osc = Math.cos((p.fase + (l > 0 ? 0 : 0.5)) * TAU) * 0.52 * p.corsa, piegato = 0.1 + 0.26 * p.corsa + Math.max(0, osc) * 0.25, av = chinata(g, spalla);
   const h1 = (anca - spalla) / 2 - 1.5, h2 = (anca - spalla) / 2 + 1, apre = tra(1, 0.8, p.corsa), giro = Math.sin(p.fase * TAU) * l * -1.6 * p.corsa;
+  const b = g.p.gesti?.[l < 0 ? 0 : 1];
+  if (b) {
+    // Mentre lavora il braccio segue il gesto, e la mano può avvicinarsi al centro del corpo
+    const s: V = [l * (ls - 0.5), spalla + 3.5 - su, av], k: V = [l * tra(ls, fuori, 0.7), s[1] + h1 * Math.cos(b.su), s[2] + h1 * Math.sin(b.su)], n = b.su + b.piega;
+    return [s, k, [k[0] * (1 - (b.stretto ?? 0)), k[1] + h2 * Math.cos(n), k[2] + h2 * Math.sin(n)]];
+  }
   const a: V = [l * (ls - 0.5), spalla + 3.5 - su, av + giro], q: V = [l * tra(ls, fuori, apre), a[1] + h1 * Math.cos(osc), a[2] + h1 * Math.sin(osc)], n = osc + piegato;
   return [a, q, [l * (tra(ls, fuori, apre) - 0.8 - p.corsa), q[1] + h2 * Math.cos(n), q[2] + h2 * Math.sin(n)]];
 }
@@ -274,7 +286,9 @@ function braccio(g: Figura, l: Lato) {
   if (trad && s === "orco") tubo(g, lungo(1.25), gr + 0.3, lungo(1.65), gr, z.ferro);
   const [mx, my] = g.pr([m[0], m[1] + 1, m[2]]);
   // L'attrezzo passa dietro la mano che lo stringe
-  attrezzo(g, l, m);
+  const fa = g.p.gesti?.[l < 0 ? 0 : 1];
+  if (fa?.strumento) strumento(g, m, fa.strumento, fa.verso ?? 0);
+  else if (!g.p.gesti) attrezzo(g, l, m);
   ellisse(t, mx, my, (gr - 0.1) * SCALA, (gr + 0.2) * SCALA, z.pelle);
   if (s === "batrace") for (const d of [-3, 0, 3]) tubo(g, [m[0], m[1] + 2, m[2]], 1.2, [m[0] + d, m[1] + 6.5, m[2] + 1], 1.4, z.pelle);
   if (z.a.mani === "polsini") tubo(g, lungo(1.3), gr + 0.4, lungo(1.65), gr, mani);
@@ -359,6 +373,21 @@ function attrezzo(g: Figura, l: Lato, m: V) {
     arto(t, [x - 1, y - 9 * k], 0.9 * k, [x, y + 6 * k], 0.9 * k, z.cuoio);
     ciocca(t, [x - 1, y - 8 * k], [x - 3, y - 12 * k], [x - 1, y - 16 * k], 2.2 * k, z.dett);
   }
+}
+
+// Disegna lo strumento di lavoro stretto in mano, puntato verso un angolo
+function strumento(g: Figura, m: V, nome: Strumento, verso: number) {
+  const { z } = g, t = g.t, c = Math.cos(verso), s = Math.sin(verso), paglia = rampa(t, "#C9A352"), rosso = rampa(t, "#7A2020");
+  // Punto a una certa distanza dalla mano lungo lo strumento, e di traverso
+  const P = (k: number, lato = 0): V => [m[0], m[1] + 1 + c * k - s * lato, m[2] + s * k + c * lato];
+  if (nome === "martello") { tubo(g, P(-4), 1.5, P(14), 1.5, z.cuoio); tubo(g, P(14, -5), 3.8, P(14, 5), 3.8, z.ferro); }
+  else if (nome === "sega") { poligono(t, [g.pr(P(1, -3)), g.pr(P(25, -1)), g.pr(P(25, 2)), g.pr(P(1, 5))], z.ferro); tubo(g, P(-3, 1), 2.6, P(1, 1), 2.6, z.cuoio); }
+  else if (nome === "mestolo") { tubo(g, P(-8), 1.2, P(22), 1.2, z.cuoio); tubo(g, P(22), 2.4, P(24), 2.4, z.cuoio); }
+  else if (nome === "scopa") { tubo(g, P(-22), 1.2, P(12), 1.2, z.cuoio); tubo(g, P(12), 2, P(20), 4.2, paglia, { trama: 0.4 }); }
+  else if (nome === "lancia") { tubo(g, [m[0], m[1] + 28, m[2]], 1.2, [m[0], m[1] - 44, m[2]], 1.2, z.cuoio); ciocca(t, g.pr([m[0], m[1] - 42, m[2]]), g.pr([m[0], m[1] - 48, m[2]]), g.pr([m[0], m[1] - 56, m[2]]), 3.4 * SCALA, z.ferro); }
+  else if (nome === "boccale") { tubo(g, [m[0], m[1] + 1, m[2] + 3], 3.2, [m[0], m[1] - 5, m[2] + 3], 3.4, z.cuoio); const [x, y] = g.pr([m[0], m[1] - 8, m[2] + 3]); ellisse(t, x, y, 3.8 * SCALA, 2 * SCALA, z.bianco); }
+  else if (nome === "libro") { const x0 = m[0] - Math.sign(m[0]) * 7; tubo(g, [x0 - 6, m[1], m[2] + 3], 3.4, [x0 + 6, m[1], m[2] + 3], 3.4, rosso); tubo(g, [x0 - 5, m[1] - 2.5, m[2] + 2.5], 2, [x0 + 5, m[1] - 2.5, m[2] + 2.5], 2, z.bianco); }
+  else { const [x, y] = g.pr([m[0], m[1] + 3, m[2] + 1]); ellisse(t, x, y, 5 * SCALA, 3 * SCALA, z.bianco, { trama: 0.2 }); }
 }
 
 // ── Schiena: coda, arco e faretra ─────────────────────────────

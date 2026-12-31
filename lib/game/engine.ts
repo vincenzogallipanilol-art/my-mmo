@@ -6,6 +6,7 @@ import { casella, passoInAcqua, passoInSalita, passoInStrada, TILE_SIZE, zona, Z
 import { attiva, giaFatta, scoperteTra, type Scoperta } from './scoperte';
 import { entraNelSotterraneo, lasciaSotterraneo, segnaVinto, sotterraneo, vinto, type Abitatore } from './sotterraneo';
 import { cittadiniVicino } from './cittadini';
+import { davantiACasa, fai } from './routine';
 import { viandantiVicino } from './viandanti';
 import { insediamentoVicino, MAP_COLS, MAP_ROWS } from './rilievo';
 
@@ -109,9 +110,12 @@ export class GameEngine {
     });
   }
 
+  // Dà gli NPC che occupano posto: chi è in casa non ferma nessuno
+  private presenti = (): Abitante[] => this.abitanti.filter((a) => !a.vivo?.dentro);
+
   // Dice se l'eroe può stare in quel punto: niente ostacoli, NPC o nemici; sugli ostacoli bassi solo se è già in alto
   private libero = (x: number, y: number): boolean =>
-    this.tocca(x, y) <= (this.player.sopra ? 1 : 0) && !this.addosso(x, y, this.player.x, this.player.y, this.abitanti) && !this.addosso(x, y, this.player.x, this.player.y, this.enemies);
+    this.tocca(x, y) <= (this.player.sopra ? 1 : 0) && !this.addosso(x, y, this.player.x, this.player.y, this.presenti()) && !this.addosso(x, y, this.player.x, this.player.y, this.enemies);
 
   // Trova l'NPC o il nemico più vicino con cui si può interagire
   vicino(): Soggetto | null {
@@ -219,8 +223,8 @@ export class GameEngine {
     this.branchi = vicini;
     this.raduna();
     const x = this.player.x / TILE_SIZE, y = this.player.y / TILE_SIZE, conosciuti = abitantiVicino(x, y);
-    // La folla lascia il posto a chi dà le missioni
-    const folla = [...cittadiniVicino(x, y), ...viandantiVicino(x, y)].filter((f) => conosciuti.every((q) => Math.hypot(q.x - f.x, q.y - f.y) > TILE_SIZE * 1.6));
+    // La folla lascia il posto a chi dà le missioni e a chi lavora
+    const folla = [...cittadiniVicino(x, y), ...viandantiVicino(x, y)].filter((f) => !davantiACasa(f.x / TILE_SIZE, f.y / TILE_SIZE) && conosciuti.every((q) => Math.hypot(q.x - f.x, q.y - f.y) > TILE_SIZE * 1.6));
     this.abitanti = [...conosciuti, ...folla];
   }
 
@@ -259,8 +263,10 @@ export class GameEngine {
 
     this.chiamaNemici();
     this.seguiSfida();
+    // Chi ha una routine va avanti con la sua giornata
+    for (const a of this.abitanti) if (a.vivo) fai(a, p);
     // Anche i nemici si fermano davanti all'eroe e agli NPC
-    const corpi = [this.player, ...this.abitanti];
+    const corpi = [this.player, ...this.presenti()];
     if (this.tregua > 0) this.tregua--;
     // Nei centri abitati e durante la tregua l'eroe non viene inseguito
     const preda = this.tregua > 0 || (!sotterraneo() && insediamentoVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE)) ? null : this.player;

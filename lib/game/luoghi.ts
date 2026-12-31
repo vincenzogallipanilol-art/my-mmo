@@ -45,7 +45,7 @@ function porta(e: Insediamento, x: number, y: number): { chiave: string; nome: s
     if (q.tipo !== "casa" && q.tipo !== "castello" && q.tipo !== "tempio") continue;
     const largo = q.tipo === "casa" ? 0.9 : 1.6;
     if (Math.abs(x - q.c - q.largo / 2) > largo || y < q.r + 1 || y > q.r + 1 + SOGLIA) continue;
-    return { chiave: `${q.c},${q.r}`, nome: q.tipo === "casa" ? "Casa" : q.tipo === "castello" ? "Castello" : "Tempio" };
+    return { chiave: `${q.c},${q.r}`, nome: q.tipo === "casa" ? q.nome || "Casa" : q.tipo === "castello" ? "Castello" : "Tempio" };
   }
   if (nellaPiazza(e, x, y) > 0 && edifici.some((q) => q.tipo === "bancarella")) return { chiave: `mercato ${e.x},${e.y}`, nome: "Mercato" };
   return null;

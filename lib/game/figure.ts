@@ -6,8 +6,9 @@ import { ARREDI } from "./arredi";
 import { EDIFICI } from "./edifici";
 import { GROTTE } from "./grotte";
 import { CATALOGO as NATURA, type Figura } from "./natura";
+import { POSTAZIONI } from "./postazioni";
 
-export const CATALOGO = { ...NATURA, ...EDIFICI, ...ARREDI, ...GROTTE };
+export const CATALOGO = { ...NATURA, ...EDIFICI, ...ARREDI, ...GROTTE, ...POSTAZIONI };
 export type Tipo = keyof typeof CATALOGO;
 
 const pronte = new Map<string, Figura>();

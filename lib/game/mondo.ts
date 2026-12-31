@@ -227,6 +227,9 @@ export function rifaiZone(x: number, y: number, raggio = 6) {
   for (let r = Math.floor((y - raggio) / ZONA); r <= Math.floor((y + raggio) / ZONA); r++) for (let c = Math.floor((x - raggio) / ZONA); c <= Math.floor((x + raggio) / ZONA); c++) zone.delete(r * 4096 + c);
 }
 
+// Dimentica tutte le zone: serve quando cambiano le case del pannello admin
+export function dimenticaZone() { zone.clear(); }
+
 // Prepara il mondo di un personaggio: legge il suo diario e rimette al loro posto ponti, casse e gallerie
 export function preparaMondo(idPersonaggio: string) {
   if (!apriDiario(idPersonaggio)) return;

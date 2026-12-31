@@ -8,7 +8,7 @@ import { GameEngine, TILE_SIZE, type Soggetto } from '../../lib/game/engine';
 import { creaVista, type Vista } from '../../lib/game/vista';
 import type { Rotta } from '../../lib/game/rotta';
 import { EMOTE, disegnaFreccia, disegnaFumetto, mossaEmote } from '../../lib/game/guida';
-import { creaGuida } from '../../lib/game/posti';
+import { creaGuida, postoNpc } from '../../lib/game/posti';
 import type { Obiettivo } from '../../lib/logic/traccia';
 import { GRANA } from '../../lib/game/mondo';
 import { ascoltaDa, avviaSuoni } from '../../lib/game/suoni';
@@ -83,6 +83,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
 
   const [vicino, setVicino] = useState<Soggetto | null>(null); // con chi si può interagire adesso
   const vicinoRef = useRef<Soggetto | null>(null);
+  const [inCasa, setInCasa] = useState(false);                 // chi è vicino sta dentro casa: si bussa
+  const inCasaRef = useRef(false);
   const scattaRef = useRef<Soggetto | null>(null);             // incontro richiesto: al prossimo disegno si fotografa il mondo
   const [scoperta, setScoperta] = useState<Scoperta | null>(null); // cosa si può toccare, se non c'è nessuno con cui parlare
   const scopertaRef = useRef<Scoperta | null>(null);
@@ -222,17 +224,19 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
     };
 
     const segui = creaGuida();
-    // Trova la meta dell'obiettivo: il nemico più vicino con quel nome, o il punto indicato
+    // Trova la meta dell'obiettivo: il nemico più vicino con quel nome, la persona da raggiungere dov'è adesso, o il punto indicato
     const trovaMeta = (o: Obiettivo | null): Punto | null => {
       const vicini = o?.nemico ? engine.enemies.filter((e) => e.name.toLowerCase() === o.nemico!.toLowerCase()) : [];
       const [q] = vicini.sort((a, b) => Math.hypot(a.x - eroe.x, a.y - eroe.y) - Math.hypot(b.x - eroe.x, b.y - eroe.y));
-      return q ? { x: q.x / TILE_SIZE, y: q.y / TILE_SIZE } : o?.meta ?? null;
+      return q ? { x: q.x / TILE_SIZE, y: q.y / TILE_SIZE } : (o?.npc ? postoNpc(o.npc) : null) ?? o?.meta ?? null;
     };
 
     // Segnala quando cambia chi, o cosa, è a portata
     const cercaVicino = () => {
       const s = engine.vicino(), q = s ? null : engine.scopertaVicina();
       if (q !== scopertaRef.current) { scopertaRef.current = q; setScoperta(q); }
+      const dentro = !!s && 'vivo' in s && !!s.vivo?.dentro;
+      if (dentro !== inCasaRef.current) { inCasaRef.current = dentro; setInCasa(dentro); }
       if (s === vicinoRef.current) return;
       vicinoRef.current = s;
       setVicino(s);
@@ -372,10 +376,10 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
         <Pressable
           onPress={() => { rilasciaLeva(); scattaRef.current = vicino; }}
           accessibilityRole="button"
-          accessibilityLabel={nemico ? `Affronta ${nome}` : `Parla con ${nome}`}
+          accessibilityLabel={nemico ? `Affronta ${nome}` : inCasa ? `Bussa da ${nome}` : `Parla con ${nome}`}
           style={({ pressed }) => [styles.interagisci, postoPulsante, nemico && styles.interagisciNemico, pressed && { opacity: 0.75 }]}
         >
-          <Ionicons name={nemico ? 'alert' : 'chatbubble-ellipses'} size={26} color={nemico ? '#FFFFFF' : '#1A1206'} />
+          <Ionicons name={nemico ? 'alert' : inCasa ? 'home' : 'chatbubble-ellipses'} size={26} color={nemico ? '#FFFFFF' : '#1A1206'} />
           <Text style={styles.interagisciNome} numberOfLines={1}>{nome}</Text>
         </Pressable>
       )}
