@@ -13,11 +13,11 @@ import { QUESTS } from "@/lib/data/Quest";
 import { ARENA, biomaDi } from "@/lib/game/campo";
 import { aggiornaProgressoUccisione } from "@/lib/logic/questLogic";
 import { FinestraScorrevole } from "@/components/UI/Adattivi";
-import { CampoBattaglia, DURATA_COLPO, type Dadi, type Evento, type Lato } from "@/components/UI/CampoBattaglia";
+import { CampoBattaglia, DURATA_COLPO, type Evento, type Lato, type Tiro } from "@/components/UI/CampoBattaglia";
 import { ComandiBattaglia, type Fase, type Mossa, type TipoPozione } from "@/components/UI/ComandiBattaglia";
 import {
   COSTO_MANA_ABILITA, DANNO_FUGA_FALLITA, aggiungiItem, calcolaDannoBase, calcolaDannoCritico, calcolaExpParziale, calcolaStatTotali,
-  calcolaVigoreLoss, checkLevelUp, compareDice, contaItem, dadiVinti, fugaRiuscita, generaLoot, isCritico, rimuoviItem, rollDice, trisVincente,
+  calcolaVigoreLoss, checkLevelUp, confrontaD20, contaItem, fugaRiuscita, generaLoot, isCritico, lanciaD20, rimuoviItem, ventiVincente,
   type LootVittoria,
 } from "@/components/Condivisi/Formulario";
 import { P } from "@/src/theme";
@@ -25,12 +25,14 @@ import { norm, useOrizzontale } from "@/src/schermo";
 
 const POZIONI: Record<TipoPozione, string> = { hp: "itm_02", vig: "itm_14", mana: "itm_03" };
 const NOME_POZIONE: Record<TipoPozione, string> = { hp: "HP", vig: "Vigore", mana: "Mana" };
-const ATTESA_AUTO = 700;     // millisecondi tra una mossa automatica e l'altra
-const ATTESA_FINE = 1100;    // millisecondi per vedere cadere lo sconfitto
+const GIRI_DADO = 4, ATTESA_GIRO = 55; // quante facce si vedono mentre i dadi girano e per quanti millisecondi
+const ATTESA_DADO = 200;     // millisecondi per leggere i numeri usciti
+const ATTESA_AUTO = 150;     // millisecondi tra una mossa automatica e l'altra
+const ATTESA_FINE = 600;     // millisecondi per vedere cadere lo sconfitto
 const ROSSO = "#E0655A", VERDE = "#7FCB86";
 
-type Esito = { vinto: boolean; tris: boolean; loot: LootVittoria | null; livello?: number };
-type Vittoria = { vigore: number; mana: number; tris?: boolean };
+type Esito = { vinto: boolean; venti: boolean; loot: LootVittoria | null; livello?: number };
+type Vittoria = { vigore: number; mana: number; venti?: boolean };
 type Parametri = { nome?: string; torneo?: string; boss?: string; boss_lv?: string; scontro?: string };
 
 // Ritarda l'esecuzione di ms millisecondi
@@ -38,19 +40,9 @@ function attendi(ms: number): Promise<void> {
   return new Promise((fatto) => setTimeout(fatto, ms));
 }
 
-// Scrive quanti dadi sono stati vinti
-function quantiDadi(n: number): string {
-  return `${n} ${n === 1 ? "dado" : "dadi"} su 3`;
-}
-
 // Scrive quanti danni sono stati fatti
 function quantiDanni(n: number): string {
   return `${n} ${n === 1 ? "danno" : "danni"}`;
-}
-
-// Tre facce a caso, mostrate mentre i dadi girano
-function facceACaso(): number[] {
-  return [0, 1, 2].map(() => Math.floor(Math.random() * 6) + 1);
 }
 
 // Schermata di battaglia: prepara l'avversario e fa ripartire tutto da capo a ogni nuovo scontro
@@ -64,7 +56,7 @@ export default function Battaglia() {
   return <Scontro key={`${nome}/${boss_lv}/${scontro}`} nome={nome ?? ""} livelloBoss={livelloBoss} torneo={torneo === "true"} nelMondo={!!scontro} />;
 }
 
-// Uno scontro dall'inizio alla fine: turni, dadi, danni, ricompense
+// Uno scontro dall'inizio alla fine: turni, dado, danni, ricompense
 function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livelloBoss: number | null; torneo: boolean; nelMondo: boolean }) {
   const orizzontale = useOrizzontale();
   const insets = useSafeAreaInsets();
@@ -77,7 +69,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
   const [nemicoVigore, setNemicoVigore] = useState(creatura.vigore_max);
   const [fase, setFase] = useState<Fase>(creatura.velocita > stat.vel ? "difesa" : "attacco"); // comincia chi è più veloce
   const [messaggio, setMessaggio] = useState(creatura.velocita > stat.vel ? `${creatura.nome} è più veloce e attacca per primo!` : `${creatura.nome} ti sbarra la strada!`);
-  const [dadi, setDadi] = useState<Dadi | null>(null);
+  const [tiro, setTiro] = useState<Tiro | null>(null);
   const [evento, setEvento] = useState<Evento | null>(null);
   const [caduto, setCaduto] = useState<Lato | null>(null);
   const [esito, setEsito] = useState<Esito | null>(null);
@@ -135,26 +127,26 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     setEvento({ ...e, n: ++numero.current });
   }
 
-  // Lancia i dadi dei due avversari, li fa girare e li scopre uno alla volta
-  async function lancia(inDifesa: boolean): Promise<{ miei: number[]; nemici: number[]; tris: boolean }> {
-    const miei = rollDice(), nemici = rollDice(), tris = trisVincente(miei, nemici, inDifesa);
-    const base = { miei, nemici, vinti: dadiVinti(miei, nemici, inDifesa), tris };
-    for (let i = 0; i < 7; i++) { setDadi({ ...base, scoperti: 0, giro: facceACaso() }); await attendi(65); }
-    for (const scoperti of [1, 2, 3]) { setDadi({ ...base, scoperti, giro: facceACaso() }); await attendi(scoperti === 3 ? 380 : 170); }
+  // Lancia un dado a 20 facce a testa: girano un istante e si scoprono insieme
+  async function lancia(inDifesa: boolean): Promise<{ mio: number; suo: number; venti: boolean }> {
+    const mio = lanciaD20(), suo = lanciaD20(), venti = ventiVincente(mio), vinto = venti || (inDifesa ? mio >= suo : mio > suo);
+    for (let i = 0; i < GIRI_DADO; i++) { setTiro({ mio: lanciaD20(), suo: lanciaD20(), vinto: false, venti: false, scoperto: false }); await attendi(ATTESA_GIRO); }
+    setTiro({ mio, suo, vinto, venti, scoperto: true });
     setTurni((t) => t + 1);
-    return { miei, nemici, tris };
+    await attendi(ATTESA_DADO);
+    return { mio, suo, venti };
   }
 
-  // Tris verde: il nemico muore subito, qualunque siano i suoi HP
-  async function colpoMortale(numeroUscito: number) {
-    setMessaggio(`Tris di ${numeroUscito}! Colpo mortale su ${creatura.nome}!`);
-    mostra({ su: "nemico", tipo: "tris", testo: "TRIS!" });
+  // Venti: il nemico muore subito, qualunque siano i suoi HP
+  async function colpoMortale() {
+    setMessaggio(`20! Colpo mortale su ${creatura.nome}!`);
+    mostra({ su: "nemico", tipo: "venti", testo: "20!" });
     setNemicoHp(0);
-    await attendi(DURATA_COLPO);
+    await attendi(DURATA_COLPO * 2);
   }
 
   // Chiude lo scontro con la vittoria: bottino, livello, missioni, torneo e boss
-  async function vinci({ vigore, mana, tris = false }: Vittoria) {
+  async function vinci({ vigore, mana, venti = false }: Vittoria) {
     finito.current = true;
     setAuto(false);
     setCaduto("nemico");
@@ -177,7 +169,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
       } as Partial<Personaggio>),
       attendi(ATTESA_FINE),
     ]);
-    setEsito({ vinto: true, tris, loot: salvato ? loot : null, livello: salvato && salito ? stato.livello : undefined });
+    setEsito({ vinto: true, venti, loot: salvato ? loot : null, livello: salvato && salito ? stato.livello : undefined });
   }
 
   // Chiude lo scontro con la sconfitta: resta un po' di EXP in base ai danni fatti
@@ -190,7 +182,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
       salva({ ...stato, hp: 0, vigore, morti: (p.morti ?? 0) + 1, ...(torneo ? { torneo_attivo: null } : {}) }),
       attendi(ATTESA_FINE),
     ]);
-    setEsito({ vinto: false, tris: false, loot: salvato ? { exp, argento: 0, oro: 0, diamanti: 0, item_id: null } : null });
+    setEsito({ vinto: false, venti: false, loot: salvato ? { exp, argento: 0, oro: 0, diamanti: 0, item_id: null } : null });
   }
 
   // Toglie HP al nemico e passa il turno, oppure chiude lo scontro
@@ -200,30 +192,30 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     setNemicoHp(hp);
     await attendi(DURATA_COLPO);
     if (hp <= 0) return vinci({ vigore, mana });
-    await salva({ vigore, mana });
+    salva({ vigore, mana }); // si salva mentre si gioca, senza far aspettare
     setFase("difesa");
   }
 
-  // Attacca con i dadi: con la forza, oppure con l'intelligenza se si usa un'abilità razziale
+  // Attacca col dado: con la forza, oppure con l'intelligenza se si usa un'abilità razziale
   function attacca(abilita: boolean, nomeAbilita = "") {
     return mossa(async () => {
       const mana = abilita ? Math.max(0, p.mana - COSTO_MANA_ABILITA) : p.mana;
       if (abilita) setAbilitaUsata(true);
       setMessaggio(abilita ? `Usi ${nomeAbilita}!` : `Attacchi ${creatura.nome}!`);
-      const { miei, nemici, tris } = await lancia(false);
-      if (tris) { await colpoMortale(miei[0]); return vinci({ vigore: p.vigore, mana, tris }); }
+      const { mio, suo, venti } = await lancia(false);
+      if (venti) { await colpoMortale(); return vinci({ vigore: p.vigore, mana, venti }); }
 
-      const { winsAtk, winsDef } = compareDice(miei, nemici), stanco = p.vigore <= 0, critico = isCritico(winsAtk, p.vigore);
+      const { winsAtk, winsDef } = confrontaD20(mio, suo), stanco = p.vigore <= 0, critico = isCritico(winsAtk, p.vigore);
       const base = calcolaDannoBase(abilita ? stat.int : stat.for, winsAtk, creatura.costituzione, winsDef), danno = critico ? calcolaDannoCritico(base) : base;
       const fatica = critico || stanco ? 0 : calcolaVigoreLoss(danno, winsAtk); // senza vigore l'attacco è semplice e non stanca
-      setMessaggio(`${critico ? "Colpo critico! " : ""}${quantiDadi(winsAtk)}: ${danno ? `${quantiDanni(danno)} a ${creatura.nome}.` : `${creatura.nome} para il colpo.`}`);
+      setMessaggio(`${mio} contro ${suo}: ${danno ? `${critico ? "colpo critico, " : ""}${quantiDanni(danno)} a ${creatura.nome}.` : winsAtk ? `colpisci, ma ${creatura.nome} resiste.` : `${creatura.nome} para il colpo.`}`);
       mostra({ su: "nemico", tipo: abilita ? "magia" : "taglio", testo: danno ? `${critico ? "Critico " : ""}-${danno}` : "Parato" });
       setNemicoVigore((v) => Math.max(0, v - Math.floor(fatica * 0.4)));
       await ferisci(danno, Math.max(0, p.vigore - fatica), mana);
     });
   }
 
-  // Lancia una magia elementale: colpisce sempre, senza dadi
+  // Lancia una magia elementale: colpisce sempre, senza dado
   function lanciaMagia(nomeMagia: string, danno: number) {
     return mossa(async () => {
       setTurni((t) => t + 1);
@@ -233,21 +225,22 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     });
   }
 
-  // Si difende dall'attacco del nemico parando o schivando; anche qui il tris verde lo uccide
+  // Si difende dall'attacco del nemico parando o schivando; anche qui il 20 lo uccide
   function difendi(tipo: "parare" | "schivare") {
     return mossa(async () => {
       setMessaggio(`${creatura.nome} attacca!`);
-      const { miei, nemici, tris } = await lancia(true);
-      if (tris) { await colpoMortale(miei[0]); return vinci({ vigore: p.vigore, mana: p.mana, tris }); }
+      const { mio, suo, venti } = await lancia(true);
+      if (venti) { await colpoMortale(); return vinci({ vigore: p.vigore, mana: p.mana, venti }); }
 
-      const { winsAtk: suoi, winsDef: tuoi } = compareDice(nemici, miei);
+      const { winsAtk: suoi, winsDef: tuoi } = confrontaD20(suo, mio);
       const danno = tipo === "schivare" ? calcolaDannoBase(creatura.velocita, suoi, stat.vel, tuoi) : calcolaDannoBase(creatura.forza, suoi, stat.cos, tuoi);
       const vigore = Math.max(0, p.vigore - calcolaVigoreLoss(danno, 3 - tuoi)), hp = Math.max(0, p.hp - danno);
       if (suoi === 3 && nemicoVigore > 0) Vibration.vibrate(250);
-      setMessaggio(danno ? `${quantiDadi(tuoi)}: ${creatura.nome} ti toglie ${danno} HP.` : tipo === "schivare" ? "Schivata perfetta, nessun danno!" : "Parata perfetta, nessun danno!");
+      setMessaggio(`${mio} contro ${suo}: ${danno ? `${creatura.nome} ti toglie ${danno} HP.` : tipo === "schivare" ? "schivata perfetta, nessun danno!" : "parata perfetta, nessun danno!"}`);
       mostra({ su: "giocatore", tipo: "taglio", testo: danno ? `-${danno}` : tipo === "schivare" ? "Schivato" : "Parato", difesa: tipo });
       if (hp <= 0) { await attendi(DURATA_COLPO); return perdi(vigore, calcolaExpParziale(danniFatti.current, creatura.hp_max, p.livello)); }
-      await Promise.all([salva({ hp, vigore }), attendi(DURATA_COLPO)]);
+      salva({ hp, vigore }); // si salva mentre si gioca, senza far aspettare
+      await attendi(DURATA_COLPO);
       setFase("attacco");
     });
   }
@@ -283,7 +276,8 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
       setMessaggio(`Fuga fallita: ${creatura.nome} ti toglie ${DANNO_FUGA_FALLITA} HP.`);
       mostra({ su: "giocatore", tipo: "fuga", testo: `-${DANNO_FUGA_FALLITA}` });
       if (hp <= 0) return perdi(p.vigore, 0);
-      await Promise.all([salva({ hp }), attendi(DURATA_COLPO)]);
+      salva({ hp }); // si salva mentre si gioca, senza far aspettare
+      await attendi(DURATA_COLPO);
     });
   }
 
@@ -315,7 +309,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     <View style={[s.schermata, orizzontale && s.affiancata]}>
       <View style={orizzontale ? s.campoOrizzontale : s.campo}>
         <CampoBattaglia
-          personaggio={p} creatura={creatura} bioma={bioma} boss={isBoss} dadi={dadi} evento={evento} caduto={caduto}
+          personaggio={p} creatura={creatura} bioma={bioma} boss={isBoss} tiro={tiro} evento={evento} caduto={caduto}
           vitaMia={{ hp: p.hp, hpMax: stat.hp_max, vigore: p.vigore, vigoreMax: stat.vigore_max, mana: p.mana, manaMax: stat.mana_max }}
           vitaNemico={{ hp: nemicoHp, hpMax: creatura.hp_max, vigore: nemicoVigore, vigoreMax: creatura.vigore_max }}
         />
@@ -346,7 +340,7 @@ function RigaBottino({ emoji, nome, valore, colore = P.TEXT }: { emoji: string; 
 
 // Finestra di fine scontro: vittoria o sconfitta, bottino e dove andare dopo
 function FineScontro({ esito, creatura, turni, danni, livelloBoss, torneo, esci }: { esito: Esito; creatura: CreaturaBattaglia; turni: number; danni: number; livelloBoss: number | null; torneo: boolean; esci: () => void }) {
-  const { vinto, tris, loot, livello } = esito, colore = vinto ? P.GOLD_LT : ROSSO, oggetto = loot?.item_id ? ITEMS.find((i) => i.id === loot.item_id) : null;
+  const { vinto, venti, loot, livello } = esito, colore = vinto ? P.GOLD_LT : ROSSO, oggetto = loot?.item_id ? ITEMS.find((i) => i.id === loot.item_id) : null;
   const valute = loot ? ([["🥈", "Argento", loot.argento, "#C8C8C8"], ["🪙", "Oro", loot.oro, P.GOLD_LT], ["💎", "Diamanti", loot.diamanti, "#74C0FC"]] as const).filter((v) => v[2] > 0) : [];
   return (
     <Modal visible transparent animationType="fade" onRequestClose={esci}>
@@ -354,7 +348,7 @@ function FineScontro({ esito, creatura, turni, danni, livelloBoss, torneo, esci 
         <FinestraScorrevole>
           <View style={[s.finestra, { borderColor: colore }]}>
             <Text style={[s.titolo, { color: colore }]}>{vinto ? "Vittoria!" : "Sconfitta"}</Text>
-            <Text style={s.sottotitolo}>{!vinto ? `${creatura.nome} ti ha battuto.` : tris ? `Tris verde: ${creatura.nome} è morto sul colpo.` : `${creatura.nome} sconfitto in ${turni} ${turni === 1 ? "turno" : "turni"}.`}</Text>
+            <Text style={s.sottotitolo}>{!vinto ? `${creatura.nome} ti ha battuto.` : venti ? `Con un 20 ${creatura.nome} è morto sul colpo.` : `${creatura.nome} sconfitto in ${turni} ${turni === 1 ? "turno" : "turni"}.`}</Text>
             {!loot && <Text style={s.errore}>Connessione assente: il risultato non è stato salvato.</Text>}
             {loot && <RigaBottino emoji="✨" nome="EXP" valore={`+${loot.exp}`} colore="#B9A5FF" />}
             {valute.map(([emoji, nome, quanti, c]) => <RigaBottino key={nome} emoji={emoji} nome={nome} valore={`+${quanti}`} colore={c} />)}

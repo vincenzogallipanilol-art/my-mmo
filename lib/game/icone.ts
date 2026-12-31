@@ -2,7 +2,7 @@
 // ICONE — piccoli disegni in pixel art per i pulsanti e gli effetti della battaglia
 // ─────────────────────────────────────────────────────────────
 
-import { arto, ciocca, contorno, ellisse, inPng, nuovaTela, pixel, poligono, rampa, type Tela } from "./pixel";
+import { arto, ciocca, contorno, ellisse, inPng, mescolaHex, nuovaTela, pixel, poligono, rampa, type Punto, type Tela } from "./pixel";
 
 const LATO = 28; // pixel per lato di un'icona
 
@@ -79,9 +79,17 @@ const ICONE = {
   attacca: spada, para: scudo, schiva: stivale, abilita: stella, fuga: porta,
   hp: pozione("#C8323A"), vig: pozione("#E08A2A"), mana: pozione("#3A6EDC"),
 };
-const EFFETTI = { taglio, magia: lampo("#8A5AE8"), tris: lampo("#E8C84A") };
+const EFFETTI = { taglio, magia: lampo("#8A5AE8"), venti: lampo("#E8C84A") };
 export type Icona = keyof typeof ICONE;
 export type Effetto = keyof typeof EFFETTI;
+
+// Dado a 20 facce visto di fronte: un esagono con la faccia grande al centro, dove va il numero
+function dado(t: Tela, tinta: string) {
+  const giro = (r: number, da: number, n: number): Punto[] => Array.from({ length: n }, (_, i) => { const g = ((da + (i * 360) / n) * Math.PI) / 180; return [22 + Math.cos(g) * r, 22 + Math.sin(g) * r]; });
+  const e = giro(20, -90, 6), f = giro(13.5, -90, 3), scuro = (q: number) => rampa(t, mescolaHex(tinta, "#120E18", q), "faccia" + q) + 3;
+  const facce: [Punto[], number][] = [[[e[0], e[1], f[0]], 0.18], [[e[5], e[0], f[0]], 0.05], [[e[1], f[1], f[0]], 0.3], [[e[5], f[0], f[2]], 0.14], [[e[1], e[2], f[1]], 0.45], [[e[4], e[5], f[2]], 0.28], [[e[2], e[3], f[1]], 0.55], [[e[3], e[4], f[2]], 0.45], [[e[3], f[2], f[1]], 0.38], [f, 0]];
+  for (const [punti, q] of facce) poligono(t, punti, scuro(q), { piatto: true });
+}
 
 const pronte = new Map<string, string>();
 
@@ -97,5 +105,13 @@ export function effettoPng(nome: Effetto): string {
   const chiave = "effetto:" + nome;
   let png = pronte.get(chiave);
   if (!png) { const t = nuovaTela(56, 56); EFFETTI[nome](t); png = inPng(t); pronte.set(chiave, png); }
+  return png;
+}
+
+// Restituisce il dado a 20 facce del colore richiesto
+export function dadoPng(tinta: string): string {
+  const chiave = "dado:" + tinta;
+  let png = pronte.get(chiave);
+  if (!png) { const t = nuovaTela(44, 44); dado(t, tinta); contorno(t); png = inPng(t); pronte.set(chiave, png); }
   return png;
 }

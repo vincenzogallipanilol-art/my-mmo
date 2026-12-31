@@ -6,20 +6,22 @@ import { SPECIE } from "@/lib/data/aspetto";
 import type { CreaturaBattaglia } from "@/lib/data/Creature";
 import type { Personaggio } from "@/lib/personaggi";
 import { POSTI, sfondoBattaglia } from "@/lib/game/campo";
-import { effettoPng, type Effetto } from "@/lib/game/icone";
+import { dadoPng, effettoPng, type Effetto } from "@/lib/game/icone";
 import { POSE_SPALLE, avversario, giocatoreDiSpalle, type InCampo } from "@/lib/game/primoPiano";
 import { coloreBarraHp } from "@/components/Condivisi/Formulario";
 
 const NITIDA = Platform.OS === "web" ? ({ imageRendering: "pixelated" } as object) : null;
 const GRANA_SFONDO = 1.25;   // grandezza di un pixel dello sfondo
 const RESPIRO = 260;         // millisecondi di ogni disegno del respiro
-export const DURATA_COLPO = 620;
-const VERDE = "#2FA355", ROSSO = "#A8323A", ORO = "#E8C84A";
+export const DURATA_COLPO = 340;   // attesa dopo un colpo, prima della mossa successiva
+const DURATA_CADUTA = 420;
+const VERDE = "#2FA355", ROSSO = "#A8323A", ORO = "#E8C84A", OSSO = "#E6DAB8";
 
 export type Lato = "nemico" | "giocatore";
 // Qualcosa che succede sul campo: "su" è chi lo subisce, "n" cambia a ogni nuovo evento
 export type Evento = { n: number; su: Lato; tipo: Effetto | "cura" | "fuga"; testo: string; difesa?: "parare" | "schivare" };
-export type Dadi = { miei: number[]; nemici: number[]; vinti: boolean[]; scoperti: number; giro: number[]; tris: boolean };
+// Un lancio dei due dadi: "vinto" dice se lo scambio è del giocatore, "scoperto" è false mentre girano
+export type Tiro = { mio: number; suo: number; vinto: boolean; venti: boolean; scoperto: boolean };
 type Vita = { hp: number; hpMax: number; vigore: number; vigoreMax: number; mana?: number; manaMax?: number };
 
 // ── Barre e riquadri ──────────────────────────────────────────
@@ -27,7 +29,7 @@ type Vita = { hp: number; hpMax: number; vigore: number; vigoreMax: number; mana
 // Barra di HP, vigore o mana che scorre fino al nuovo valore
 function Barra({ sigla, valore, massimo, colore, alta }: { sigla: string; valore: number; massimo: number; colore: string; alta?: boolean }) {
   const parte = Math.max(0, Math.min(1, valore / Math.max(1, massimo))), anim = useRef(new Animated.Value(parte)).current;
-  useEffect(() => { Animated.timing(anim, { toValue: parte, duration: 450, easing: Easing.out(Easing.quad), useNativeDriver: false }).start(); }, [parte]);
+  useEffect(() => { Animated.timing(anim, { toValue: parte, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: false }).start(); }, [parte]);
   return (
     <View style={s.barraRiga}>
       <Text style={s.barraSigla}>{sigla}</Text>
@@ -58,36 +60,23 @@ function Scheda({ nome, etichetta, vita, colore }: { nome: string; etichetta: st
 
 // ── Dadi ──────────────────────────────────────────────────────
 
-const PUNTI: number[][] = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]]; // caselle accese di ogni faccia, su una griglia 3x3
-
-// Un dado: color osso mentre gira, poi verde se vince e rosso se perde
-function Dado({ valore, scoperto, vinto, tris }: { valore: number; scoperto: boolean; vinto: boolean; tris: boolean }) {
-  const salto = useRef(new Animated.Value(0)).current;
+// Il dado a 20 facce di un lato: color osso mentre gira, poi verde se vince, rosso se perde, d'oro col 20 che vince il duello.
+// Prima del primo lancio non si vede
+function DadoVenti({ tiro, lato }: { tiro: Tiro | null; lato: Lato }) {
+  const salto = useRef(new Animated.Value(0)).current, scoperto = !!tiro?.scoperto;
   useEffect(() => {
     if (!scoperto) return;
     salto.setValue(1);
-    Animated.spring(salto, { toValue: 0, friction: 4, useNativeDriver: false }).start();
-  }, [scoperto, tris]);
+    Animated.spring(salto, { toValue: 0, friction: 5, tension: 120, useNativeDriver: false }).start();
+  }, [scoperto]);
+  if (!tiro) return null;
+  const mio = lato === "giocatore", numero = mio ? tiro.mio : tiro.suo, oro = mio && tiro.venti;
+  const colore = !scoperto ? OSSO : oro ? ORO : tiro.vinto === mio ? VERDE : ROSSO;
   return (
-    <Animated.View style={[s.dado, scoperto && { backgroundColor: vinto ? VERDE : ROSSO, borderColor: tris ? ORO : vinto ? "#A6F0B8" : "#E88A88" }, { transform: [{ scale: salto.interpolate({ inputRange: [0, 1], outputRange: [1, tris ? 1.7 : 1.35] }) }] }]}>
-      {Array.from({ length: 9 }, (_, i) => (
-        <View key={i} style={s.dadoCasella}>{PUNTI[valore]?.includes(i) && <View style={[s.dadoPunto, scoperto && { backgroundColor: "#FFFFFF" }]} />}</View>
-      ))}
+    <Animated.View accessibilityLabel={`Dado ${mio ? "tuo" : "del nemico"}: ${scoperto ? numero : "in lancio"}`} style={[s.dado, { transform: [{ rotate: scoperto ? "0deg" : `${((numero * 47) % 50) - 25}deg` }, { scale: salto.interpolate({ inputRange: [0, 1], outputRange: [1, oro ? 1.8 : 1.35] }) }] }]}>
+      <Image source={{ uri: dadoPng(colore) }} style={[s.dadoDisegno, NITIDA]} fadeDuration={0} />
+      <Text style={[s.dadoNumero, { color: !scoperto || oro ? "#2A2028" : "#FFFFFF" }]}>{numero}</Text>
     </Animated.View>
-  );
-}
-
-// I tre dadi di un lato; prima del primo lancio non si vedono
-function FilaDadi({ dadi, lato }: { dadi: Dadi | null; lato: Lato }) {
-  if (!dadi) return null;
-  const mio = lato === "giocatore", valori = mio ? dadi.miei : dadi.nemici;
-  return (
-    <View style={s.dadi} accessibilityLabel={`Dadi ${mio ? "tuoi" : "del nemico"}: ${dadi.scoperti === 3 ? valori.join(", ") : "in lancio"}`}>
-      {valori.map((v, i) => {
-        const scoperto = i < dadi.scoperti;
-        return <Dado key={i} valore={scoperto ? v : dadi.giro[mio ? i : 2 - i]} scoperto={scoperto} vinto={mio ? dadi.vinti[i] : !dadi.vinti[i]} tris={mio && dadi.tris && dadi.scoperti === 3} />;
-      })}
-    </View>
   );
 }
 
@@ -98,7 +87,7 @@ function Combattente({ lato, pose, alto, largoMax, x, y, evento, caduto }: { lat
   const [posa, setPosa] = useState(0);
   const avanti = useRef(new Animated.Value(0)).current, scossa = useRef(new Animated.Value(0)).current, luce = useRef(new Animated.Value(1)).current;
   const respiro = useRef(new Animated.Value(0)).current, colpo = useRef(new Animated.Value(0)).current, testo = useRef(new Animated.Value(0)).current, cade = useRef(new Animated.Value(0)).current;
-  const verso = lato === "giocatore" ? 1 : -1, subisce = !!evento && evento.su === lato, offesa = !!evento && evento.tipo in { taglio: 1, magia: 1, tris: 1 };
+  const verso = lato === "giocatore" ? 1 : -1, subisce = !!evento && evento.su === lato, offesa = !!evento && evento.tipo in { taglio: 1, magia: 1, venti: 1 };
 
   // Fa respirare la figura finché è in campo
   useEffect(() => {
@@ -112,22 +101,22 @@ function Combattente({ lato, pose, alto, largoMax, x, y, evento, caduto }: { lat
   useEffect(() => {
     if (!evento) return;
     const passo = (v: Animated.Value, toValue: number, duration: number) => Animated.timing(v, { toValue, duration, easing: Easing.out(Easing.quad), useNativeDriver: false });
-    if (evento.tipo === "fuga") { if (lato === "giocatore" && !evento.testo) passo(avanti, -3.4, 700).start(); else if (subisce) { testo.setValue(0); passo(testo, 1, 1100).start(); } return; }
-    if (offesa && !subisce) Animated.sequence([passo(avanti, 1, 130), passo(avanti, 0, 260)]).start();
+    if (evento.tipo === "fuga") { if (lato === "giocatore" && !evento.testo) passo(avanti, -3.4, 450).start(); else if (subisce) { testo.setValue(0); passo(testo, 1, 900).start(); } return; }
+    if (offesa && !subisce) Animated.sequence([passo(avanti, 1, 90), passo(avanti, 0, 180)]).start();
     if (!subisce) return;
     testo.setValue(0);
-    passo(testo, 1, 1100).start();
+    passo(testo, 1, 900).start();
     if (!offesa) return;
     colpo.setValue(0);
-    Animated.sequence([Animated.delay(110), passo(colpo, 1, DURATA_COLPO - 200)]).start();
-    if (evento.difesa === "schivare") Animated.sequence([passo(avanti, -0.9, 120), Animated.delay(140), passo(avanti, 0, 220)]).start();
-    Animated.sequence([Animated.delay(120), ...[1, -1, 0.7, -0.7, 0.4, 0].map((v) => passo(scossa, v, 45))]).start();
-    Animated.sequence([Animated.delay(120), ...[0.25, 1, 0.25, 1].map((v) => passo(luce, v, 70))]).start();
+    Animated.sequence([Animated.delay(60), passo(colpo, 1, 280)]).start();
+    if (evento.difesa === "schivare") Animated.sequence([passo(avanti, -0.9, 80), Animated.delay(80), passo(avanti, 0, 150)]).start();
+    Animated.sequence([Animated.delay(70), ...[1, -1, 0.7, -0.7, 0.4, 0].map((v) => passo(scossa, v, 35))]).start();
+    Animated.sequence([Animated.delay(70), ...[0.25, 1, 0.25, 1].map((v) => passo(luce, v, 50))]).start();
   }, [evento?.n]);
 
   // Cade quando è sconfitto e si rialza a ogni nuovo scontro
   useEffect(() => {
-    if (caduto) Animated.timing(cade, { toValue: 1, duration: 650, delay: 350, easing: Easing.in(Easing.quad), useNativeDriver: false }).start();
+    if (caduto) Animated.timing(cade, { toValue: 1, duration: DURATA_CADUTA, delay: 120, easing: Easing.in(Easing.quad), useNativeDriver: false }).start();
     else { cade.setValue(0); avanti.setValue(0); }
   }, [caduto]);
 
@@ -145,10 +134,10 @@ function Combattente({ lato, pose, alto, largoMax, x, y, evento, caduto }: { lat
         {pose.map((q, i) => <Image key={i} source={{ uri: q.png }} fadeDuration={0} resizeMode="stretch" style={[s.figura, { width: w, height: h, opacity: i === posa % pose.length ? 1 : 0 }, NITIDA]} />)}
       </Animated.View>
       {subisce && offesa && evento.difesa !== "schivare" && (
-        <Animated.Image source={{ uri: effettoPng(evento.tipo as Effetto) }} resizeMode="stretch" style={[s.figura, { width: lungo, height: lungo, left: w / 2 - lungo / 2, top: piedi - alto * 0.5 - lungo / 2, opacity: colpo.interpolate({ inputRange: [0, 0.05, 0.7, 1], outputRange: [0, 1, 1, 0] }), transform: [{ scale: colpo.interpolate({ inputRange: [0, 1], outputRange: evento.tipo === "tris" ? [0.6, 2.2] : [0.5, 1.15] }) }] }, NITIDA]} />
+        <Animated.Image source={{ uri: effettoPng(evento.tipo as Effetto) }} resizeMode="stretch" style={[s.figura, { width: lungo, height: lungo, left: w / 2 - lungo / 2, top: piedi - alto * 0.5 - lungo / 2, opacity: colpo.interpolate({ inputRange: [0, 0.05, 0.7, 1], outputRange: [0, 1, 1, 0] }), transform: [{ scale: colpo.interpolate({ inputRange: [0, 1], outputRange: evento.tipo === "venti" ? [0.6, 2.2] : [0.5, 1.15] }) }] }, NITIDA]} />
       )}
       {subisce && !!evento.testo && (
-        <Animated.Text numberOfLines={1} style={[s.danno, { left: w / 2 - norm(90), top: Math.max(0, piedi - alto) - norm(6), color: offesa || evento.tipo === "fuga" ? (evento.tipo === "tris" ? ORO : lato === "nemico" ? "#FFE28A" : "#FF8A7A") : "#8CF0A8", opacity: testo.interpolate({ inputRange: [0, 0.65, 1], outputRange: [1, 1, 0] }), transform: [{ translateY: testo.interpolate({ inputRange: [0, 1], outputRange: [norm(16), -norm(18)] }) }] }]}>{evento.testo}</Animated.Text>
+        <Animated.Text numberOfLines={1} style={[s.danno, { left: w / 2 - norm(90), top: Math.max(0, piedi - alto) - norm(6), color: offesa || evento.tipo === "fuga" ? (evento.tipo === "venti" ? ORO : lato === "nemico" ? "#FFE28A" : "#FF8A7A") : "#8CF0A8", opacity: testo.interpolate({ inputRange: [0, 0.65, 1], outputRange: [1, 1, 0] }), transform: [{ translateY: testo.interpolate({ inputRange: [0, 1], outputRange: [norm(16), -norm(18)] }) }] }]}>{evento.testo}</Animated.Text>
       )}
     </View>
   );
@@ -156,10 +145,10 @@ function Combattente({ lato, pose, alto, largoMax, x, y, evento, caduto }: { lat
 
 // ── Campo ─────────────────────────────────────────────────────
 
-type Props = { personaggio: Personaggio; creatura: CreaturaBattaglia; bioma: number; boss: boolean; vitaMia: Vita; vitaNemico: Vita; dadi: Dadi | null; evento: Evento | null; caduto: Lato | null };
+type Props = { personaggio: Personaggio; creatura: CreaturaBattaglia; bioma: number; boss: boolean; vitaMia: Vita; vitaNemico: Vita; tiro: Tiro | null; evento: Evento | null; caduto: Lato | null };
 
 // Campo di battaglia: sfondo del luogo, nemico in alto a destra, giocatore di spalle in basso a sinistra, barre e dadi
-export function CampoBattaglia({ personaggio: p, creatura, bioma, boss, vitaMia, vitaNemico, dadi, evento, caduto }: Props) {
+export function CampoBattaglia({ personaggio: p, creatura, bioma, boss, vitaMia, vitaNemico, tiro, evento, caduto }: Props) {
   const [misura, setMisura] = useState({ w: 0, h: 0 });
   const { w, h } = misura, lampo = useRef(new Animated.Value(0)).current;
   const specie = SPECIE[p.id_razza] ?? "umano", aspetto = JSON.stringify(p.aspetto ?? {});
@@ -181,9 +170,9 @@ export function CampoBattaglia({ personaggio: p, creatura, bioma, boss, vitaMia,
     return () => { vivo = false; };
   }, [specie, aspetto]);
 
-  // Col tris lo schermo lampeggia d'oro
+  // Col 20 che vince lo schermo lampeggia d'oro
   useEffect(() => {
-    if (evento?.tipo !== "tris") return;
+    if (evento?.tipo !== "venti") return;
     lampo.setValue(0.85);
     Animated.timing(lampo, { toValue: 0, duration: 700, useNativeDriver: false }).start();
   }, [evento?.n]);
@@ -200,10 +189,10 @@ export function CampoBattaglia({ personaggio: p, creatura, bioma, boss, vitaMia,
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: ORO, opacity: lampo }]} pointerEvents="none" />
       <View style={s.angoloNemico} pointerEvents="none">
         <Scheda nome={creatura.nome} etichetta={boss ? "BOSS" : "NEMICO"} vita={vitaNemico} colore="#C8503F" />
-        <FilaDadi dadi={dadi} lato="nemico" />
+        <DadoVenti tiro={tiro} lato="nemico" />
       </View>
       <View style={s.angoloMio} pointerEvents="none">
-        <FilaDadi dadi={dadi} lato="giocatore" />
+        <DadoVenti tiro={tiro} lato="giocatore" />
         <Scheda nome={p.nome} etichetta={`Lv ${p.livello ?? 1}`} vita={vitaMia} colore={P.GOLD} />
       </View>
     </View>
@@ -230,8 +219,7 @@ const s = StyleSheet.create({
   barraPiena:   { height: "100%" },
   barraLuce:    { height: "40%", backgroundColor: "rgba(255,255,255,0.28)" },
   barraNumero:  { minWidth: norm(42), textAlign: "right", color: P.TEXT, fontSize: norm(9), fontWeight: "700" },
-  dadi:         { flexDirection: "row", gap: norm(5) },
-  dado:         { width: norm(32), height: norm(32), padding: norm(3), flexDirection: "row", flexWrap: "wrap", borderWidth: 2, borderRadius: norm(6), borderColor: "#8A7A5A", backgroundColor: "#E6DAB8" },
-  dadoCasella:  { width: "33.33%", height: "33.33%", alignItems: "center", justifyContent: "center" },
-  dadoPunto:    { width: norm(5), height: norm(5), borderRadius: 1, backgroundColor: "#2A2028" },
+  dado:         { width: norm(58), height: norm(58), alignItems: "center", justifyContent: "center" },
+  dadoDisegno:  { position: "absolute", width: "100%", height: "100%" },
+  dadoNumero:   { fontSize: norm(18), fontWeight: "900", marginTop: norm(2) },
 });
