@@ -212,50 +212,39 @@ export function calcolaFamePerc(contatoreSecondi: number): number {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 5. COMBATTIMENTO — DADI
+// 5. COMBATTIMENTO — DADO A 20 FACCE
 // ─────────────────────────────────────────────────────────────
 
 /**
- * Lancia 3 dadi da 6 e li ordina in ordine decrescente.
- * Usata in Battaglia.tsx → rollDice.
+ * Scarto tra i due dadi da cui un colpo riuscito diventa pieno (critico).
  */
-export function rollDice(): number[] {
-  return Array.from({ length: 3 }, () => Math.floor(Math.random() * 6) + 1)
-    .sort((a, b) => b - a);
+export const SCARTO_CRITICO = 10;
+
+/**
+ * Lancia un dado a 20 facce.
+ * Usata in Battaglia.tsx → lancia().
+ */
+export function lanciaD20(): number {
+  return Math.floor(Math.random() * 20) + 1;
 }
 
 /**
- * Confronta i dadi di attacco con quelli di difesa (1 vs 1 per posizione).
- * Restituisce quante volte vince l'attaccante e quante il difensore.
- * Usata in Battaglia.tsx → compareDice.
- */
-export function compareDice(
-  atk: number[],
-  def: number[]
-): { winsAtk: number; winsDef: number } {
-  let winsAtk = 0, winsDef = 0;
-  for (let i = 0; i < 3; i++) {
-    if (atk[i] > def[i]) winsAtk++;
-    else winsDef++;
-  }
-  return { winsAtk, winsDef };
-}
-
-/**
- * Dice quali dadi vince il giocatore (quelli verdi), confrontandoli uno a uno con quelli del nemico.
- * Come in compareDice il pareggio va a chi si difende: "inDifesa" è true quando attacca il nemico.
- * Usata in Battaglia.tsx per colorare i dadi e per il tris.
- */
-export function dadiVinti(miei: number[], nemici: number[], inDifesa: boolean): boolean[] {
-  return miei.map((d, i) => d > nemici[i] || (inDifesa && d === nemici[i]));
-}
-
-/**
- * Tris verde: tre dadi vinti e tutti uguali tra loro. Il nemico muore subito e il duello è vinto.
+ * Confronta il dado di chi attacca con quello di chi si difende: vince il più alto, il pareggio va al difensore.
+ * Restituisce i punti usati dalle formule del danno: 2 a 1 se l'attacco riesce,
+ * 3 a 0 se supera il difensore di 10 o più, 0 a 3 se fallisce.
  * Usata in Battaglia.tsx → attacca() e difendi().
  */
-export function trisVincente(miei: number[], nemici: number[], inDifesa: boolean): boolean {
-  return miei.every((d) => d === miei[0]) && dadiVinti(miei, nemici, inDifesa).every(Boolean);
+export function confrontaD20(atk: number, def: number): { winsAtk: number; winsDef: number } {
+  if (atk <= def) return { winsAtk: 0, winsDef: 3 };
+  return atk - def >= SCARTO_CRITICO ? { winsAtk: 3, winsDef: 0 } : { winsAtk: 2, winsDef: 1 };
+}
+
+/**
+ * Venti del giocatore: il nemico muore subito e il duello è vinto, in attacco e in difesa.
+ * Usata in Battaglia.tsx → lancia().
+ */
+export function ventiVincente(dado: number): boolean {
+  return dado === 20;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -264,7 +253,7 @@ export function trisVincente(miei: number[], nemici: number[], inDifesa: boolean
 
 /**
  * Calcola il danno base di un attacco fisico o magico.
- * Formula: max(0, (statAtk × vittorieAtk) - (statDef × vittorieDef))
+ * Formula: max(0, (statAtk × puntiAtk) - (statDef × puntiDef))
  * Usata in Battaglia.tsx all'interno di attacca().
  */
 export function calcolaDannoBase(
@@ -277,8 +266,8 @@ export function calcolaDannoBase(
 }
 
 /**
- * Applica il moltiplicatore critico al danno se l'attaccante vince tutti e 3 i dadi
- * e ha vigore residuo. Moltiplicatore: ×1.25.
+ * Applica il moltiplicatore critico al danno se il dado dell'attaccante supera l'altro di 10 o più
+ * e c'è vigore residuo. Moltiplicatore: ×1.25.
  * Usata in Battaglia.tsx all'interno di attacca().
  */
 export function calcolaDannoCritico(dannoBase: number): number {
@@ -286,7 +275,7 @@ export function calcolaDannoCritico(dannoBase: number): number {
 }
 
 /**
- * Indica se un attacco è critico: tutti e 3 i dadi vinti e vigore > 0.
+ * Indica se un attacco è critico: scarto di 10 o più tra i dadi e vigore > 0.
  * Usata in Battaglia.tsx all'interno di attacca().
  */
 export function isCritico(winsAtk: number, vigore: number): boolean {
@@ -295,7 +284,7 @@ export function isCritico(winsAtk: number, vigore: number): boolean {
 
 /**
  * Calcola la perdita di vigore in caso di attacco parzialmente riuscito.
- * Formula: danno × (3 - vittorie attaccante).
+ * Formula: danno × (3 - punti dell'attaccante).
  * Usata in Battaglia.tsx all'interno di attacca() e difendi().
  */
 export function calcolaVigoreLoss(danno: number, winsAtk: number): number {
