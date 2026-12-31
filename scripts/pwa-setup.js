@@ -7,13 +7,21 @@ const assetsDir = path.join(__dirname, '..', 'attached_assets');
 // Percorso base del sito (su GitHub Pages l'app sta in /my-mmo)
 const base = require('../app.json').expo.experiments?.baseUrl ?? '';
 
+// Colore di fondo delle icone: schermata di Android, prima pagina e icona devono combaciare
+const SFONDO = '#07070C';
+
 // 1. Inject manifest link + SW registration into index.html
 const indexPath = path.join(distDir, 'index.html');
 
 const headInject = `
-  <style>html, body { touch-action: pan-x pan-y; }</style>
+  <style>
+    html, body { touch-action: pan-x pan-y; background: ${SFONDO}; }
+    #avvio { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: ${SFONDO}; pointer-events: none; transition: opacity .25s; }
+    #avvio img { width: 230px; height: 230px; }
+    @media (orientation: landscape) and (max-height: 500px) { #avvio img { width: 130px; height: 130px; } }
+  </style>
   <link rel="manifest" href="${base}/manifest.webmanifest">
-  <meta name="theme-color" content="#0A0A0A">
+  <meta name="theme-color" content="${SFONDO}">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -37,11 +45,17 @@ const headInject = `
     }
   </script>`;
 
+// Logo mostrato dal primo istante, prima che il gioco sia scaricato. L'immagine è dentro la pagina, così non va attesa.
+// La toglie lib/avvio.ts quando la prima schermata è pronta; dopo 12 secondi si toglie comunque
+const logoAvvio = fs.readFileSync(path.join(assetsDir, 'icona', 'avvio.webp')).toString('base64');
+const schermataAvvio = `<div id="avvio"><img alt="Alyseum" src="data:image/webp;base64,${logoAvvio}"></div>
+<script>setTimeout(function() { var a = document.getElementById('avvio'); if (a) a.remove(); }, 12000);</script>`;
+
 // Impostazione della pagina che vieta lo zoom con due dita: il gioco si usa come un'app, non come un sito
 // (la mappa ha un suo zoom e non ne risente)
 const senzaZoom = '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, shrink-to-fit=no">';
 
-// Aggiunge titolo, manifest e service worker a tutte le pagine, non solo alla prima:
+// Aggiunge titolo, manifest, service worker e logo di avvio a tutte le pagine, non solo alla prima:
 // senza manifest Chrome non propone l'installazione
 function preparaPagine(cartella) {
   for (const voce of fs.readdirSync(cartella, { withFileTypes: true })) {
@@ -51,7 +65,8 @@ function preparaPagine(cartella) {
     const pagina = fs.readFileSync(pieno, 'utf-8');
     if (pagina.includes('rel="manifest"')) continue;
     fs.writeFileSync(pieno, pagina.replace(/<meta name="viewport"[^>]*>/, senzaZoom)
-      .replace(/<title[^>]*>\s*<\/title>/, '<title data-rh="true">Alyseum</title>').replace('</head>', headInject + '\n</head>'));
+      .replace(/<title[^>]*>\s*<\/title>/, '<title data-rh="true">Alyseum</title>').replace('</head>', headInject + '\n</head>')
+      .replace('<body>', '<body>' + schermataAvvio));
   }
 }
 preparaPagine(distDir);
@@ -76,8 +91,8 @@ const manifest = {
   start_url: `${base}/`,
   scope: `${base}/`,
   display: 'standalone',
-  background_color: '#0A0A0A',
-  theme_color: '#0A0A0A',
+  background_color: SFONDO,
+  theme_color: SFONDO,
   orientation: 'portrait', // in orizzontale si passa solo dal menu di gioco (src/rotazione.ts)
   icons: ['any', 'maskable'].flatMap((purpose) =>
     [192, 512].map((n) => ({
@@ -95,7 +110,7 @@ for (const nome of ['manifest.webmanifest', 'manifest.json']) {
 console.log('✓ Manifest creato');
 
 // 4. Write service worker
-const sw = `const CACHE = 'mythalia-v5';
+const sw = `const CACHE = 'mythalia-v6';
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['${base}/'])));

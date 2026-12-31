@@ -15,6 +15,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { tornaAlPannello } from "@/lib/admin";
+import { togliSchermataAvvio } from "@/lib/avvio";
 import { useMantieniRotazione } from "@/src/rotazione";
 
 SplashScreen.preventAutoHideAsync();
@@ -48,6 +49,12 @@ function GatewayNavigation() {
       }
     }
   }, [utente, caricando, personaggioAttivo, pathname]);
+
+  // Tiene il logo di avvio finché non è aperta la prima schermata vera, così non si vede mai il nero
+  useEffect(() => {
+    if (caricando || pathname === "/" || pathname === "/index") return;
+    togliSchermataAvvio();
+  }, [caricando, pathname]);
 
   return null;
 }
@@ -84,8 +91,10 @@ export default function RootLayout() {
 
   const [imageLoaded, setImageLoaded] = useState(false);
 
+  // Scarica lo sfondo prima di mostrare le schermate
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout>;
+    // Scarica l'immagine e segnala quando è pronta, anche se fallisce
     async function loadAssets() {
       try {
         const imageAsset = Asset.fromModule(require("../attached_assets/Login.png"));
