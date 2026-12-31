@@ -20,7 +20,7 @@ function giorno([m, g]: [number, number]): string {
   return `${g} ${MESI[m - 1]}`;
 }
 
-// Segno zodiacale sopra il mondo: simbolo, abilità del segno e stelle accese; toccandolo si apre la scheda completa
+// Segno zodiacale nella schermata Eroe: simbolo, abilità, stelle accese e bonus di EXP; toccandolo si apre la scheda completa
 export function PannelloSegno({ personaggio: p }: { personaggio: Personaggio }) {
   const [aperto, setAperto] = useState(false);
   const [, setPronte] = useState(false);
@@ -36,9 +36,10 @@ export function PannelloSegno({ personaggio: p }: { personaggio: Personaggio }) 
       <Pressable style={s.segno} onPress={() => setAperto(true)} accessibilityRole="button" accessibilityLabel={`${popolo.segno}, abilità ${abilita}. Apri la scheda del segno`}>
         <Text style={[s.simbolo, { color: ELEMENTO_POPOLO[popolo.elemento].colore }]}>{popolo.simbolo}</Text>
         <View style={s.scritte}>
-          <Text style={s.abilita} numberOfLines={1}>{abilita}</Text>
+          <Text style={s.abilita} numberOfLines={1}>{popolo.segno}: {abilita}</Text>
           <Text style={s.sotto} numberOfLines={1}>{COSTO_MANA_ABILITA} mana   ★ {accese}/{segno.cielo.stelle.length}{bonus ? `   +${bonus}% EXP` : ""}</Text>
         </View>
+        <Ionicons name="chevron-forward" size={18} color={P.GOLD_LT} />
       </Pressable>
       {aperto && <Scheda p={p} chiudi={() => setAperto(false)} />}
     </>
@@ -95,9 +96,9 @@ function Scheda({ p, chiudi }: { p: Personaggio; chiudi: () => void }) {
 }
 
 const s = StyleSheet.create({
-  segno:     { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 40, maxWidth: norm(190), paddingLeft: 9, paddingRight: 11, borderRadius: norm(8), backgroundColor: "rgba(5,5,8,0.66)", borderWidth: 1, borderColor: "rgba(201,168,76,0.4)" },
+  segno:     { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 56, marginBottom: norm(12), paddingHorizontal: norm(12), paddingVertical: norm(8), borderRadius: norm(8), backgroundColor: P.PANEL, borderWidth: 1, borderColor: "rgba(201,168,76,0.4)" },
   simbolo:   { fontSize: norm(21), lineHeight: norm(27) },
-  scritte:   { flexShrink: 1 },
+  scritte:   { flex: 1 },
   abilita:   { color: P.TEXT, fontSize: norm(12), fontWeight: "700" },
   sotto:     { color: "#D3CCBC", fontSize: norm(10.5), marginTop: 1 },
   velo:      { flex: 1, backgroundColor: "rgba(0,0,0,0.8)", justifyContent: "center", padding: 14 },

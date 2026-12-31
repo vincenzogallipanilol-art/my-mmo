@@ -12,7 +12,8 @@ import { gradiDi, luogoDaMostrare, scarto, segniVicini, territorioDavanti, verso
 
 const CORNICE = norm(13);          // fascia con i punti cardinali
 const MAPPA = norm(98);            // lato della minimappa
-const RIGHE = norm(33);            // spazio delle due righe di testo
+const RIGHE = norm(46);            // spazio delle tre righe di testo
+const NOME_LUNGO = 19;             // lettere oltre cui il nome del luogo si rimpicciolisce per entrare nella riga
 export const LARGHEZZA_BUSSOLA = MAPPA + CORNICE * 2;
 export const ALTEZZA_BUSSOLA = LARGHEZZA_BUSSOLA + RIGHE;
 const K = MAPPA / LATO_VISTO;      // da caselle a schermo
@@ -23,8 +24,8 @@ const NOMI = ["Nord", "Nord-Est", "Est", "Sud-Est", "Sud", "Sud-Ovest", "Ovest",
 
 type Dintorni = { verso: string | null; punto: number; segni: Segno[]; luogo: Segno | null; meta: ReturnType<typeof versoMeta> | null };
 
-// Bussola quadrata: minimappa dei dintorni al centro, punti cardinali attorno, territorio e luogo vicino sotto; toccandola si apre la legenda.
-// Con una meta scelta sulla mappa indica da che parte andare e quanto manca
+// Bussola quadrata: minimappa dei dintorni al centro, punti cardinali attorno, sotto le tre righe territorio, luogo vicino e passi; toccandola si apre la legenda.
+// Con una meta scelta sulla mappa una freccia dorata indica da che parte andare
 export function Bussola({ rotta, meta }: { rotta: React.MutableRefObject<Rotta | null>; meta: { x: number; y: number } | null }) {
   const metaRef = useRef(meta);
   metaRef.current = meta;
@@ -67,12 +68,10 @@ export function Bussola({ rotta, meta }: { rotta: React.MutableRefObject<Rotta |
   const nemici = dintorni?.segni.filter((q) => q.tipo === "nemico" && Math.max(Math.abs(q.dx), Math.abs(q.dy)) < LATO_VISTO / 2).length ?? 0;
   const luogo = dintorni?.luogo, punto = dintorni?.punto ?? -1;
   const verso = !dintorni ? "" : dintorni.verso ? `Verso ${dintorni.verso}` : "Verso il mare aperto";
-  const vicino = !luogo ? "" : luogo.passi === 0 ? `Sei a ${luogo.nome}` : `${luogo.nome}, ${luogo.passi} ${luogo.passi === 1 ? "passo" : "passi"}`;
-
-  // Con una meta le due righe dicono direzione e passi che mancano
-  const guida = meta && dintorni?.meta, arrivato = !!guida && guida.passi < 2;
-  const riga1 = !guida ? verso : arrivato ? "Sei arrivato" : `Vai a ${NOMI[Math.round(guida.gradi / 45) % 8]}`;
-  const riga2 = !guida ? vicino : arrivato ? "alla tua meta" : `Meta a ${guida.passi.toLocaleString("it-IT")} passi`;
+  const passi = !luogo ? "" : luogo.passi === 0 ? "Sei qui" : `${luogo.passi.toLocaleString("it-IT")} ${luogo.passi === 1 ? "passo" : "passi"}`;
+  // La meta si vede dalla freccia sulla minimappa; a voce la leggono i lettori di schermo
+  const guida = meta && dintorni?.meta;
+  const voceMeta = !guida ? "" : guida.passi < 2 ? "Sei arrivato alla tua meta" : `La tua meta è a ${NOMI[Math.round(guida.gradi / 45) % 8]}, ${guida.passi} passi`;
 
   // Stile di un punto cardinale: acceso se è verso dove si cammina (i = 0 Nord, 2 Est, 4 Sud, 6 Ovest)
   const cardinale = (i: number) => [s.cardinale, Math.abs(scarto(i * 45, punto * 45)) <= 45 && punto >= 0 && s.acceso];
@@ -80,7 +79,7 @@ export function Bussola({ rotta, meta }: { rotta: React.MutableRefObject<Rotta |
   return (
     <>
     {legenda && <LegendaBussola chiudi={() => setLegenda(false)} />}
-    <Pressable style={s.bussola} onPress={() => setLegenda(true)} accessibilityRole="button" accessibilityLabel={[NOMI[punto], riga1, riga2, nemici ? `Nemici vicini: ${nemici}` : "", "Apri la legenda"].filter(Boolean).join(". ")}>
+    <Pressable style={s.bussola} onPress={() => setLegenda(true)} accessibilityRole="button" accessibilityLabel={[NOMI[punto], verso, luogo?.nome, passi, voceMeta, nemici ? `Nemici vicini: ${nemici}` : "", "Apri la legenda"].filter(Boolean).join(". ")}>
       <Text style={[s.cardinale, s.nord]}>▲ N</Text>
       <View style={s.aiuto}><Text style={s.aiutoTxt}>?</Text></View>
       <View style={s.centro}>
@@ -101,8 +100,9 @@ export function Bussola({ rotta, meta }: { rotta: React.MutableRefObject<Rotta |
       </View>
       <Text style={cardinale(4)}>S</Text>
       <View style={s.righe}>
-        <Text style={s.verso} numberOfLines={1}>{riga1}</Text>
-        <Text style={s.vicino} numberOfLines={1}>{riga2}</Text>
+        <Text style={s.verso} numberOfLines={1}>{verso}</Text>
+        {!!luogo?.nome && <Text style={[s.vicino, luogo.nome.length > NOME_LUNGO && { fontSize: norm((10 * NOME_LUNGO) / luogo.nome.length) }]} numberOfLines={1}>{luogo.nome}</Text>}
+        {!!passi && <Text style={s.passi} numberOfLines={1}>{passi}</Text>}
       </View>
     </Pressable>
     </>
@@ -156,4 +156,5 @@ const s = StyleSheet.create({
   righe:     { width: "94%", height: RIGHE, alignItems: "center" },
   verso:     { maxWidth: "100%", color: P.GOLD_LT, fontSize: norm(11), lineHeight: norm(14), fontWeight: "700" },
   vicino:    { maxWidth: "100%", color: P.TEXT, fontSize: norm(10), lineHeight: norm(13), fontWeight: "600" },
+  passi:     { color: P.GOLD_LT, fontSize: norm(10), lineHeight: norm(13), fontWeight: "700" },
 });
