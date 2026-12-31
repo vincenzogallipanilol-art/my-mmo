@@ -54,9 +54,10 @@ function creaTessera(colonna: number, riga: number): HTMLCanvasElement {
 // Prepara la minimappa su una tela; la funzione restituita la ridisegna attorno a un punto, solo se serve
 export function creaMinimappa(tela: HTMLCanvasElement): (x: number, y: number) => void {
   const ctx = tela.getContext("2d")!, tessere = new Map<string, HTMLCanvasElement>();
-  let ultimoX = NaN, ultimoY = NaN, completa = false;
+  let ultimoX = NaN, ultimoY = NaN, completa = false, versione = rilievo.statoPonti.versione;
 
   return (x, y) => {
+    if (versione !== rilievo.statoPonti.versione) { versione = rilievo.statoPonti.versione; tessere.clear(); completa = false; }
     if (completa && Math.abs(x - ultimoX) < 0.5 && Math.abs(y - ultimoY) < 0.5) return;
     ultimoX = x; ultimoY = y; completa = true;
     const S = tela.width, k = S / LATO_VISTO, x0 = x - LATO_VISTO / 2, y0 = y - LATO_VISTO / 2, lato = Math.ceil(TESSERA * k) + 1;

@@ -11,6 +11,7 @@ import { getLuogoById } from "@/lib/data/Mappa";
 import type { NpcRecord } from "@/lib/data/Npc";
 import { OBIETTIVO_ICONA, QUESTS } from "@/lib/data/Quest";
 import { adattaQuest } from "@/lib/data/accoglienza";
+import { VIANDANTE } from "@/lib/game/abitanti";
 import type { Soggetto } from "@/lib/game/engine";
 import { giocatoreDiProfilo, soggettoDiFronte, type PrimoPiano } from "@/lib/game/primoPiano";
 import { accettaDaNpc, chiudiQuest, iniziaDialogo, probabilitaPersuasione, questDellNpc, type QuestNpc } from "@/lib/logic/incontri";
@@ -49,6 +50,7 @@ function DialogoNpc({ npc, personaggio, aggiorna, fine }: { npc: NpcRecord } & P
 
   // Appena si parla con lui, sblocca le sue missioni
   useEffect(() => {
+    if (npc.id.startsWith(VIANDANTE)) return; // chi è di passaggio non ha missioni
     const u = iniziaDialogo(personaggio, npc, quests);
     if (u) aggiorna(u).catch((e) => console.error("Dialogo non salvato:", e));
   }, []);

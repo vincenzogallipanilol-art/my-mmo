@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AppState, Pressable, Text, View, StyleSheet } from 'react-native';
+import { Animated, AppState, Pressable, Text, View, StyleSheet } from 'react-native';
 import { router, usePathname } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
@@ -16,6 +16,7 @@ import { Sociale } from "@/components/UI/Sociale";
 import { Tracciatore } from "@/components/UI/Tracciatore";
 import { ModoFoto, SceltaEmote, ZOOM_FOTO } from "@/components/UI/ModoFoto";
 import { Stendardo } from "@/components/UI/Stendardo";
+import { FinestraScoperta, type Esito } from "@/components/UI/FinestraScoperta";
 import { Incontro, type FineIncontro } from "@/components/UI/Incontro";
 import { SchermataCaricamento } from "@/components/UI/SchermataCaricamento";
 import { useAuth } from "@/contexts/AuthContext";
@@ -35,7 +36,10 @@ import { metaScelta, obiettivoAttuale } from "@/lib/logic/traccia";
 import { FINITO, PASSI_DA_FARE, inTutorial, puntoTutorial } from "@/lib/logic/tutorial";
 import { expConBonus } from "@/lib/logic/zodiaco";
 import { SPECIE } from "@/lib/data/aspetto";
-import { luogoAlPunto, piazzaDelLuogo } from "@/lib/game/mondo";
+import { completaScoperta, luogoAlPunto, piazzaDelLuogo, preparaMondo } from "@/lib/game/mondo";
+import { segnaNelDiario } from "@/lib/game/diario";
+import { RARITA, chiaveAvvistato, giaFatta, luoghiInVista, type Scoperta } from "@/lib/game/scoperte";
+import { riempi, tesoro } from "@/lib/data/bottino";
 import { UNITA } from "@/lib/game/rilievo";
 import { creaEsploratore, prendiTeletrasporto, type Insegna } from "@/lib/game/luoghi";
 import type { Soggetto } from "@/lib/game/engine";
@@ -44,6 +48,7 @@ import type { Rotta } from "@/lib/game/rotta";
 const ATTESA_SALVATAGGIO = 1500; // millisecondi: i drop si salvano a gruppi, non uno per uno
 const ATTESA_POSIZIONE = 15000;  // millisecondi tra un salvataggio e l'altro della posizione, mentre si cammina
 const TAPPE = 5;                 // passi del caricamento: quattro raccolte di dati e il primo disegno del mondo
+const BUIO = 380, VIAGGIO = 1300; // millisecondi per oscurare lo schermo e di viaggio in carovana o in galleria
 const MAX_STENDARDI = 3;         // stendardi in attesa: oltre si tengono i più recenti
 const NIENTE: Drop = { exp: 0, argento: 0, oro: 0, oggetti: [] };
 
@@ -96,6 +101,9 @@ export default function Home() {
   })).current;
 
   const [incontro, setIncontro] = useState<{ soggetto: Soggetto; foto: Fotografie } | null>(null); // faccia a faccia in corso
+  const [scoperta, setScoperta] = useState<Scoperta | null>(null); // rovina, evento, carovana... aperta in questo momento
+  const [viaggio, setViaggio] = useState<string | null>(null);     // testo mostrato durante uno spostamento
+  const buio = useRef(new Animated.Value(0)).current;
   const comandiRef = useRef<Comandi | null>(null);    // azioni sul mondo: togliere un nemico, far arretrare l'eroe
   const scontroRef = useRef<{ nemico: Soggetto; uccisi: number } | null>(null); // battaglia aperta da un incontro
 
@@ -243,6 +251,9 @@ export default function Home() {
 
   const [partenzaForzata, setPartenzaForzata] = useState<{ x: number; y: number } | null>(null); // arrivo di un teletrasporto chiesto prima che il mondo fosse pronto
 
+  // Prima di entrare rimette nel mondo ciò che questo personaggio ha già aperto, riparato e sgombrato
+  useMemo(() => { if (p) preparaMondo(p.id); }, [p?.id]);
+
   // Punto da cui si riparte: l'ultimo salvato, o la piazza principale del luogo attuale
   const partenza = useMemo(() => {
     if (!p) return { x: 0, y: 0 };
@@ -265,19 +276,69 @@ export default function Home() {
   useEffect(() => {
     const richiesta = aSchermo && p ? prendiTeletrasporto() : null, meta = richiesta?.meta;
     if (!richiesta || !meta || !visitatiRef.current.includes(meta.chiave)) return;
-    const arrivo = { x: meta.x * UNITA, y: meta.y * UNITA };
+    // Il costo del viaggio si salva insieme al nuovo posto
+    if (richiesta.costo) aggiungiRaccolto({ ...NIENTE, oro: -richiesta.costo });
+    sposta({ x: meta.x * UNITA, y: meta.y * UNITA });
+  }, [aSchermo, p?.id]);
+
+  // Porta l'eroe in un punto del mondo, in caselle, e salva dove si trova
+  function sposta(arrivo: { x: number; y: number }) {
     esploratore.azzera();
     setStendardi([]);
     candidatoRef.current = null;
-    doveRef.current = { loc_attuale: luogoAlPunto(arrivo.x, arrivo.y) ?? doveRef.current?.loc_attuale ?? p!.loc_attuale, posizione: { x: meta.x, y: meta.y } };
+    doveRef.current = { loc_attuale: luogoAlPunto(arrivo.x, arrivo.y) ?? doveRef.current?.loc_attuale ?? p!.loc_attuale, posizione: { x: arrivo.x / UNITA, y: arrivo.y / UNITA } };
     setLuogoQui(doveRef.current.loc_attuale);
     daSpostare.current = true;
-    // Il costo del viaggio si salva insieme al nuovo posto
-    if (richiesta.costo) { raccoltoRef.current = { ...raccoltoRef.current, argento: raccoltoRef.current.argento - richiesta.costo }; setRaccolto(raccoltoRef.current); }
     if (comandiRef.current) comandiRef.current.teletrasporta(arrivo);
     else setPartenzaForzata(arrivo);
     salva.current();
-  }, [aSchermo, p?.id]);
+  }
+
+  // Aggiunge monete, exp e oggetti a ciò che aspetta di essere salvato
+  function aggiungiRaccolto(d: Drop) {
+    const r = raccoltoRef.current;
+    raccoltoRef.current = { exp: r.exp + d.exp, argento: r.argento + d.argento, oro: r.oro + d.oro, oggetti: [...r.oggetti, ...d.oggetti] };
+    setRaccolto(raccoltoRef.current);
+  }
+
+  // Oscura lo schermo, sposta l'eroe e torna alla luce: per carovane e gallerie
+  function viaggia(arrivo: { x: number; y: number }, testo: string) {
+    setViaggio(testo);
+    Animated.timing(buio, { toValue: 1, duration: BUIO, useNativeDriver: true }).start(() => {
+      sposta(arrivo);
+      Animated.sequence([Animated.delay(VIAGGIO), Animated.timing(buio, { toValue: 0, duration: BUIO, useNativeDriver: true })]).start(() => setViaggio(null));
+    });
+  }
+
+  // Tocca una scoperta: casse e tesori danno subito ciò che contengono, le altre aprono la loro finestra
+  function scopri(q: Scoperta) {
+    if (!p || !aSchermo) return;
+    if (q.tipo !== "cassa" && q.tipo !== "tesoro") return setScoperta(q);
+    if (giaFatta(q)) return; // doppio tocco
+    const trovato = q.tipo === "cassa" ? riempi("grande", p.livello ?? 1) : tesoro(p.livello ?? 1, q.indice), premi = { ...trovato, exp: expConBonus(trovato.exp, p.id_razza) };
+    completaScoperta(q);
+    aggiungiRaccolto(premi);
+    annuncia([...(q.tipo === "tesoro" ? [{ chiave: "tesoro", emoji: "💠", nome: `Tesoro ${RARITA[q.indice].toLowerCase()}`, colore: RARITA_COLOR[RARITA[q.indice]] }] : []), ...righeDrop(premi)]);
+  }
+
+  // Applica al personaggio e al mondo ciò che è successo in una scoperta
+  function compi(q: Scoperta, e: Esito) {
+    if (!p) return;
+    if (e.fatta) completaScoperta(q);
+    if (e.premi || e.costo) aggiungiRaccolto({ ...NIENTE, ...e.premi, argento: (e.premi?.argento ?? 0) - (e.costo ?? 0) });
+    if (e.hp || e.vigore) {
+      const { hp_max, vigore_max } = calcolaStatTotali(p);
+      // Nelle scoperte si può restare feriti, mai morire
+      aggiornaStat({ hp: Math.max(Math.min(p.hp ?? 0, 1), Math.min(hp_max, (p.hp ?? 0) + (e.hp ?? 0))), vigore: Math.max(0, Math.min(vigore_max, (p.vigore ?? 0) + (e.vigore ?? 0))) }).catch((err) => console.error("Scoperta non salvata:", err));
+    }
+    if (e.panorama) {
+      const visti = luoghiInVista(q);
+      segnaNelDiario(...visti.map(chiaveAvvistato));
+      comandiRef.current?.panorama();
+      annuncia([{ chiave: "panorama", emoji: "👁️", nome: visti.length === 1 ? "1 luogo avvistato" : `${visti.length} luoghi avvistati`, colore: "#D0B0FF" }, ...(e.premi ? righeDrop(e.premi) : [])]);
+    }
+    if (e.vai) viaggia(e.vai, e.viaggio ?? "");
+  }
 
   // Segue l'eroe sulla mappa: quando entra in un altro territorio cambiano luogo in alto e drop
   function segui({ x, y }: { x: number; y: number }) {
@@ -307,9 +368,7 @@ export default function Home() {
     const trovato = tiraDrop(luogo, getLuogoById(luogo), p.livello ?? 1), drop = { ...trovato, exp: expConBonus(trovato.exp, p.id_razza) };
     const righe = righeDrop(drop);
     if (righe.length === 0) return;
-    const r = raccoltoRef.current;
-    raccoltoRef.current = { exp: r.exp + drop.exp, argento: r.argento + drop.argento, oro: r.oro + drop.oro, oggetti: [...r.oggetti, ...drop.oggetti] };
-    setRaccolto(raccoltoRef.current);
+    aggiungiRaccolto(drop);
     annuncia(righe);
   }
 
@@ -340,12 +399,17 @@ export default function Home() {
   return (
     <View style={s.canvasContainer}>
       <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenzaForzata ?? partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto}
-        fermo={!!incontro || !aSchermo} esausto={(p.hp ?? 0) <= 0} comandi={comandiRef} obiettivo={obiettivo} guida={guida} scia={scia} posa={foto ? { zoom: zoomFoto } : null} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
+        fermo={!!incontro || !!scoperta || !!viaggio || !aSchermo} onScoperta={scopri} esausto={(p.hp ?? 0) <= 0} comandi={comandiRef} obiettivo={obiettivo} guida={guida} scia={scia} posa={foto ? { zoom: zoomFoto } : null} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
       {caricamento}
 
       {/* Faccia a faccia con un NPC o un nemico */}
       {incontro && <Incontro soggetto={incontro.soggetto} foto={incontro.foto} personaggio={p} aggiorna={aggiornaStat} fine={chiudiIncontro} />}
       
+      {/* Rovina, evento, carovana, galleria o ponte */}
+      {scoperta && <FinestraScoperta key={scoperta.id} scoperta={scoperta} livello={p.livello ?? 1} stat={statTotali} argento={(p.argento ?? 0) + raccolto.argento} vigore={p.vigore ?? 0}
+        compi={(e) => compi(scoperta, e)} chiudi={() => setScoperta(null)} />}
+      {viaggio && <Animated.View style={[s.buio, { opacity: buio }]}><Text style={s.viaggioTxt}>{viaggio}</Text></Animated.View>}
+
       {/* Informazioni sotto la barra in alto: lasciano passare il tocco, così la leva si apre anche lì */}
       <View style={[s.informazioni, { top: sottoBarra }, foto && s.nascosto]} pointerEvents="none">
       {/* Nome del luogo in cui si entra */}
@@ -370,7 +434,7 @@ export default function Home() {
 
       {/* Parti che si toccano: bussola con legenda, chat e giocatori vicini */}
       <View style={[s.informazioni, { top: sottoBarra }, (incontro || foto) && s.nascosto]} pointerEvents="box-none">
-        <Bussola rotta={rottaRef} meta={metaScelta(obiettivo)} />
+        <Bussola rotta={rottaRef} meta={metaScelta(obiettivo)} quest={metaScelta(obiettivo) ? null : obiettivo?.meta ?? null} visitati={visitatiRef} />
         <Sociale pgId={p.id} idRazza={p.id_razza} rotta={rottaRef} attivo={aSchermo} />
         {/* Emote; la modalità foto si apre dall'icona del personaggio */}
         {emoteAperte && <SceltaEmote stile={s.sceltaEmote} scegli={(id) => { comandiRef.current?.emote(id); setEmoteAperte(false); }} />}
@@ -389,6 +453,8 @@ export default function Home() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0b0b0e" },
   canvasContainer: { flex: 1 },
+  buio: { ...StyleSheet.absoluteFillObject, zIndex: 40, backgroundColor: "#000", alignItems: "center", justifyContent: "center", padding: 24 },
+  viaggioTxt: { color: P.GOLD_LT, fontSize: norm(17), fontWeight: "700", textAlign: "center" },
   nascosto: { display: "none" },
   colonna: { position: "absolute", left: norm(8), top: norm(6), gap: norm(6), alignItems: "flex-start" },
   stato: { flexDirection: "row", alignItems: "flex-start", gap: norm(6) },

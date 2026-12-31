@@ -61,7 +61,7 @@ export default function Mappa() {
   const idQui = personaggio?.loc_attuale;
   const qui = useMemo(() => doveSiTrova(personaggio), [personaggio?.posizione, personaggio?.loc_attuale]);
   const bandiera = personaggio?.traccia?.luogo; // meta impostata
-  const livello = personaggio?.livello ?? 1, argento = personaggio?.argento ?? 0;
+  const livello = personaggio?.livello ?? 1, oro = personaggio?.oro ?? 0;
   // Tutto ciò che si può cercare, e le regioni e i luoghi fuori dal filtro di livello
   const voci = useMemo<Voce[]>(() => [...ALYSEUM.regioni.map((regione) => ({ regione })), ...speciali.map((l) => ({ regione: regionePerNome(l.regione)!, luogo: l }))], [speciali]);
   const spenta = (v: Voce) => !nellaFascia(datiMeta(v, luoghi), fascia, livello);
@@ -341,8 +341,8 @@ export default function Mappa() {
         ))}
       </ScrollView>
       {scelta && <Scheda scelta={scelta} luogo={luoghi.find((l) => l.id === (scelta.luogo?.id ?? scelta.regione.id))} misure={orizzontale ? { ...s.schedaLato, width: larghezzaScheda } : { height: altezzaScheda }} chiudi={chiudi}
-        visitati={visitati.filter((m) => m.regione === scelta.regione.nome)} scegliMeta={scegliMeta} teletrasporta={setPartenza} qui={qui} livello={livello} argento={argento} />}
-      {partenza && <ConfermaViaggio nome={partenza.nome} luogo={datiArrivo(partenza)} viaggio={calcolaViaggio(qui ?? partenza, partenza)} livello={livello} argento={argento} visitato conferma={() => teletrasporta(partenza)} annulla={() => setPartenza(null)} />}
+        visitati={visitati.filter((m) => m.regione === scelta.regione.nome)} scegliMeta={scegliMeta} teletrasporta={setPartenza} qui={qui} livello={livello} oro={oro} />}
+      {partenza && <ConfermaViaggio nome={partenza.nome} luogo={datiArrivo(partenza)} viaggio={calcolaViaggio(qui ?? partenza, partenza)} livello={livello} oro={oro} visitato conferma={() => teletrasporta(partenza)} annulla={() => setPartenza(null)} />}
     </View>
   );
 }
@@ -402,15 +402,15 @@ function Riga({ nome, valore }: { nome: string; valore?: string | null }) {
 }
 
 // Scheda della regione o del luogo scelto: popolo, segno, dati di gioco e insediamenti
-function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasporta, qui, livello, argento }: {
+function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasporta, qui, livello, oro }: {
   scelta: Scelta; luogo?: Luogo; misure: ViewStyle; chiudi: () => void; visitati: Meta[]; scegliMeta: (m: Meta) => void; teletrasporta: (m: Meta) => void;
-  qui: { x: number; y: number } | null; livello: number; argento: number;
+  qui: { x: number; y: number } | null; livello: number; oro: number;
 }) {
   const { regione, luogo: speciale, meta, punto: toccato } = scelta;
   // Dove si arriva: il luogo scelto, o quello visitato più vicino al centro della regione
   const arrivo = meta ?? (speciale ? undefined : [...visitati].sort((a, b) => Math.hypot(a.x - regione.x, a.y - regione.y) - Math.hypot(b.x - regione.x, b.y - regione.y))[0]);
   const punto = arrivo ?? speciale ?? regione, viaggio = calcolaViaggio(qui ?? punto, punto);
-  const requisiti = <Requisiti luogo={luogo} viaggio={viaggio} livello={livello} argento={argento} visitato={!!arrivo} />;
+  const requisiti = <Requisiti luogo={luogo} viaggio={viaggio} livello={livello} oro={oro} visitato={!!arrivo} />;
   // La meta è il luogo scelto, il punto toccato o la capitale della regione
   const piazza = piazzaDelLuogo(regione.id ?? TERRE_SELVAGGE), traccia = speciale ? { nome: speciale.nome, x: speciale.x, y: speciale.y } : toccato ? { nome: `Punto in ${regione.nome}`, ...toccato } : { nome: regione.capitale || regione.nome, x: piazza.x / UNITA, y: piazza.y / UNITA };
   if (meta && !speciale) return (

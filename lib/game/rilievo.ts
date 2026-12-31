@@ -102,6 +102,12 @@ const SECCHE = linee(dati.secche.map((p) => ({ l: 7, p })));
 
 const STRADE = linee(dati.strade);
 
+// Tracciati di fiumi e strade com'erano sulla mappa, in caselle: servono a scegliere ponti da riparare e bivi
+export const TRACCIATI = {
+  fiumi: dati.fiumi.map(({ l, p }) => ({ l, p: p.map((v) => v * UNITA) })),
+  strade: dati.strade.map(({ l, p }) => ({ l, p: p.map((v) => v * UNITA) })),
+};
+
 const VICINO = 44;              // caselle entro cui si sente un insediamento: comprende le sue case
 const RAGGI = [2.6, 3.5, 4.6]; // metà lato della piazza: villaggio, città, capitale
 const PIAZZE = new Map<number, Insediamento[]>();
@@ -117,12 +123,24 @@ function vicini<T>(archivio: Map<number, T[]>, x: number, y: number): T[] | unde
   return archivio.get(Math.floor(y / LATO) * 1000 + Math.floor(x / LATO));
 }
 
+// Porta un punto del mondo sul tracciato originale: strade e fiumi nel mondo serpeggiano attorno alle linee della mappa
+export function sulTracciato(x: number, y: number): { x: number; y: number } {
+  return { x: x + (macchie(x, y, 12, 207) - 0.5) * 10, y: y + (macchie(x, y, 12, 208) - 0.5) * 10 };
+}
+
+// Trova dove finisce nel mondo un punto del tracciato originale
+export function dalTracciato(x: number, y: number): { x: number; y: number } {
+  let q = { x, y };
+  for (let i = 0; i < 8; i++) { const p = sulTracciato(q.x, q.y); q = { x: q.x + (x - p.x) * 0.7, y: q.y + (y - p.y) * 0.7 }; }
+  return q;
+}
+
 // Quanto un punto è dentro una linea, da 1 al centro a valori negativi fuori
 function dentroLinea(archivio: Map<number, Tratto[]>, x: number, y: number): { q: number; l: number; t: Tratto | null } {
   const tratti = vicini(archivio, x, y);
   let q = -9, l = 0, tratto: Tratto | null = null;
   if (!tratti) return { q, l, t: tratto };
-  const px = x + (macchie(x, y, 12, 207) - 0.5) * 10, py = y + (macchie(x, y, 12, 208) - 0.5) * 10;
+  const { x: px, y: py } = sulTracciato(x, y);
   for (const t of tratti) {
     const dx = t.x1 - t.x0, dy = t.y1 - t.y0, k = Math.max(0, Math.min(1, ((px - t.x0) * dx + (py - t.y0) * dy) / (dx * dx + dy * dy || 1)));
     const v = 1 - Math.hypot(px - t.x0 - dx * k, py - t.y0 - dy * k) / t.l;
@@ -182,7 +200,36 @@ export function stradaQui(x: number, y: number): { d: number; l: number; dx: num
   return { d: q * l, l, dx: (t.x1 - t.x0) / lungo, dy: (t.y1 - t.y0) / lungo };
 }
 
+// Distanza dal bordo della strada più vicina, in caselle: 0 sulla carreggiata, infinita se non ce n'è una nei dintorni
+export function lontanoDallaStrada(x: number, y: number): number {
+  const { d, l } = stradaQui(x, y);
+  return l ? Math.max(0, -d) : Infinity;
+}
+
 // Quanto un punto è dentro una strada: positivo sulla carreggiata, negativo fuori
 export function nellaStrada(x: number, y: number): number {
   return stradaQui(x, y).d;
+}
+
+// ── Ponti riparati dal giocatore: diventano strade a tutti gli effetti ──
+
+const LARGO_PONTE = 1.5;                 // mezza larghezza di un ponte riparato, in caselle
+const riparati: Tratto[] = [];
+export const statoPonti = { versione: 0, x: 0, y: 0 }; // cambia a ogni ponte aggiunto o tolto: chi ha disegnato il suolo sa che deve rifarlo
+
+// Aggiunge un ponte tra due punti del mondo, in caselle
+export function apriPonte(a: { x: number; y: number }, b: { x: number; y: number }) {
+  const p = sulTracciato(a.x, a.y), q = sulTracciato(b.x, b.y), t: Tratto = { x0: p.x, y0: p.y, x1: q.x, y1: q.y, l: LARGO_PONTE };
+  riparati.push(t);
+  statoPonti.x = (a.x + b.x) / 2; statoPonti.y = (a.y + b.y) / 2;
+  archivia(STRADE, t, Math.min(t.x0, t.x1) - 24, Math.min(t.y0, t.y1) - 24, Math.max(t.x0, t.x1) + 24, Math.max(t.y0, t.y1) + 24);
+  statoPonti.versione++;
+}
+
+// Toglie i ponti riparati: serve quando si cambia personaggio
+export function chiudiPonti() {
+  if (!riparati.length) return;
+  for (const [k, v] of STRADE) if (v.some((t) => riparati.includes(t))) STRADE.set(k, v.filter((t) => !riparati.includes(t)));
+  riparati.length = 0;
+  statoPonti.versione++;
 }

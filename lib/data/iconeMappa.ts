@@ -6,7 +6,7 @@ import type { ImageSourcePropType } from "react-native";
 // quando c'è un'immagine viene usata al posto del simbolo
 // ─────────────────────────────────────────────────────────────
 
-export type TipoLuogo = "villaggio" | "citta" | "capitale" | "speciale";
+export type TipoLuogo = "villaggio" | "citta" | "capitale" | "speciale" | "ignoto" | "scoperta" | "carovana" | "quest";
 export type IconaLuogo = { simbolo: string; colore: string; misura: number; immagine?: ImageSourcePropType };
 
 export const ICONE_LUOGHI: Record<TipoLuogo, IconaLuogo> = {
@@ -14,4 +14,8 @@ export const ICONE_LUOGHI: Record<TipoLuogo, IconaLuogo> = {
   citta:     { simbolo: "business", colore: "#E8C97A", misura: 12 },
   capitale:  { simbolo: "flag", colore: "#E8C97A", misura: 18 }, // le capitali con uno stemma mostrano quello
   speciale:  { simbolo: "skull", colore: "#FF8A7A", misura: 13 },
+  ignoto:    { simbolo: "help-circle", colore: "#D9CDB4", misura: 13 },   // luogo in cui non si è ancora entrati
+  scoperta:  { simbolo: "help", colore: "#C9A6FF", misura: 8 },           // cassa, rovina, evento...
+  carovana:  { simbolo: "bus", colore: "#F0C27A", misura: 11 },
+  quest:     { simbolo: "star", colore: "#FFE08A", misura: 15 },
 };

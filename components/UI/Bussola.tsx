@@ -22,11 +22,14 @@ const NITIDEZZA = 2;               // punti della tela per ogni punto dello sche
 
 const NOMI = ["Nord", "Nord-Est", "Est", "Sud-Est", "Sud", "Sud-Ovest", "Ovest", "Nord-Ovest"];
 
-type Dintorni = { verso: string | null; punto: number; segni: Segno[]; luogo: Segno | null; meta: ReturnType<typeof versoMeta> | null };
+type Dintorni = { verso: string | null; punto: number; segni: Segno[]; luogo: Segno | null; meta: ReturnType<typeof versoMeta> | null; quest: ReturnType<typeof versoMeta> | null };
 
 // Bussola quadrata: minimappa dei dintorni al centro, punti cardinali attorno, sotto le tre righe territorio, luogo vicino e passi; toccandola si apre la legenda.
 // Con una meta scelta sulla mappa una freccia dorata indica da che parte andare
-export function Bussola({ rotta, meta }: { rotta: React.MutableRefObject<Rotta | null>; meta: { x: number; y: number } | null }) {
+// Con una missione in corso una stella indica dove porta; i luoghi mai visitati hanno il punto interrogativo
+export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.MutableRefObject<Rotta | null>; meta: { x: number; y: number } | null; quest?: { x: number; y: number } | null; visitati?: React.MutableRefObject<string[]> }) {
+  const questRef = useRef(quest);
+  questRef.current = quest;
   const metaRef = useRef(meta);
   metaRef.current = meta;
   const tela = useRef<HTMLCanvasElement>(null);
@@ -53,8 +56,8 @@ export function Bussola({ rotta, meta }: { rotta: React.MutableRefObject<Rotta |
       }
       if (ora - controllato < AGGIORNA) return;
       controllato = ora;
-      const segni = segniVicini(r);
-      const nuovi = { verso: territorioDavanti(r.x, r.y, rivolto), punto: Math.round(rivolto / 45) % 8, segni, luogo: luogoDaMostrare(segni, rivolto), meta: metaRef.current && versoMeta(r, metaRef.current) };
+      const segni = segniVicini(r, visitati?.current ?? []);
+      const nuovi = { verso: territorioDavanti(r.x, r.y, rivolto), punto: Math.round(rivolto / 45) % 8, segni, luogo: luogoDaMostrare(segni, rivolto), meta: metaRef.current && versoMeta(r, metaRef.current), quest: questRef.current ? versoMeta(r, questRef.current) : null };
       // Aggiorna icone e scritte solo se è cambiato qualcosa di visibile
       const impronta = JSON.stringify(nuovi, (_k, v) => (typeof v === "number" ? Math.round(v) : v));
       if (impronta === precedente) return;
@@ -88,6 +91,7 @@ export function Bussola({ rotta, meta }: { rotta: React.MutableRefObject<Rotta |
           {Platform.OS === "web" && <canvas ref={tela} width={MAPPA * NITIDEZZA} height={MAPPA * NITIDEZZA} style={{ width: "100%", height: "100%", opacity: 0.8 }} />}
           {/* Prima i luoghi lontani, così quelli vicini restano sopra */}
           {dintorni && [...dintorni.segni].reverse().map((q) => <SegnoMappa key={q.chiave} segno={q} />)}
+          {dintorni?.quest && <SegnoMappa segno={{ ...dintorni.quest, chiave: "quest", tipo: "quest" }} />}
           {guida && <SegnoMeta {...guida} />}
           <Animated.View style={[s.eroe, { transform: [{ rotate: giro.interpolate({ inputRange: [0, 360], outputRange: ["0deg", "360deg"] }) }] }]}>
             <Svg width="100%" height="100%" viewBox="0 0 12 12">
@@ -113,11 +117,11 @@ export function Bussola({ rotta, meta }: { rotta: React.MutableRefObject<Rotta |
 function SegnoMappa({ segno }: { segno: Segno }) {
   const mezzo = MAPPA / 2, x = segno.dx * K, y = segno.dy * K;
   if (segno.tipo === "nemico") return <View style={[s.nemico, { left: mezzo + x - norm(2), top: mezzo + y - norm(2) }]} />;
-  const icona = ICONE_LUOGHI[segno.tipo], fuori = Math.max(Math.abs(x), Math.abs(y)) > mezzo;
-  const lato = norm(fuori ? Math.min(10, icona.misura * 0.7) : icona.misura), stringi = fuori ? (mezzo - lato / 2) / Math.max(Math.abs(x), Math.abs(y)) : 1;
+  const icona = ICONE_LUOGHI[segno.tipo], fuori = Math.max(Math.abs(x), Math.abs(y)) > mezzo - norm(segno.tipo === "quest" ? 7 : 0);
+  const lato = norm(fuori && segno.tipo !== "quest" ? Math.min(10, icona.misura * 0.7) : icona.misura), stringi = fuori ? (mezzo - lato / 2) / Math.max(Math.abs(x), Math.abs(y)) : 1;
   const immagine = icona.immagine ?? (segno.tipo === "capitale" ? STEMMI[segno.nome!] : undefined);
   return (
-    <View style={[s.segno, { width: lato, height: lato, left: mezzo + x * stringi - lato / 2, top: mezzo + y * stringi - lato / 2, opacity: fuori ? 0.75 : 1 }]}>
+    <View style={[s.segno, { width: lato, height: lato, left: mezzo + x * stringi - lato / 2, top: mezzo + y * stringi - lato / 2, opacity: fuori && segno.tipo !== "quest" ? 0.75 : 1 }]}>
       {immagine
         ? <Image source={immagine} style={s.immagine} resizeMode="contain" />
         : <Ionicons name={icona.simbolo as any} size={lato} color={icona.colore} style={s.simbolo} />}

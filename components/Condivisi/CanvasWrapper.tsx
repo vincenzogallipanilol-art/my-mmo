@@ -10,6 +10,8 @@ import type { Rotta } from '../../lib/game/rotta';
 import { EMOTE, disegnaFreccia, disegnaFumetto, mossaEmote } from '../../lib/game/guida';
 import { creaGuida } from '../../lib/game/posti';
 import type { Obiettivo } from '../../lib/logic/traccia';
+import { GRANA } from '../../lib/game/mondo';
+import type { Scoperta } from '../../lib/game/scoperte';
 
 const { GOLD } = P;
 
@@ -20,26 +22,49 @@ const ZONA_MORTA = 6;           // sotto questa distanza la leva è considerata 
 const PASSO_MS = 1000 / 60;     // durata di un aggiornamento: stessa velocità su ogni schermo
 const AVVISO_POSIZIONE = 500;   // ogni quanti millisecondi si comunica dove si trova l'eroe
 const ARRIVATO = 3;             // caselle dalla meta entro cui la freccia sparisce
+const LEVA_SCATTO = 1.75;       // quanto si deve tirare la leva, rispetto alla corsa, per scattare
+const LATO_SALTO = 48;          // larghezza del pulsante del salto
+const DURATA_PANORAMA = 7000, ZOOM_PANORAMA = 0.74; // quanto dura e quanto si allarga lo sguardo dai cerchi di pietre
 const RIDUCI_FOTO = 0.6;        // misura della fotografia del mondo usata come sfondo degli incontri
+
+// Simbolo e verbo del pulsante per ogni scoperta
+const GESTI: Record<Scoperta['tipo'], [React.ComponentProps<typeof Ionicons>['name'], string]> = {
+  rovina: ['search', 'Esplora'], cassa: ['lock-open', 'Apri'], tesoro: ['hand-left', 'Raccogli'], viandante: ['chatbubble-ellipses', 'Parla con'], evento: ['sparkles', 'Avvicinati a'], panorama: ['eye', 'Entra nel'],
+  cartello: ['navigate', 'Leggi il'], carovana: ['bus', 'Sali sulla'], galleria: ['enter', 'Entra nella'], ponte: ['hammer', 'Ripara il'],
+};
 
 type Punto = { x: number; y: number }; // in caselle del mondo
 // Azioni che le altre schermate possono chiedere al mondo
 export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) => void; teletrasporta: (p: Punto) => void;
-  emote: (id: string) => void; gira: (gradi: number) => void; scatta: () => Promise<string> };
+  emote: (id: string) => void; gira: (gradi: number) => void; panorama: () => void; scatta: () => Promise<string> };
 // Modalità foto: la visuale si avvicina e il mondo smette di muoversi, tranne l'eroe
 export type Posa = { zoom: number };
 // Fotografie del mondo al momento dell'incontro: con e senza i due personaggi
 export type Fotografie = { piena: string; vuota: string };
-type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; esausto?: boolean; comandi?: React.MutableRefObject<Comandi | null>; obiettivo?: Obiettivo | null; guida?: boolean; scia?: string[][] | null; posa?: Posa | null; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onPronto?: () => void };
+type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; esausto?: boolean; comandi?: React.MutableRefObject<Comandi | null>; obiettivo?: Obiettivo | null; guida?: boolean; scia?: string[][] | null; posa?: Posa | null; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onScoperta?: (s: Scoperta) => void; onPronto?: () => void };
+
+// Disegna sotto i piedi la barra del fiato, solo quando non è piena
+function disegnaFiato(ctx: CanvasRenderingContext2D, x: number, piedi: number, quanto: number) {
+  if (quanto >= 1) return;
+  ctx.fillStyle = 'rgba(8,8,14,0.7)';
+  ctx.fillRect(x - 24, piedi + 13, 48, 7);
+  ctx.fillStyle = quanto < 0.25 ? '#E0655A' : '#8FD06A';
+  ctx.fillRect(x - 22, piedi + 15, Math.round(44 * quanto), 3);
+}
 
 // Mondo di gioco con la leva di movimento: è una sola, compare dove si tocca e sparisce quando si alza il dito.
 // Accanto alla leva compare il pulsante per interagire con chi è vicino; "fermo" blocca il mondo durante un incontro;
 // "obiettivo" è ciò che la freccia indica, se "guida" è accesa; "scia" il disegno lasciato camminando; "posa" la modalità foto;
+// "onScoperta" avvisa quando si tocca una cassa, una rovina, una carovana; tirando la leva oltre il bordo si scatta, col secondo dito si salta;
 // "esausto" dice che l'eroe è senza HP: i nemici lo lasciano stare
-export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, esausto = false, comandi, obiettivo = null, guida = true, scia = null, posa = null, onIncontro, onPronto }: Props) {
+export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, esausto = false, comandi, obiettivo = null, guida = true, scia = null, posa = null, onIncontro, onScoperta, onPronto }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const keysRef = useRef<{ [key: string]: boolean }>({});
   const levaRef = useRef({ x: 0, y: 0 });
+  const scattoLevaRef = useRef(false);                         // leva tirata oltre il bordo
+  const [corre, setCorre] = useState(false);                   // stesso valore, per colorare la leva
+  const saltaRef = useRef(false);                              // salto chiesto: parte al prossimo aggiornamento
+  const panoramaRef = useRef(0);                               // momento in cui è cominciato lo sguardo dall'alto
   const campoRef = useRef<View>(null);                          // zona del mondo che si può toccare
   const [campo, setCampo] = useState({ larghezza: 0, altezza: 0 });
   const [leva, setLeva] = useState<{ x: number; y: number; attiva: boolean } | null>(null); // dov'è, o dov'era, la leva nel mondo
@@ -56,6 +81,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   const [vicino, setVicino] = useState<Soggetto | null>(null); // con chi si può interagire adesso
   const vicinoRef = useRef<Soggetto | null>(null);
   const scattaRef = useRef<Soggetto | null>(null);             // incontro richiesto: al prossimo disegno si fotografa il mondo
+  const [scoperta, setScoperta] = useState<Scoperta | null>(null); // cosa si può toccare, se non c'è nessuno con cui parlare
+  const scopertaRef = useRef<Scoperta | null>(null);
   const fermoRef = useRef(fermo);
   fermoRef.current = fermo;
   const esaustoRef = useRef(esausto);
@@ -77,11 +104,15 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
     const distanza = Math.hypot(dx, dy);
     const k = distanza > CORSA_LEVA ? CORSA_LEVA / distanza : 1;
     knobAnim.setValue({ x: dx * k, y: dy * k });
+    const scatta = distanza > CORSA_LEVA * LEVA_SCATTO;
+    if (scatta !== scattoLevaRef.current) { scattoLevaRef.current = scatta; setCorre(scatta); }
     levaRef.current = distanza < ZONA_MORTA ? { x: 0, y: 0 } : { x: (dx * k) / CORSA_LEVA, y: (dy * k) / CORSA_LEVA };
   }).current;
 
   // Ferma l'eroe e fa sparire la leva
   const rilasciaLeva = useRef(() => {
+    scattoLevaRef.current = false;
+    setCorre(false);
     levaRef.current = { x: 0, y: 0 };
     ditoRef.current = null;
     knobAnim.setValue({ x: 0, y: 0 });
@@ -102,6 +133,10 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
           // Se il dito si è già alzato la leva non compare
           if (ditoRef.current === identifier) setLeva({ x: pageX - x, y: pageY - y, attiva: true });
         });
+      },
+      // Un secondo dito appoggiato mentre si cammina fa saltare
+      onPanResponderStart: (e) => {
+        if (ditoRef.current !== null && e.nativeEvent.changedTouches.some((t) => t.identifier !== ditoRef.current)) saltaRef.current = true;
       },
       // Segue solo il dito che ha aperto la leva
       onPanResponderMove: (e) => {
@@ -152,7 +187,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
     // Fa avanzare il mondo di un passo e conta la strada percorsa
     const aggiorna = () => {
       prima = { x: eroe.x, y: eroe.y };
-      engine.update(keysRef.current, levaRef.current);
+      if (saltaRef.current) { saltaRef.current = false; eroe.salta(); }
+      engine.update(keysRef.current, levaRef.current, scattoLevaRef.current);
       percorso += Math.hypot(eroe.x - prima.x, eroe.y - prima.y);
       if (percorso > TILE_SIZE * 2) {
         percorso = 0;
@@ -184,9 +220,10 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       return q ? { x: q.x / TILE_SIZE, y: q.y / TILE_SIZE } : o?.meta ?? null;
     };
 
-    // Segnala quando cambia chi è a portata
+    // Segnala quando cambia chi, o cosa, è a portata
     const cercaVicino = () => {
-      const s = engine.vicino();
+      const s = engine.vicino(), q = s ? null : engine.scopertaVicina();
+      if (q !== scopertaRef.current) { scopertaRef.current = q; setScoperta(q); }
       if (s === vicinoRef.current) return;
       vicinoRef.current = s;
       setVicino(s);
@@ -194,6 +231,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
 
     if (comandi) comandi.current = { togli: (s) => engine.togli(s), allontana: (s) => engine.allontana(s), teletrasporta: (p) => { engine.porta(p); prima = { x: eroe.x, y: eroe.y }; avvisato = 0; },
       emote: (id) => { emoteRef.current = { id, da: performance.now() }; },
+      panorama: () => { panoramaRef.current = performance.now(); },
       gira: (gradi) => { const a = Math.atan2(eroe.dirY, eroe.dirX) - (gradi * Math.PI) / 180; eroe.dirX = Math.cos(a); eroe.dirY = Math.sin(a); },
       scatta: () => new Promise((fatto) => { scattoRef.current = fatto; }) };
 
@@ -211,7 +249,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       while (arretrato >= PASSO_MS) { aggiorna(); arretrato -= PASSO_MS; }
       avvisa(ora);
       rotta.current = { x: eroe.x / TILE_SIZE, y: eroe.y / TILE_SIZE, dirX: eroe.dirX, dirY: eroe.dirY, nemici: engine.enemies, meta: trovaMeta(obiettivo) };
-      const k = arretrato / PASSO_MS, stato = { vx: eroe.vx, vy: eroe.vy, dirX: eroe.dirX, dirY: eroe.dirY, tempoMs: ora };
+      const k = arretrato / PASSO_MS, stato = { vx: eroe.vx, vy: eroe.vy, dirX: eroe.dirX, dirY: eroe.dirY, tempoMs: ora, alto: eroe.z * GRANA };
       const qui = { x: prima.x + (eroe.x - prima.x) * k, y: prima.y + (eroe.y - prima.y) * k + eroe.height / 2 };
       const figure = [...engine.abitanti, ...engine.enemies];
 
@@ -229,8 +267,12 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
         if (strada) disegnaFreccia(ctx, x, piedi, strada.x - io.x, strada.y - io.y, ora);
         eroeRef.current?.disegna(ctx, x + (mossa?.dx ?? 0), piedi + (mossa?.dy ?? 0), { ...stato, acqua });
         if (inEmote) disegnaFumetto(ctx, x, piedi, inEmote, Math.max(0, ms));
+        if (!posa) disegnaFiato(ctx, x, piedi, eroe.stamina / eroe.maxStamina);
       };
-      vista?.disegna(ora, qui, figure, dipingi, { zoom: posa?.zoom, scia, segnale: meta && { x: meta.x * TILE_SIZE, y: meta.y * TILE_SIZE + eroe.height / 2 } });
+      // Dal cerchio di pietre lo sguardo si allarga, resta e poi torna
+      const visto = panoramaRef.current ? (ora - panoramaRef.current) / DURATA_PANORAMA : 1, largo = visto >= 0 && visto < 1 ? Math.min(1, visto * 5, (1 - visto) * 5) : 0;
+      const panorama = 1 + (ZOOM_PANORAMA - 1) * largo * largo * (3 - 2 * largo);
+      vista?.disegna(ora, qui, figure, dipingi, { zoom: posa?.zoom ?? panorama, alto: eroe.z, scia, segnale: meta && { x: meta.x * TILE_SIZE, y: meta.y * TILE_SIZE + eroe.height / 2 } });
       if (scattoRef.current) { scattoRef.current(fotografa(1)); scattoRef.current = null; }
       if (posa) return;
       if (!disegnato) { disegnato = true; onPronto?.(); }
@@ -270,7 +312,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
     left: Math.max(56, Math.min(centro.x + 42, campo.larghezza - LATO_PULSANTE - 56)),
     top: Math.max(campo.altezza * 0.55, Math.min(centro.y - 84, campo.altezza - LATO_PULSANTE - 16)),
   };
-  const nome = !vicino ? '' : 'scheda' in vicino ? vicino.scheda.nome : vicino.name;
+  const nome = vicino ? ('scheda' in vicino ? vicino.scheda.nome : vicino.name) : scoperta?.nome ?? '';
 
   return (
     <View style={styles.mondo}>
@@ -284,11 +326,31 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
         {...panResponder.panHandlers}
       >
         {leva?.attiva && (
-          <View style={[styles.joystickBase, { left: leva.x - LATO_LEVA / 2, top: leva.y - LATO_LEVA / 2 }]} pointerEvents="none">
+          <View style={[styles.joystickBase, { left: leva.x - LATO_LEVA / 2, top: leva.y - LATO_LEVA / 2 }, corre && styles.levaScatto]} pointerEvents="none">
             <Animated.View style={[styles.joystickKnob, { transform: knobAnim.getTranslateTransform() }]} />
           </View>
         )}
       </View>
+
+      {/* Salto: si preme appena il dito tocca, anche mentre l'altro guida la leva */}
+      {!fermo && !posa && (
+        <View style={styles.salto} accessibilityRole="button" accessibilityLabel="Salta" {...({ onPointerDown: () => { saltaRef.current = true; } } as object)}>
+          <Ionicons name="chevron-up" size={26} color={GOLD} />
+        </View>
+      )}
+
+      {/* Pulsante per le scoperte: stesso posto di quello per parlare */}
+      {scoperta && !vicino && !fermo && !posa && (
+        <Pressable
+          onPress={() => { rilasciaLeva(); onScoperta?.(scoperta); }}
+          accessibilityRole="button"
+          accessibilityLabel={`${GESTI[scoperta.tipo][1]} ${nome}`}
+          style={({ pressed }) => [styles.interagisci, postoPulsante, pressed && { opacity: 0.75 }]}
+        >
+          <Ionicons name={GESTI[scoperta.tipo][0]} size={26} color="#1A1206" />
+          <Text style={styles.interagisciNome} numberOfLines={1}>{nome}</Text>
+        </Pressable>
+      )}
 
       {/* Pulsante per interagire, in alto a destra della leva: compare solo vicino a qualcuno */}
       {vicino && !fermo && !posa && (
@@ -318,6 +380,21 @@ const styles = StyleSheet.create({
     borderColor: GOLD,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  levaScatto: { borderColor: '#FFF1C9', backgroundColor: 'rgba(140,60,10,0.55)' },
+  salto: {
+    position: 'absolute',
+    right: 10,
+    bottom: 64,
+    width: LATO_SALTO,
+    height: LATO_SALTO,
+    borderRadius: LATO_SALTO / 2,
+    zIndex: 90,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(5,5,8,0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.55)',
   },
   interagisci: {
     position: 'absolute',

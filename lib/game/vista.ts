@@ -13,6 +13,7 @@ import { camino } from "./edifici";
 import { colore } from "./natura";
 import { nemicoPng } from "./nemici";
 import { creaPittore, type Posto } from "./pittore";
+import { statoPonti } from "./rilievo";
 import { disegnaRiquadro, RIQUADRO } from "./terreno";
 
 const CASELLE_VISIBILI = 11;  // caselle sul lato corto dello schermo con la vecchia visuale
@@ -29,8 +30,10 @@ const MOSSO: { [t in Tipo]?: [number, number] } = {
   albero: [5, 0.8], cespuglio: [2.2, 0.7], felce: [3, 0.5], erba: [5, 0], fiori: [3, 0], canne: [6, 0],
 };
 // Chi è alto e può nascondere l'eroe: quando lo copre diventa trasparente
-const ALTI = new Set<Tipo>(["albero", "monte", "cima", "casa", "torre", "mura", "castello", "tempio", "bancarella"]);
+const ALTI = new Set<Tipo>(["albero", "monte", "cima", "casa", "torre", "mura", "castello", "tempio", "bancarella", "rovina", "galleria", "carro"]);
+const ATTORNO_PONTE = 40 * CASELLA_PX;     // suolo da ridisegnare quando un ponte viene riparato
 const MARGINE = 300, MARGINE_SOTTO = 660;  // quanto sporgono le figure più grandi, in pixel disegnati
+const SOPRA = 34;                          // di quanto viene avanti, nell'ordine di disegno, chi è sollevato da terra
 const FUMO = 5;                            // sbuffi per ogni comignolo
 const SPOGLIO = 8; // variante dell'albero senza foglie: si piega poco e non fruscia
 
@@ -65,8 +68,8 @@ const DISEGNI: { [n: string]: string[][] } = {
 };
 
 type Eroe = { x: number; y: number };
-// Aggiunte al disegno: "zoom" avvicina la visuale, "segnale" è la meta da indicare (in unità del mondo), "scia" il disegno lasciato camminando
-export type Aggiunte = { zoom?: number; segnale?: Eroe | null; scia?: string[][] | null };
+// Aggiunte al disegno: "zoom" avvicina la visuale, "segnale" è la meta da indicare (in unità del mondo), "scia" il disegno lasciato camminando, "alto" quanto l'eroe è sollevato da terra
+export type Aggiunte = { alto?: number; zoom?: number; segnale?: Eroe | null; scia?: string[][] | null };
 export type Vista = NonNullable<ReturnType<typeof creaVista>>;
 
 // Resto sempre positivo, per far girare le particelle attorno alla visuale
@@ -213,7 +216,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
     }
   };
 
-  let velo = [0, 0, 0];
+  let velo = [0, 0, 0], ponti = statoPonti.versione;
 
   // Disegna un fotogramma; eroe è il punto dei suoi piedi in unità del mondo, disegnaEroe lo dipinge sulla tela sapendo quanto è immerso; senza, l'eroe non compare
   function disegna(ora: number, eroe: Eroe, enemies: Figura[], disegnaEroe: ((ctx: CanvasRenderingContext2D, x: number, piedi: number, acqua: number) => void) | null, aggiunte: Aggiunte = {}) {
@@ -223,6 +226,12 @@ export function creaVista(canvas: HTMLCanvasElement) {
     const ideale = Math.min(w, h) / (CASELLE_VISIBILI * CASELLA_PX), intero = Math.max(1, Math.round(ideale));
     const zoom = (Math.abs(intero / ideale - 1) < 0.25 ? intero : ideale) / PIU_LONTANO * (aggiunte.zoom ?? 1), t = ora / 1000;
     const X = eroe.x * GRANA, Y = eroe.y * GRANA, v = p.vista(zoom, w, h);
+    // Un ponte appena riparato cambia il suolo attorno
+    if (ponti !== statoPonti.versione) {
+      ponti = statoPonti.versione; lavoro = null;
+      const x = statoPonti.x * CASELLA_PX, y = statoPonti.y * CASELLA_PX;
+      p.scorda(x - ATTORNO_PONTE, y - ATTORNO_PONTE, x + ATTORNO_PONTE, y + ATTORNO_PONTE);
+    }
 
     // Riquadri visibili e, attorno, quelli da tenere pronti
     const visibili: [number, number][] = [], attorno: [number, number][] = [];
@@ -256,7 +265,7 @@ export function creaVista(canvas: HTMLCanvasElement) {
 
     // Tutto ciò che sta in piedi, dal più lontano al più vicino
     seguiScia(aggiunte.scia, X, Y, t);
-    const inPiedi: { y: number; o?: Oggetto; e?: Figura; q?: (typeof scia)[number]; meta?: Eroe }[] = disegnaEroe ? [{ y: Y }] : [];
+    const inPiedi: { y: number; o?: Oggetto; e?: Figura; q?: (typeof scia)[number]; meta?: Eroe }[] = disegnaEroe ? [{ y: Y + (aggiunte.alto ? SOPRA : 0) }] : []; // chi è salito su un sasso sta davanti al sasso
     if (disegnaEroe) for (const q of scia) inPiedi.push({ y: q.y - 1, q });
     // I cerchi stanno sul pelo dell'acqua, sotto a tutto ciò che è in piedi
     seguiAcqua(X, Y, t);

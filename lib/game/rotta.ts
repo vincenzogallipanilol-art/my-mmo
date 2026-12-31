@@ -8,6 +8,7 @@ import { INSEDIAMENTI, MAP_COLS, MAP_ROWS, UNITA } from "./rilievo";
 import { TILE_SIZE } from "./mondo";
 import { LATO_VISTO } from "./minimappa";
 import type { TipoLuogo } from "../data/iconeMappa";
+import { attiva, avvistato, giaFatta, scoperteTra } from "./scoperte";
 
 export type Rotta = { x: number; y: number; dirX: number; dirY: number; nemici: { x: number; y: number; name?: string }[]; meta?: { x: number; y: number } | null }; // "meta" è dove porta la freccia guida
 // dx e dy sono la distanza dall'eroe, in caselle
@@ -15,6 +16,7 @@ export type Segno = { chiave: string; tipo: TipoLuogo | "nemico"; nome?: string;
 
 const CASELLE_PER_PASSO = 2;   // come nei drop: un passo sono due caselle
 const RAGGIO_LUOGHI = 640;     // caselle entro cui un luogo viene segnato, anche fuori dalla minimappa
+const RAGGIO_SCOPERTE = 94;    // caselle entro cui compaiono carovane e cose da scoprire
 const RAGGIO_NEMICI = 40;      // caselle entro cui compare un nemico
 const MAX_LUOGHI = 4;          // borghi segnati insieme, i più vicini; capitali e luoghi speciali si vedono sempre
 const VILLAGGIO = Math.min(...INSEDIAMENTI.map((e) => e.raggio)), CAPITALE = Math.max(...INSEDIAMENTI.map((e) => e.raggio));
@@ -54,23 +56,27 @@ export function territorioDavanti(x: number, y: number, gradi: number): string |
   return null;
 }
 
-// Luoghi e nemici attorno all'eroe, dal più vicino; quelli che appaiono solo in certi giorni restano nascosti negli altri
-export function segniVicini({ x, y, nemici }: Rotta): Segno[] {
+// Luoghi, scoperte e nemici attorno all'eroe, dal più vicino; quelli che appaiono solo in certi giorni restano nascosti negli altri.
+// I luoghi in cui non si è mai entrati ("visitati" ha le chiavi degli altri) hanno il punto interrogativo
+export function segniVicini({ x, y, nemici }: Rotta, visitati: string[]): Segno[] {
   const speciali = new Set(ALYSEUM.luoghi.map((l) => l.nome)), visibili = new Set(luoghiVisibili().map((l) => l.nome));
   const luoghi = INSEDIAMENTI
     .map((e) => ({ e, d: Math.hypot(e.x - x, e.y - y) }))
     .filter(({ e, d }) => d < RAGGIO_LUOGHI && (!speciali.has(e.nome) || visibili.has(e.nome)))
-    .sort((a, b) => a.d - b.d).filter(({ e }, i) => i < MAX_LUOGHI || e.raggio === CAPITALE || Math.max(Math.abs(e.x - x), Math.abs(e.y - y)) < LATO_VISTO / 2)
+    .sort((a, b) => a.d - b.d).filter(({ e }, i) => i < MAX_LUOGHI || e.raggio === CAPITALE || avvistato(e) || Math.max(Math.abs(e.x - x), Math.abs(e.y - y)) < LATO_VISTO / 2)
     .map(({ e, d }): Segno => ({
       chiave: `${e.nome} ${e.x}`, nome: e.nome, dx: e.x - x, dy: e.y - y,
-      tipo: speciali.has(e.nome) ? "speciale" : e.raggio === CAPITALE ? "capitale" : e.raggio === VILLAGGIO ? "villaggio" : "citta",
+      tipo: speciali.has(e.nome) ? "speciale" : !visitati.includes(`${e.x},${e.y}`) ? "ignoto" : e.raggio === CAPITALE ? "capitale" : e.raggio === VILLAGGIO ? "villaggio" : "citta",
       gradi: gradiDi(e.x - x, e.y - y), passi: d <= e.raggio + 1 ? 0 : Math.max(1, Math.round((d - e.raggio) / CASELLE_PER_PASSO)),
     }));
   const vicini = nemici
     .map((n, i) => ({ i, dx: n.x / TILE_SIZE - x, dy: n.y / TILE_SIZE - y }))
     .filter(({ dx, dy }) => Math.hypot(dx, dy) < RAGGIO_NEMICI)
     .map(({ i, dx, dy }): Segno => ({ chiave: `nemico ${i}`, tipo: "nemico", dx, dy, gradi: gradiDi(dx, dy), passi: Math.round(Math.hypot(dx, dy) / CASELLE_PER_PASSO) }));
-  return [...luoghi, ...vicini];
+  const scoperte = scoperteTra(x - RAGGIO_SCOPERTE, y - RAGGIO_SCOPERTE, x + RAGGIO_SCOPERTE, y + RAGGIO_SCOPERTE)
+    .filter((s) => s.tipo === "carovana" || (s.tipo !== "cartello" && (s.tipo === "viandante" || attiva(s)) && !giaFatta(s)))
+    .map((s): Segno => ({ chiave: `${s.id} ${Math.round(s.x)}`, tipo: s.tipo === "carovana" ? "carovana" : "scoperta", dx: s.x - x, dy: s.y - y, gradi: gradiDi(s.x - x, s.y - y), passi: Math.round(Math.hypot(s.x - x, s.y - y) / CASELLE_PER_PASSO) }));
+  return [...luoghi, ...scoperte, ...vicini];
 }
 
 // Direzione e distanza in linea d'aria della meta scelta sulla mappa
@@ -81,7 +87,7 @@ export function versoMeta({ x, y }: Rotta, meta: { x: number; y: number }): Omit
 
 // Luogo da scrivere sotto la bussola: quello in cui si è, poi il più vicino davanti, altrimenti il più vicino in assoluto
 export function luogoDaMostrare(segni: Segno[], gradi: number): Segno | null {
-  const luoghi = segni.filter((s) => s.tipo !== "nemico");
+  const luoghi = segni.filter((s) => !!s.nome); // solo gli insediamenti hanno un nome
   if (luoghi[0]?.passi === 0) return luoghi[0];
   return luoghi.find((s) => Math.abs(scarto(gradi, s.gradi)) <= DAVANTI) ?? luoghi[0] ?? null;
 }
