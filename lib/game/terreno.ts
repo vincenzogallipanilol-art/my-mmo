@@ -4,10 +4,11 @@
 // ─────────────────────────────────────────────────────────────
 
 import { altezza, innevato } from "./altezze";
-import { TAVOLOZZA, caso, grana, macchie, toni } from "./natura";
+import { TAVOLOZZA, caso, grana, macchie, toni, type Rampa } from "./natura";
 import { nellAbitato } from "./citta";
 import { CASELLA_PX } from "./mondo";
-import { BASSO, BIOMI, insediamentoVicino, nelSentiero, nellaPiazza, profondita, quota, sfuma, stradaQui } from "./rilievo";
+import { STILI, sfumature, stileDi } from "./stili";
+import { BASSO, BIOMI, canale, insediamentoVicino, nelSentiero, nellaPiazza, profondita, quota, sfuma, stradaQui } from "./rilievo";
 
 export const CASELLE_RIQUADRO = 5;       // caselle per lato di un riquadro
 export const RIQUADRO = CASELLA_PX * CASELLE_RIQUADRO; // lato di un riquadro, in pixel disegnati
@@ -85,23 +86,23 @@ function pietra(x: number, y: number, u: number, v: number, lu: number, lv: numb
 }
 
 // Colore delle lastre posate in diagonale, a coppie che cambiano verso; x e y partono dal centro della piazza
-function lastre(x: number, y: number): number {
+function lastre(x: number, y: number, col: Rampa, muschio: boolean): number {
   const L = 48, u = x * 0.5 + y + 4800, v = y - x * 0.5 + 4800, i = Math.floor(u / L), j = Math.floor(v / L);
   let a = u - i * L, b = v - j * L;
   if ((i + j) % 2) [a, b] = [b, a];
   const meta = b >= L / 2 ? 1 : 0, id = grana(i * 2 + meta, j, 41);
   const t = pietra(x, y, a, b - (meta * L) / 2, L, L / 2, id);
-  if (t < 2 && macchie(x, y, 34, 42) > 0.6) return TAVOLOZZA.erba[t + 1]; // muschio nei giunti
-  return TAVOLOZZA.lastre[t];
+  if (muschio && t < 2 && macchie(x, y, 34, 42) > 0.6) return TAVOLOZZA.erba[t + 1]; // muschio nei giunti
+  return col[t];
 }
 
 // Colore delle pietre chiare che incorniciano la piazza; d è la distanza dal bordo
-function cornice(x: number, y: number, d: number): number {
+function cornice(x: number, y: number, d: number, col: Rampa): number {
   const largo = d < CORNICE_FUORI ? CORNICE_FUORI : ANELLO_A - ANELLO_DA, dentro = d < CORNICE_FUORI ? d : d - ANELLO_DA;
   const suX = Math.abs(y) > Math.abs(x), lungo = suX ? x : y, L = 66, n = Math.floor(lungo / L);
   const basso = suX ? y > 0 : x > 0, v = basso ? largo - dentro : dentro;
-  if (Math.abs(Math.abs(y) - Math.abs(x)) < 1.8) return TAVOLOZZA.bordi[0];
-  return TAVOLOZZA.bordi[pietra(x, y, lungo - n * L, v, L, largo, grana(n, suX ? 1 : 2, basso ? 51 : 52))];
+  if (Math.abs(Math.abs(y) - Math.abs(x)) < 1.8) return col[0];
+  return col[pietra(x, y, lungo - n * L, v, L, largo, grana(n, suX ? 1 : 2, basso ? 51 : 52))];
 }
 
 // Tono di un ciottolo del selciato: sassi tondeggianti a file sfalsate; -1 è il giunto di terra
@@ -154,7 +155,9 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
   const sassi = new Float32Array(NODI * NODI), abitato = new Float32Array(NODI * NODI), versi = new Float32Array(NODI * NODI * 2), ponti = new Float32Array(NODI * NODI);
   const suoli = new Uint32Array(NODI * NODI * 6), secondi = new Uint32Array(NODI * NODI * 6), vie = new Uint32Array(NODI * NODI * 6), selci = new Uint32Array(NODI * NODI * 6), pesi = new Float32Array(BIOMI);
   const luci = new Float32Array(NODI * NODI), ripido = new Float32Array(NODI * NODI), quote = new Float32Array(NODI * NODI), nevi = new Float32Array(NODI * NODI);
-  const citta = insediamentoVicino((X0 + S / 2) / C, (Y0 + S / 2) / C);
+  const citta = insediamentoVicino((X0 + S / 2) / C, (Y0 + S / 2) / C), canali = new Float32Array(NODI * NODI).fill(-1);
+  // Piazza e vie hanno i colori del popolo che abita qui
+  const stile = citta ? STILI[stileDi(citta)] : null, lastreQui = stile?.piazza ? toni(stile.piazza[0]) : TAVOLOZZA.lastre, bordiQui = stile?.piazza ? toni(stile.piazza[1]) : TAVOLOZZA.bordi, viaQui = stile?.via ? sfumature(stile.via) : null;
   for (let j = 0; j < NODI; j++) for (let i = 0; i < NODI; i++) {
     const x = (X0 + (i - 1) * PASSO) / C, y = (Y0 + (j - 1) * PASSO) / C, n = j * NODI + i, h = quota(x, y);
     acqua[n] = profondita(x, y);
@@ -162,6 +165,12 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
     strada[n] = Math.max(-2, nelSentiero(citta, x, y), s.d);
     ponti[n] = Math.max(-2, s.d);
     versi[n * 2] = s.dx; versi[n * 2 + 1] = s.dy;
+    canali[n] = canale(citta, x, y);
+    if (canali[n] > -0.6) {
+      // Ponti e passerelle delle città d'acqua: le assi seguono il verso della via
+      ponti[n] = strada[n];
+      if (s.d < 0) { const g = (dx: number, dy: number) => Math.abs(nelSentiero(citta, x + dx, y + dy) - nelSentiero(citta, x - dx, y - dy)), lungoX = g(0.2, 0) < g(0, 0.2); versi[n * 2] = lungoX ? 1 : 0; versi[n * 2 + 1] = lungoX ? 0 : 1; }
+    }
     // Ciottoli sulle strade maggiori e nel cuore delle città, terra battuta altrove
     abitato[n] = Math.max(-4, Math.min(12, nellAbitato(citta, x, y)));
     sassi[n] = Math.max(s.d > -1.5 && s.l > 1.2 ? 1 : 0, citta && citta.grandezza ? Math.min(1, Math.max(0, abitato[n] / 6)) : 0);
@@ -173,6 +182,7 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
     const parete = ripido[n] = Math.max(0, Math.min(1, (inclinato - 0.5) * 2.4));
     nevi[n] = innevato(x, y, pesi) * (1 - parete * 0.85);
     const roccia = Math.max(0, Math.min(0.85, Math.max((h - 0.38) * 1.2, (H - 7) * 0.075))), rosso = pesi[1] + pesi[13];
+    const tinta = viaQui ? Math.max(0, Math.min(0.6, (abitato[n] + 3) * 0.12)) : 0; // quanto le vie prendono il colore della città
     let quanto = 0;
     for (let b = 1; b < BIOMI; b++) { quanto += pesi[b] * RAMPE[b].quanto; verde[n] += pesi[b] * VERDI[b]; }
     chiazze[n] = quanto + roccia * 0.6 + parete;
@@ -189,7 +199,8 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
       // Salendo di quota il suolo diventa pietra
       const mr = ROCCIA[t * 3] * (1 - rosso) + ROCCIA_ROSSA[t * 3] * rosso, mg = ROCCIA[t * 3 + 1] * (1 - rosso) + ROCCIA_ROSSA[t * 3 + 1] * rosso, mb = ROCCIA[t * 3 + 2] * (1 - rosso) + ROCCIA_ROSSA[t * 3 + 2] * rosso;
       // Le strade prendono un po' del colore del territorio che attraversano
-      const terra = (o: number, q: number) => VIA[t * 3 + o] * 0.6 + q * 0.4, selce = (o: number, q: number) => SELCE[t * 3 + o] * 0.72 + terra(o, q) * 0.28;
+      const tinge = (o: number, v: number) => (viaQui ? v * (1 - tinta) + ((viaQui[t] >>> (o * 8)) & 255) * tinta : v);
+      const terra = (o: number, q: number) => tinge(o, VIA[t * 3 + o] * 0.6 + q * 0.4), selce = (o: number, q: number) => tinge(o, SELCE[t * 3 + o] * 0.72 + (VIA[t * 3 + o] * 0.6 + q * 0.4) * 0.28);
       vie[n * 6 + t] = (0xff000000 | (terra(2, b2) << 16) | (terra(1, g2) << 8) | terra(0, r2)) >>> 0;
       selci[n * 6 + t] = (0xff000000 | (selce(2, b2) << 16) | (selce(1, g2) << 8) | selce(0, r2)) >>> 0;
       const v = Math.min(1, Math.max(roccia * 1.7, parete)), q = 1 - v, w = Math.max(roccia * 0.45, parete), z = 1 - w;
@@ -218,7 +229,7 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
       fondo[i] = p;
       const via = leggi(strada, lx, ly);
       // Dove la strada incontra l'acqua c'è un ponte di assi
-      if (p > -0.05 && via > 0 && leggi(ponti, lx, ly) > 0) { mat[i] = PONTE; continue; }
+      if (via > 0 && (p > -0.05 || (citta && leggi(canali, lx, ly) > -0.02)) && leggi(ponti, lx, ly) > 0) { mat[i] = PONTE; continue; }
       if (p > 0) { mat[i] = ACQUA; continue; }
       if (citta) {
         const e = nellaPiazza(citta, X / C, Y / C), frastaglio = f32 * 0.9 + f8 * 0.35;
@@ -261,8 +272,8 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
         px[y * S + x] = quote[n] > VUOTO ? sospeso(lungo, bordo, X, Y) || (fondo[i] > 0 ? ONDE[t16[k] > 0.62 ? 3 : 2] : SABBIA[0]) : asse(lungo, bordo, X, Y);
         continue;
       }
-      if (m === LASTRE) c = lastre(X - citta!.x * C, Y - citta!.y * C);
-      else if (m === CORNICE) c = cornice(X - citta!.x * C, Y - citta!.y * C, nellaPiazza(citta, X / C, Y / C) * C);
+      if (m === LASTRE) c = lastre(X - citta!.x * C, Y - citta!.y * C, lastreQui, !stile?.piazza);
+      else if (m === CORNICE) c = cornice(X - citta!.x * C, Y - citta!.y * C, nellaPiazza(citta, X / C, Y / C) * C, bordiQui);
       else {
         // Il punto della griglia da cui prendere i colori è spostato a caso: i territori si fondono senza righe
         const gx = Math.max(0, Math.min(NODI - 1, Math.floor(x / PASSO + 1 + grana(X, Y, 65)))), gy = Math.max(0, Math.min(NODI - 1, Math.floor(y / PASSO + 1 + grana(X, Y, 66))));
@@ -291,7 +302,7 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
         if (m < STERRATO && fondo[i] > -0.13 + (t16[k] - 0.5) * 0.08) c = SABBIA[fondo[i] > -0.025 ? 1 : t === 4 ? 4 : 3];
       }
       if (m >= LASTRE) {
-        const toniM = m === LASTRE ? TAVOLOZZA.lastre : TAVOLOZZA.bordi;
+        const toniM = m === LASTRE ? lastreQui : bordiQui;
         if (mat[i - M] < LASTRE || mat[i - M * 2] < LASTRE || mat[i + M] < LASTRE || mat[i - 1] < LASTRE || mat[i + 1] < LASTRE) c = toniM[0];
       }
       px[y * S + x] = c;

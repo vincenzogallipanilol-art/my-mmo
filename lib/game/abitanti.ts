@@ -5,6 +5,7 @@
 
 import { ALYSEUM, luoghiVisibili } from "../data/alyseum";
 import { SPECIE, aspettoCompleto, aspettoIniziale, opzioniAspetto, type Aspetto, type Specie } from "../data/aspetto";
+import { GENTI, type Gente } from "../data/gentiCitta";
 import { NPCS, type NpcRecord } from "../data/Npc";
 import { GIA_PRESENTI, SOLO_QUEST } from "../data/personaggiQuest";
 import type { Enemy } from "./enemy";
@@ -44,6 +45,7 @@ const COLORI_LIBERI = ["pelle", "tinta", "occhi", "gambe_colore"];   // cambiano
 const FORME_LIBERE = ["variante", "occhi_forma", "naso", "labbra", "sopracciglia", "motivo", "busto_dettagli", "piedi_colore"];
 const MISURE_LIBERE = ["altezza", "muscoli", "grasso", "naso_dim", "lentiggini", "rughe"]; // si spostano un po' dal valore della razza
 const SCARTO = 20;                // quanto possono spostarsi al massimo
+const GUARDIE = /guardia|guardiano|sentinella|custode|vegliante|legionario|legione|lancia del|arciere|occhio del|vedetta/; // chi porta la divisa della città
 const STESSO_COLORE = 0.6;        // probabilità che il vestito abbia il colore tipico del mestiere
 const FEMMINILI = /^(sorella|lady|sarta|cuoca|maestra|stregona|alta|guaritrice|cacciatrice|ricercatrice|capitano mara|naga|hilda|brena|marisol|nyx|nisha|lyra)\b/;
 const MASCHILI = /^(guardia|spia|birra|perla|archivista|erborista|alchimista|taglialegna)\b/;
@@ -70,8 +72,10 @@ export function specieDi(id_razza?: string): Specie {
   return SPECIE[id_razza ?? ""] ?? SIMILI[id_razza ?? ""] ?? "umano";
 }
 
-// Inventa un aspetto da razza, mestiere e nome; lo stesso seme dà sempre lo stesso aspetto
-export function aspettoGenerico(n: DaDisegnare, seme: number): Aspetto {
+const GENTE_DI = new Map(Object.values(GENTI).map((g) => [g.luogo, g]));
+
+// Inventa un aspetto da razza, mestiere e nome; lo stesso seme dà sempre lo stesso aspetto. "gente" veste chi vive in una regione con i suoi colori
+export function aspettoGenerico(n: DaDisegnare, seme: number, gente?: Gente): Aspetto {
   const specie = specieDi(n.id_razza), a = caso(seme);
   const aspetto = aspettoIniziale(specie, sessoDi(n)), voci = opzioniAspetto(specie, aspetto);
   // Sceglie una voce tra quelle permesse alla specie
@@ -94,7 +98,11 @@ export function aspettoGenerico(n: DaDisegnare, seme: number): Aspetto {
     // I colori dei copricapi compaiono tra le opzioni solo dopo aver scelto il copricapo
     if (chiave === "testa_colore" || (o && (!o.voci || o.voci.some((v) => v.id === valore)))) aspetto[chiave] = valore;
   }
-  if (a() > STESSO_COLORE) pesca("busto_colore");
+  if (gente) {
+    // Colori della regione; le guardie portano tutte la stessa divisa
+    if (!("busto_colore" in mestiere) || a() > STESSO_COLORE) Object.assign(aspetto, { busto_colore: gente.colori[Math.floor(a() * gente.colori.length)], busto_dettagli: gente.dettagli[Math.floor(a() * gente.dettagli.length)] });
+    if (GUARDIE.test(ruolo)) Object.assign(aspetto, gente.divisa);
+  } else if (a() > STESSO_COLORE) pesca("busto_colore");
   if (n.nome.toLowerCase().includes("vecchio")) Object.assign(aspetto, { rughe: 90, grigio: 95 });
   aspetto.accessorio = "nessuno";
   return aspetto;
@@ -104,7 +112,7 @@ export function aspettoGenerico(n: DaDisegnare, seme: number): Aspetto {
 export function aspettoNpc(n: NpcRecord): { specie: Specie; aspetto: Aspetto } {
   const pronto = aspetti.get(n.id);
   if (pronto) return pronto;
-  const specie = specieDi(n.id_razza), generico = aspettoGenerico(n, semeDi(n.id));
+  const specie = specieDi(n.id_razza), generico = aspettoGenerico(n, semeDi(n.id), GENTE_DI.get(n.luogo_id));
   const fatto = { specie, aspetto: n.aspetto ? aspettoCompleto(specie, { ...generico, ...n.aspetto }) : generico };
   aspetti.set(n.id, fatto);
   return fatto;

@@ -1,3 +1,4 @@
+import { NPC_CITTA } from "./gentiCitta";
 import type { NpcRecord } from "./Npc";
 import { NPC_RAZZA } from "./questRazza";
 
@@ -23,4 +24,5 @@ export const SOLO_QUEST: NpcRecord[] = [
   { id: "npc_ingegnere_vex", nome: "Ingegnere Vex", ruolo: "Unione Ingranaggi", tipo: "Quest", orario: "Sempre", emoji: "⚙️", luogo_id: "Loc_0008", id_razza: "Razza_04", dialogo: "Il mio dispositivo misura la corruzione nell'aria. Manca un solo pezzo." },
   { id: "npc_inquisitore_drace", nome: "Inquisitore Drace", ruolo: "Infiltrato nel Culto", tipo: "Quest", orario: "Sempre", emoji: "🕯️", luogo_id: "Loc_0004", id_razza: "Razza_01", dialogo: "Abbassa la voce. Qui anche i muri servono il Culto." },
   ...NPC_RAZZA,
+  ...NPC_CITTA,
 ];

@@ -122,6 +122,7 @@ export function creaPittore(canvas: HTMLCanvasElement, altoSuolo: (x: number, y:
   const aAngolo = gl.getAttribLocation(suolo, "angolo"), aAlto = gl.getAttribLocation(suolo, "alto"), aPosto = gl.getAttribLocation(figure, "posto"), aDove = gl.getAttribLocation(figure, "dove"), aAltro = gl.getAttribLocation(figure, "altro");
 
   // ── Figure: tutte su un unico foglio, incastrate dove c'è il punto più alto libero ──
+  let pieno = false, fissi: Uint16Array | null = null; // se è finito il posto, e quello occupato da ciò che non va mai tolto
   const COLONNA = 16, livelli = new Uint16Array(FOGLIO / COLONNA); // fin dove è occupata ogni colonna del foglio
 
   // Riserva sul foglio lo spazio per una figura
@@ -133,9 +134,20 @@ export function creaPittore(canvas: HTMLCanvasElement, altoSuolo: (x: number, y:
       for (let i = 0; i < n && q < y; i++) q = Math.max(q, livelli[c + i]);
       if (q < y) { y = q; migliore = c; }
     }
-    if (y + h + 6 > FOGLIO_ALTO) { console.error("Grafica: foglio delle figure pieno"); return { x: 0, y: 0, w: 1, h: 1 }; }
+    if (y + h + 6 > FOGLIO_ALTO) { pieno = true; return { x: 0, y: 0, w: 1, h: 1 }; }
     livelli.fill(y + h + 6, migliore, migliore + n);
     return { x: migliore * COLONNA + 3, y: y + 3, w, h };
+  }
+
+  // Segna come fisso tutto ciò che è già sul foglio: resterà al suo posto quando si libera il resto
+  function fissa() { fissi = livelli.slice(); }
+
+  // Se il foglio è finito toglie tutto tranne le figure fisse e avvisa che vanno ripreparate
+  function libera(): boolean {
+    if (!pieno || !fissi) return false;
+    livelli.set(fissi);
+    pieno = false;
+    return true;
   }
 
   // Copia una figura (pixel o tela) nel suo posto sul foglio
@@ -257,5 +269,5 @@ export function creaPittore(canvas: HTMLCanvasElement, altoSuolo: (x: number, y:
   // Dice se un riquadro di suolo è già pronto
   const pronto = (c: number, r: number) => riquadri.has(c + "," + r);
 
-  return { spazio, copia, caricaRiquadro, scorda, pronto, inizia, vista, disegnaSuolo, figura, finisci };
+  return { spazio, fissa, libera, copia, caricaRiquadro, scorda, pronto, inizia, vista, disegnaSuolo, figura, finisci };
 }

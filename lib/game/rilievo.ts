@@ -4,6 +4,7 @@
 // I dati (lib/data/rilievo.json) nascono dalla mappa Azgaar con prepara_rilievo.py
 // ─────────────────────────────────────────────────────────────
 
+import { regioneAlPunto } from "../data/alyseum";
 import dati from "../data/rilievo.json";
 import { macchie } from "./natura";
 
@@ -149,8 +150,58 @@ function dentroLinea(archivio: Map<number, Tratto[]>, x: number, y: number): { q
   return { q, l, t: tratto };
 }
 
+// ── Città d'acqua: i Batraci vivono su palafitte in una laguna, i Simsui tra canali ad anello ──
+const LAGUNA = 1, ANELLI = 2, CITTA_ACQUA: { [regione: string]: number } = { "Riva June": LAGUNA, Sirusei: ANELLI };
+const FINE_CASE = [11, 16, 23];           // caselle dal centro fino alle ultime case: villaggio, città, capitale
+const PRIMO_ANELLO = 4.2, TRA_ANELLI = 9, LARGO_CANALE = 2.2; // canali dei Simsui, in caselle
+const FILE = 7, PRIMA_FILA = 8, LARGA_FILA = 0.95;            // passerelle dei Batraci: distanza tra una e l'altra, prima dal centro, mezza larghezza
+const acque = new Map<Insediamento, number>();
+
+// Dice se un insediamento è costruito sull'acqua: 0 no, 1 laguna, 2 canali
+export function acquaDi(e: Insediamento | null): number {
+  if (!e) return 0;
+  let q = acque.get(e);
+  if (q === undefined) {
+    q = CITTA_ACQUA[regioneAlPunto(e.x / UNITA, e.y / UNITA)?.nome ?? ""] ?? 0;
+    if (q === ANELLI && !e.grandezza) q = 0; // nei villaggi non c'è posto per i canali
+    acque.set(e, q);
+  }
+  return q;
+}
+
+// Distanza dal centro di un insediamento: a quadrato dove ci sono le mura, a cerchio nei villaggi
+function dalCentro(e: Insediamento, x: number, y: number): number {
+  return e.grandezza ? Math.max(Math.abs(x - e.x), Math.abs(y - e.y)) : Math.hypot(x - e.x, y - e.y);
+}
+
+// Profondità dell'acqua di una città costruita sull'acqua, senza contare ponti e passerelle; zero o meno dove non ce n'è
+export function canale(e: Insediamento | null, x: number, y: number): number {
+  const tipo = acquaDi(e);
+  if (!tipo || !e) return -1;
+  const d = dalCentro(e, x, y), dentro = Math.min(FINE_CASE[e.grandezza] + 0.4 - d, -nellaPiazza(e, x, y) - 0.7);
+  if (tipo === LAGUNA) return Math.min(0.15, dentro * 0.2);
+  const q = d - e.raggio - PRIMO_ANELLO;
+  return q < 0 || dentro < 0 ? -1 : Math.min(0.16, (LARGO_CANALE / 2 - Math.abs((q % TRA_ANELLI) - LARGO_CANALE / 2)) * 0.3);
+}
+
+// Quanto un punto è su una passerella di legno della laguna: positivo sopra, negativo fuori
+function passerella(e: Insediamento, x: number, y: number): number {
+  if (acquaDi(e) !== LAGUNA) return -9;
+  const t = Math.abs(y - e.y - 0.5), n = Math.max(0, Math.round((t - PRIMA_FILA) / FILE)), fine = FINE_CASE[e.grandezza] + 0.4 - dalCentro(e, x, y);
+  return Math.min(LARGA_FILA - Math.abs(t - PRIMA_FILA - n * FILE), fine);
+}
+
 // Profondità dell'acqua: sotto zero è asciutto, fino a BASSO si cammina con i piedi nell'acqua
 export function profondita(x: number, y: number): number {
+  const e = insediamentoVicino(x, y), p = profonditaNaturale(x, y), c = canale(e, x, y);
+  if (c <= 0) return p;
+  // Su ponti, passerelle e piazze si resta all'asciutto
+  const via = Math.max(nelSentiero(e, x, y), stradaQui(x, y).d);
+  return Math.max(p, via > 0 ? -0.04 : Math.min(c, -via * 0.4));
+}
+
+// Profondità dell'acqua di mare, fiumi e secche, senza i canali scavati nelle città
+export function profonditaNaturale(x: number, y: number): number {
   let p = (0.5 - terraferma(x, y)) * 2;
   const secca = dentroLinea(SECCHE, x, y);
   if (secca.q > -1) p = Math.min(p, 0.1 - secca.q * 0.3 + Math.max(0, -secca.q) * 1.2);
@@ -189,7 +240,7 @@ export function nelSentiero(e: Insediamento | null, x: number, y: number): numbe
   const largo = (d: number) => e.raggio * 0.28 - Math.max(0, d - lungo) * 0.16;
   const orizzontale = largo(Math.abs(dx)) - Math.abs(dy - Math.sin(dx * 0.42 + seme) * Math.min(2.2, Math.max(0, Math.abs(dx) - e.raggio) * 0.5));
   const verticale = largo(Math.abs(dy)) - Math.abs(dx - Math.sin(dy * 0.38 + seme) * Math.min(2.4, Math.max(0, Math.abs(dy) - e.raggio) * 0.5));
-  return Math.max(orizzontale, verticale);
+  return Math.max(orizzontale, verticale, passerella(e, x, y));
 }
 
 // Strada in un punto: d è positivo sulla carreggiata (in caselle dal bordo), l la sua mezza larghezza, dx e dy il verso
