@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Animated, AppState, Pressable, Text, View, StyleSheet } from 'react-native';
-import { router, usePathname } from "expo-router";
+import { router, usePathname, type Href } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
 import { norm } from "@/src/schermo";
@@ -21,6 +21,7 @@ import { Incontro, type FineIncontro } from "@/components/UI/Incontro";
 import { SchermataCaricamento } from "@/components/UI/SchermataCaricamento";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSistemaGioco } from "@/hooks/useSistemaGioco";
+import { ATTIVITA } from "@/lib/data/attivita";
 import { ITEMS, RARITA_COLOR, fetchItemsFromSupabase, getIconaItem } from "@/lib/data/items";
 import { PASSI_PER_TIRO, tiraDrop, type Drop } from "@/lib/data/drop";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
@@ -316,6 +317,7 @@ export default function Home() {
   function scopri(q: Scoperta) {
     if (!p || !aSchermo) return;
     if (q.tipo === "uscita") return tornaInSuperficie(q);
+    if (q.attivita) return entraIn(q);
     if (q.tipo !== "cassa" && q.tipo !== "tesoro") return setScoperta(q);
     if (sorvegliato(q)) return annuncia([{ chiave: "guardiano", emoji: "💀", nome: "Il guardiano protegge il forziere", colore: "#FF9C94" }]);
     if (giaFatta(q)) return; // doppio tocco
@@ -323,6 +325,12 @@ export default function Home() {
     completaScoperta(q);
     aggiungiRaccolto(premi);
     annuncia([...(q.tipo === "tesoro" ? [{ chiave: "tesoro", emoji: "💠", nome: `Tesoro ${RARITA[q.indice].toLowerCase()}`, colore: RARITA_COLOR[RARITA[q.indice]] }] : []), ...righeDrop(premi)]);
+  }
+
+  // Entra in un edificio della città o si ferma a un punto di raccolta: apre la schermata di quell'attività
+  function entraIn(q: Scoperta) {
+    const params = q.attivita === "raccolta" ? { luogo: q.luogo, punto: q.id } : { citta: q.insediamento?.nome };
+    router.push({ pathname: ATTIVITA[q.attivita!].schermata, params } as Href);
   }
 
   // Esce da una galleria; chi l'ha attraversata tutta guadagna esperienza

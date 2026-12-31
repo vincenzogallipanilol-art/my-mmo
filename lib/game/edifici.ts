@@ -74,7 +74,7 @@ function materia(x: number, y: number, w: number, h: number, s: Stile, seme: num
 const SUOLO_PIETRA = new Set(["graticcio", "argilla", "assi", "lamiera"]); // muri che poggiano su uno zoccolo di pietra
 
 // Disegna una parete larga w e alta h, con zoccolo di pietra e ombra sotto la gronda; "scarpa" la allarga verso il basso
-function parete(f: Figura, x0: number, y0: number, w: number, h: number, s: Stile, seme: number, luce = 0, scarpa = 0) {
+export function parete(f: Figura, x0: number, y0: number, w: number, h: number, s: Stile, seme: number, luce = 0, scarpa = 0) {
   campo(f, x0 - scarpa, y0, w + scarpa * 2, h, (X, y) => {
     const x = X - scarpa, fuori = scarpa * (y / h);
     if (x < -fuori || x > w + fuori) return 0;
@@ -85,7 +85,7 @@ function parete(f: Figura, x0: number, y0: number, w: number, h: number, s: Stil
 }
 
 // Disegna una porta di legno con la soglia e gli stipiti
-function porta(f: Figura, cx: number, base: number, w: number, h: number, s: Stile) {
+export function porta(f: Figura, cx: number, base: number, w: number, h: number, s: Stile) {
   campo(f, cx - w / 2 - 5, base - h - 5, w + 10, h + 5, (x, y) => {
     const u = Math.abs(x + 0.5 - w / 2 - 5), arco = y < 14 ? Math.sqrt(Math.max(0, 1 - ((14 - y) / 19) ** 2)) : 1;
     if (u > (w / 2 + 5) * arco) return 0;
@@ -98,7 +98,7 @@ function porta(f: Figura, cx: number, base: number, w: number, h: number, s: Sti
 }
 
 // Disegna una finestra illuminata con la cornice e le imposte
-function finestra(f: Figura, cx: number, y0: number, w: number, h: number, s: Stile, imposte: Rampa | null) {
+export function finestra(f: Figura, cx: number, y0: number, w: number, h: number, s: Stile, imposte: Rampa | null) {
   if (imposte) for (const l of [-1, 1]) campo(f, cx + l * (w / 2 + 7) - 5, y0 - 1, 10, h + 2, (x, y) => imposte[lim(y % 5 < 1 ? 1 : x < 2 ? 4 : 3)]);
   campo(f, cx - w / 2 - 3, y0 - 3, w + 6, h + 6, (x, y) => {
     const dentro = x > 2 && y > 2 && x < w + 3 && y < h + 3;
@@ -128,7 +128,7 @@ function copertura(x: number, y: number, s: Stile, col: Rampa, seme: number, luc
 }
 
 // Tetto a falda visto di fronte e dall'alto: più stretto al colmo, con la gronda in fondo
-function falda(f: Figura, cx: number, y0: number, largo: number, h: number, rientro: number, s: Stile, col: Rampa, seme: number) {
+export function falda(f: Figura, cx: number, y0: number, largo: number, h: number, rientro: number, s: Stile, col: Rampa, seme: number) {
   for (let y = 0; y < h; y++) {
     const meta = largo / 2 - rientro * (1 - y / h);
     for (let x = -Math.round(meta); x <= meta; x++) {
@@ -148,7 +148,7 @@ function comignolo(f: Figura, x: number, y: number, s: Stile, seme: number) {
 }
 
 // Riempie una forma riga per riga: "meta" dà la mezza larghezza, "c" il colore da x, y e posizione tra i bordi (-1..1)
-function sagoma(f: Figura, cx: number, y0: number, h: number, meta: (y: number) => number, c: (x: number, y: number, n: number) => number) {
+export function sagoma(f: Figura, cx: number, y0: number, h: number, meta: (y: number) => number, c: (x: number, y: number, n: number) => number) {
   for (let y = 0; y < h; y++) {
     const m = Math.round(meta(y));
     for (let x = -m; x <= m; x++) { const q = c(x, y, m ? x / m : 0); if (q) punto(f, cx + x, y0 + y, q); }
@@ -165,7 +165,7 @@ function simbolo(f: Figura, cx: number, cy: number, lato: number, s: Stile, col:
 }
 
 // Drappo appeso con i colori della regione e il simbolo del segno
-function drappo(f: Figura, cx: number, y0: number, w: number, h: number, s: Stile) {
+export function drappo(f: Figura, cx: number, y0: number, w: number, h: number, s: Stile) {
   campo(f, Math.round(cx - w / 2), y0, w, h, (x, y) => {
     const coda = h - Math.abs(x - w / 2) * 0.55 + w * 0.12;
     if (y > coda) return 0;
@@ -176,18 +176,18 @@ function drappo(f: Figura, cx: number, y0: number, w: number, h: number, s: Stil
 }
 
 // Fiammella o luce che brilla, con il cuore chiaro
-function fiamma(f: Figura, cx: number, base: number, w: number, h: number, col: Rampa) {
+export function fiamma(f: Figura, cx: number, base: number, w: number, h: number, col: Rampa) {
   sagoma(f, cx, base - h, h, (y) => { const k = y / h; return (w / 2) * Math.sin(Math.pow(k, 0.75) * Math.PI * 0.86) * (0.4 + k * 0.7); }, (x, y, n) => col[lim(2 + (y / h) * 3.4 - Math.abs(n) * 1.8)]);
 }
 
 // Quanto è alto il tetto di uno stile sopra una parete larga w
-function altoTetto(s: Stile, w: number): number {
+export function altoTetto(s: Stile, w: number): number {
   const k = { falda: 0.46, terrazza: 0.27, merli: 0.2, guglia: 0.78, tenda: 0.6, roccia: 0.5, nido: 0.56, capanna: 0.5, pagoda: 0.62, lama: 0.72, lamiera: 0.42, gradoni: 0.36, zolla: 0.44, chiglia: 0.42, lastra: 0.4 }[s.tetto];
   return Math.round(Math.min(150, w * k) + 8);
 }
 
 // Disegna il tetto di uno stile appoggiato sopra una parete larga w; "y" è il bordo alto della parete
-function tetto(f: Figura, cx: number, y: number, w: number, s: Stile, col: Rampa, seme: number) {
+export function tetto(f: Figura, cx: number, y: number, w: number, s: Stile, col: Rampa, seme: number) {
   const h = altoTetto(s, w), cima = y - h, sporto = 16;
   switch (s.tetto) {
     case "terrazza":
@@ -289,7 +289,7 @@ function tetto(f: Figura, cx: number, y: number, w: number, s: Stile, col: Rampa
 }
 
 // Ruota dentata con il mozzo
-function ingranaggio(f: Figura, cx: number, cy: number, r: number, col: Rampa, seme: number) {
+export function ingranaggio(f: Figura, cx: number, cy: number, r: number, col: Rampa, seme: number) {
   for (let y = -r - 5; y <= r + 5; y++) for (let x = -r - 5; x <= r + 5; x++) {
     const d = Math.hypot(x, y), a = Math.atan2(y, x), dente = Math.sin(a * 9 + seme) > 0 ? 5 : 0;
     if (d > r + dente || d < r * 0.24 || (d < r * 0.68 && d > r * 0.42 && Math.abs(Math.sin(a * 2)) > 0.36)) continue;
@@ -350,7 +350,7 @@ function scavata(seme: number, q: number, grande: boolean, tinta: 0 | 1): Figura
 }
 
 // Casa di uno stile: parete, porta, finestre e tetto; la grande ha più finestre e il drappo della regione
-function casa(seme: number, q: number, grande: boolean, tinta: 0 | 1): Figura {
+export function casa(seme: number, q: number, grande: boolean, tinta: 0 | 1): Figura {
   const s = STILI[q];
   if (s.tetto === "tenda") return tenda(seme, q, grande, tinta);
   if (s.tetto === "roccia") return scavata(seme, q, grande, tinta);
@@ -385,7 +385,7 @@ function casa(seme: number, q: number, grande: boolean, tinta: 0 | 1): Figura {
 }
 
 // Torre rotonda: il corpo è della pietra del posto, la cima cambia con lo stile
-function torre(seme: number, q: number, r = 38, alto = 190): Figura {
+export function torre(seme: number, q: number, r = 38, alto = 190): Figura {
   const s = STILI[q], legnosa = s.recinto === "palizzata", punta = { terrazza: 60, merli: 22, tenda: 66, roccia: 40, nido: 84, capanna: 62, pagoda: 96, lama: 104, lamiera: 50, gradoni: 34, zolla: 48, chiglia: 60, lastra: 54, guglia: 128, falda: 80 }[s.tetto];
   const f = vuota(r * 2 + 56, Math.round(alto + punta + 44), Math.round(alto + punta + 28)), cx = f.ax, base = f.ay, cima = base - alto, col = s.tinte[seme % 2];
   // Corpo della torre

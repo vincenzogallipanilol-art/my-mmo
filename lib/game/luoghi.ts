@@ -3,6 +3,7 @@
 // Serve allo stendardo con il nome e al teletrasporto, permesso solo verso i luoghi già visitati
 // ─────────────────────────────────────────────────────────────
 
+import { ATTIVITA } from "../data/attivita";
 import { ALYSEUM, luoghiVisibili, regioneAlPunto } from "../data/alyseum";
 import { citta, nellAbitato } from "./citta";
 import { METRI } from "./altezze";
@@ -40,7 +41,9 @@ export function luoghiVisitati(chiavi: string[] | undefined): Meta[] {
 
 // Trova la porta davanti a cui si è, o il mercato in cui si è entrati
 function porta(e: Insediamento, x: number, y: number): { chiave: string; nome: string } | null {
-  const { edifici } = citta(e);
+  const { edifici, sedi } = citta(e);
+  const sede = sedi.find((q) => q.attivita !== "bacheca" && Math.abs(x - q.porta.x) <= 1.6 && y >= q.r + 1 && y <= q.r + 1 + SOGLIA);
+  if (sede) return { chiave: `${sede.c},${sede.r}`, nome: ATTIVITA[sede.attivita].nome };
   for (const q of edifici) {
     if (q.tipo !== "casa" && q.tipo !== "castello" && q.tipo !== "tempio") continue;
     const largo = q.tipo === "casa" ? 0.9 : 1.6;

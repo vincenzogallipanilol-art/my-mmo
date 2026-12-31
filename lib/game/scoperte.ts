@@ -3,16 +3,17 @@
 // cartelli ai bivi, carovane, gallerie e ponti da riparare. Ogni scoperta sta sempre nello stesso punto
 // ─────────────────────────────────────────────────────────────
 
+import { ATTIVITA, type Attivita, type LuogoRaccolta } from "../data/attivita";
 import { RARITA_COLOR, type RaritaKey } from "../data/items";
 import { EVENTI, EVENTI_PIANURA, NOMI_GALLERIE, NOMI_ROVINE } from "../data/scoperte";
 import { altezza, innevato, montagna, pendenza } from "./altezze";
-import { nellAbitato } from "./citta";
+import { citta, nellAbitato } from "./citta";
 import { nelDiario, vociDelDiario } from "./diario";
 import { caso } from "./natura";
 import { PASSI } from "./passi";
 import { BASSO, BIOMI, INSEDIAMENTI, MAP_COLS, MAP_ROWS, TRACCIATI, apriPonte, chiudiPonti, dalTracciato, insediamentoVicino, lontanoDallaStrada, profondita, sfuma, stradaQui, type Insediamento } from "./rilievo";
 
-export type TipoScoperta = "rovina" | "cassa" | "tesoro" | "viandante" | "evento" | "panorama" | "cartello" | "carovana" | "galleria" | "ponte" | "rifugio" | "uscita";
+export type TipoScoperta = "rovina" | "cassa" | "tesoro" | "viandante" | "evento" | "panorama" | "cartello" | "carovana" | "galleria" | "ponte" | "rifugio" | "uscita" | "attivita";
 type Punto = { x: number; y: number };
 // x e y: punto d'appoggio in caselle; c, r, largo, fondo: caselle occupate (angolo in basso a sinistra); "seme" decide l'aspetto e il contenuto
 export type Scoperta = Punto & {
@@ -20,7 +21,9 @@ export type Scoperta = Punto & {
   indice: number;               // evento in corso, o rarità del tesoro
   uscita?: Punto;               // dove porta una galleria, o un varco del suo sotterraneo
   sponde?: [Punto, Punto];      // estremi di un ponte da riparare
-  insediamento?: Insediamento;  // città a cui appartiene una carovana
+  insediamento?: Insediamento;  // città a cui appartiene una carovana o la sede di un'attività
+  attivita?: Attivita;          // cosa si fa in un edificio della città o in un punto di raccolta
+  luogo?: LuogoRaccolta;        // dove si trova un punto di raccolta
 };
 
 export const RARITA = Object.keys(RARITA_COLOR) as RaritaKey[];
@@ -34,17 +37,18 @@ const TRA_BIVI = 26;             // caselle minime tra una scoperta e un bivio o
 const TRA_PONTI = 110;           // caselle lungo un fiume tra un ponte rotto e l'altro
 const MURA = [13, 18, 25];       // caselle dal centro alle mura: villaggio, città, capitale
 const LARGHEZZA_MASSIMA = 15;    // caselle esplorate da ogni lato del fiume per trovare la sponda
+const LONTANO_DAL_CENTRO = 30;    // caselle massime tra il centro di una città e i suoi edifici
 const GIORNO = Math.floor(Date.now() / 86400000); // tesori ed eventi cambiano ogni giorno
 
 // Caselle occupate e tipo di ostacolo: 1 pieno, 4 sottile, 6 basso e sottile, 8 basso
 const INGOMBRO: Record<TipoScoperta, [number, number, number]> = {
-  rovina: [3, 1, 1], cassa: [1, 1, 6], tesoro: [1, 1, 0], viandante: [1, 1, 0], evento: [2, 1, 1], panorama: [1, 1, 4], cartello: [1, 1, 4], carovana: [3, 1, 1], galleria: [3, 2, 1], ponte: [1, 1, 4], rifugio: [4, 2, 1], uscita: [2, 1, 0],
+  rovina: [3, 1, 1], cassa: [1, 1, 6], tesoro: [1, 1, 0], viandante: [1, 1, 0], evento: [2, 1, 1], panorama: [1, 1, 4], cartello: [1, 1, 4], carovana: [3, 1, 1], galleria: [3, 2, 1], ponte: [1, 1, 4], rifugio: [4, 2, 1], uscita: [2, 1, 0], attivita: [1, 1, 0],
 };
 // Quanto spesso capita ogni scoperta vicino a una strada e lontano da tutto
 const LUNGO_STRADA: [TipoScoperta, number][] = [["viandante", 28], ["evento", 20], ["cassa", 16], ["rovina", 15], ["tesoro", 13], ["panorama", 10], ["cartello", 6]];
 const NEL_NULLA: [TipoScoperta, number][] = [["tesoro", 24], ["rovina", 24], ["cassa", 22], ["evento", 15], ["panorama", 15]];
 const NOMI: Record<TipoScoperta, string> = {
-  rovina: "Rovine", cassa: "Cassa", tesoro: "Bagliore", viandante: "Viandante", evento: "Qualcosa si muove", panorama: "Cerchio delle Streghe", cartello: "Cartello", carovana: "Carovana", galleria: "Galleria crollata", ponte: "Ponte spezzato", rifugio: "Rifugio", uscita: "Uscita",
+  rovina: "Rovine", cassa: "Cassa", tesoro: "Bagliore", viandante: "Viandante", evento: "Qualcosa si muove", panorama: "Cerchio delle Streghe", cartello: "Cartello", carovana: "Carovana", galleria: "Galleria crollata", ponte: "Ponte spezzato", rifugio: "Rifugio", uscita: "Uscita", attivita: "Attività",
 };
 
 // Pesca una voce da un elenco con i suoi pesi
@@ -242,6 +246,15 @@ export function scoperteTra(x0: number, y0: number, x1: number, y1: number): Sco
   return dentro;
 }
 
+// Elenca gli ingressi di fucine, banche, arene, gilde e bacheche in un rettangolo, in caselle
+export function sediTra(x0: number, y0: number, x1: number, y1: number): Scoperta[] {
+  return INSEDIAMENTI.filter((e) => e.x > x0 - LONTANO_DAL_CENTRO && e.x < x1 + LONTANO_DAL_CENTRO && e.y > y0 - LONTANO_DAL_CENTRO && e.y < y1 + LONTANO_DAL_CENTRO)
+    .flatMap((e) => citta(e).sedi.filter(({ porta: q }) => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1).map((s): Scoperta => ({
+      id: `sede:${s.attivita}:${e.x},${e.y}`, tipo: "attivita", attivita: s.attivita, nome: ATTIVITA[s.attivita].nome, insediamento: e,
+      x: s.porta.x, y: s.porta.y, c: s.c, r: s.r, largo: Math.min(3, s.largo), fondo: s.fondo, valore: 0, seme: 0, indice: 0,
+    })));
+}
+
 // Dice se una scoperta è già stata sfruttata; casse, tesori, rovine ed eventi tornano ogni giorno
 export function giaFatta(s: Scoperta): boolean {
   return nelDiario(s.id, s.tipo !== "galleria" && s.tipo !== "ponte" && s.tipo !== "panorama");
@@ -249,7 +262,7 @@ export function giaFatta(s: Scoperta): boolean {
 
 // Dice se con una scoperta si può ancora fare qualcosa
 export function attiva(s: Scoperta): boolean {
-  if (s.tipo === "cartello" || s.tipo === "carovana" || s.tipo === "rifugio" || s.tipo === "galleria" || s.tipo === "panorama" || s.tipo === "uscita") return true;
+  if (s.tipo === "cartello" || s.tipo === "carovana" || s.tipo === "rifugio" || s.tipo === "galleria" || s.tipo === "panorama" || s.tipo === "uscita" || s.tipo === "attivita") return true;
   return s.tipo !== "viandante" && !giaFatta(s);
 }
 
