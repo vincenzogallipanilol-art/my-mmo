@@ -8,7 +8,10 @@ import { FinestraScorrevole } from "@/components/UI/Adattivi";
 import { STEMMI } from "@/lib/data/alyseum";
 import { ICONE_LUOGHI, type TipoLuogo } from "@/lib/data/iconeMappa";
 
-const NOMI_LUOGHI: [TipoLuogo, string][] = [["citta", "Città"], ["villaggio", "Villaggio"], ["speciale", "Luogo speciale o dungeon"], ["ignoto", "Luogo in cui non sei ancora entrato"], ["scoperta", "Qualcosa da scoprire"], ["carovana", "Carovana: ti porta in un'altra città"], ["quest", "Dove porta la tua missione"]];
+const NOMI_LUOGHI: [TipoLuogo, string][] = [["citta", "Città"], ["villaggio", "Villaggio"], ["speciale", "Luogo speciale o dungeon"], ["ignoto", "Luogo in cui non sei ancora entrato"], ["scoperta", "Qualcosa da scoprire"], ["carovana", "Carovana: ti porta in un'altra città"], ["passo", "Passo di montagna: la via tra le vette"], ["rifugio", "Rifugio: ci si riposa una volta al giorno"], ["quest", "Dove porta la tua missione"]];
+
+// Colori del terreno sul radar
+const QUOTE_LEGENDA: [string, string][] = [["#CDB280", "Strada: si cammina più in fretta"], ["#264E70", "Acqua profonda"], ["#5C98AC", "Acqua bassa: si attraversa piano"], ["#94845C", "Pendio: si sale con fatica"], ["#967658", "Alta montagna"], ["#F0F6FA", "Neve"]];
 
 // Finestra che spiega ogni segno della bussola
 export function LegendaBussola({ chiudi }: { chiudi: () => void }) {
@@ -36,6 +39,7 @@ export function LegendaBussola({ chiudi }: { chiudi: () => void }) {
                     : <Ionicons name={ICONE_LUOGHI[tipo].simbolo as any} size={17} color={ICONE_LUOGHI[tipo].colore} />}
                 </Riga>
               ))}
+              {QUOTE_LEGENDA.map(([colore, testo]) => <Riga key={testo} largo={orizzontale} testo={testo}><View style={[s.campione, { backgroundColor: colore }]} /></Riga>)}
               <Riga largo={orizzontale} testo="Icona piccola sul bordo: luogo più lontano, in quella direzione"><Ionicons name="home" size={9} color="#EDE8DC" style={{ opacity: 0.75 }} /></Riga>
               <Riga largo={orizzontale} testo="Nord: è sempre in alto"><Text style={s.nord}>▲ N</Text></Riga>
               <Riga largo={orizzontale} testo="Accanto al nome del luogo: zona sicura"><View style={[s.nemico, { backgroundColor: "#2ECC71" }]} /></Riga>
@@ -69,6 +73,7 @@ const s = StyleSheet.create({
   segno:    { width: 34, alignItems: "center" },
   testo:    { flex: 1, color: P.TEXT, fontSize: 14, lineHeight: 19 },
   nemico:   { width: 9, height: 9, borderRadius: 5, backgroundColor: "#FF4D4D" },
+  campione: { width: 20, height: 14, borderRadius: 3, borderWidth: 1, borderColor: "rgba(0,0,0,0.6)" },
   stemma:   { width: 26, height: 26 },
   nord:     { color: P.GOLD_LT, fontSize: 13, fontWeight: "900" },
   chiudi:   { color: "#A79E90", fontSize: 12, textAlign: "center" },

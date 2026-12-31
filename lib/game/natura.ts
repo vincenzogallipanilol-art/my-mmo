@@ -355,17 +355,6 @@ function canne(seme: number): Figura {
   return f;
 }
 
-// Monte: grande sperone di roccia che sbarra il passo, con la neve in cima se serve
-function monte(seme: number, col: Rampa, neve: number): Figura {
-  const a = caso(seme), f = vuota(260, 236, 214), cx = f.ax, base = f.ay;
-  for (const [dx, dy, rx, ry] of [[-34, -92, 58, 92], [36, -78, 54, 80], [0, -104, 60, 108], [-66, -40, 40, 44], [68, -36, 38, 40], [-22, -34, 46, 40], [30, -28, 44, 34]]) masso(f, cx + dx + (a() - 0.5) * 12, base + dy, rx * (0.9 + a() * 0.2), ry, col, a);
-  for (let i = 0; i < 8; i++) masso(f, cx + a() * 190 - 95, base + a() * 8 - 2, 7 + a() * 9, 6 + a() * 6, col, a);
-  if (neve) muschio(f, neve, seme, f.h, TAVOLOZZA.neve);
-  contorna(f);
-  ombra(f, 112, 20, 8);
-  return f;
-}
-
 // Albero secco: rami spogli che si dividono
 function alberoSecco(seme: number): Figura {
   const a = caso(seme), f = vuota(186, 172, 158), cx = f.ax, base = f.ay;
@@ -520,7 +509,6 @@ export const CATALOGO = {
   cespuglio: [() => cespuglio(11, foglia), () => cespuglio(12, fogliaScura, ["#d8433b", true]), () => cespuglio(13, foglia, ["#f3e9da", false]), () => cespuglio(14, fogliaChiara), () => cespuglio(15, fogliaScura, ["#d68ac2", false]), () => cespuglio(16, secca), () => cespuglio(17, giungla, ["#e8743a", false]), () => cespuglio(18, neve)],
   roccia: [() => rocce(21, roccia, false), () => rocce(22, roccia, false, true), () => rocce(23, rocciaBruna, false), () => rocce(24, roccia, false), () => rocce(25, rocciaRossa, false), () => rocce(26, rocciaRossa, false), () => rocce(27, ghiaccio, false)],
   masso: [() => rocce(31, roccia, true, true), () => rocce(32, rocciaBruna, true), () => rocce(33, roccia, true), () => rocce(34, rocciaRossa, true), () => rocce(35, ghiaccio, true)],
-  monte: [() => monte(131, roccia, 0), () => monte(132, roccia, 0.35), () => monte(133, rocciaRossa, 0), () => monte(134, roccia, 0.62), () => monte(135, rocciaBruna, 0)],
   cactus: [() => cactus(121), () => cactus(122), () => cactus(123)],
   canne: [() => canne(124), () => canne(125)],
   tronco: [() => tronco(41, false, false), () => tronco(42, true, true), () => tronco(43, true, false)],

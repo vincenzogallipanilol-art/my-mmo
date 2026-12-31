@@ -4,13 +4,15 @@
 // ─────────────────────────────────────────────────────────────
 
 import { RARITA_COLOR, type RaritaKey } from "../data/items";
-import { EVENTI, NOMI_ROVINE } from "../data/scoperte";
+import { EVENTI, EVENTI_PIANURA, NOMI_ROVINE } from "../data/scoperte";
+import { altezza, innevato, montagna, pendenza } from "./altezze";
 import { nellAbitato } from "./citta";
 import { nelDiario, vociDelDiario } from "./diario";
 import { caso } from "./natura";
-import { BASSO, INSEDIAMENTI, MAP_COLS, MAP_ROWS, TRACCIATI, apriPonte, chiudiPonti, dalTracciato, insediamentoVicino, lontanoDallaStrada, profondita, stradaQui, type Insediamento } from "./rilievo";
+import { PASSI } from "./passi";
+import { BASSO, BIOMI, INSEDIAMENTI, MAP_COLS, MAP_ROWS, TRACCIATI, apriPonte, chiudiPonti, dalTracciato, insediamentoVicino, lontanoDallaStrada, profondita, sfuma, stradaQui, type Insediamento } from "./rilievo";
 
-export type TipoScoperta = "rovina" | "cassa" | "tesoro" | "viandante" | "evento" | "panorama" | "cartello" | "carovana" | "galleria" | "ponte";
+export type TipoScoperta = "rovina" | "cassa" | "tesoro" | "viandante" | "evento" | "panorama" | "cartello" | "carovana" | "galleria" | "ponte" | "rifugio";
 type Punto = { x: number; y: number };
 // x e y: punto d'appoggio in caselle; c, r, largo, fondo: caselle occupate (angolo in basso a sinistra); "seme" decide l'aspetto e il contenuto
 export type Scoperta = Punto & {
@@ -27,6 +29,7 @@ export const PESI_RARITA = [220, 330, 200, 110, 62, 38, 22, 12, 4, 2];
 
 const MAGLIA = 62;               // caselle tra una scoperta e l'altra: a piedi 15-25 secondi, contando le deviazioni
 const PROVE = 22;                // punti provati in ogni maglia
+const IN_QUOTA = 6;              // altezza, in caselle, da cui capitano gli eventi di montagna
 const TRA_BIVI = 26;             // caselle minime tra una scoperta e un bivio o una carovana
 const TRA_PONTI = 110;           // caselle lungo un fiume tra un ponte rotto e l'altro
 const MURA = [13, 18, 25];       // caselle dal centro alle mura: villaggio, città, capitale
@@ -35,13 +38,13 @@ const GIORNO = Math.floor(Date.now() / 86400000); // tesori ed eventi cambiano o
 
 // Caselle occupate e tipo di ostacolo: 1 pieno, 4 sottile, 6 basso e sottile, 8 basso
 const INGOMBRO: Record<TipoScoperta, [number, number, number]> = {
-  rovina: [3, 1, 1], cassa: [1, 1, 6], tesoro: [1, 1, 0], viandante: [1, 1, 0], evento: [2, 1, 1], panorama: [1, 1, 4], cartello: [1, 1, 4], carovana: [3, 1, 1], galleria: [3, 2, 1], ponte: [1, 1, 4],
+  rovina: [3, 1, 1], cassa: [1, 1, 6], tesoro: [1, 1, 0], viandante: [1, 1, 0], evento: [2, 1, 1], panorama: [1, 1, 4], cartello: [1, 1, 4], carovana: [3, 1, 1], galleria: [3, 2, 1], ponte: [1, 1, 4], rifugio: [4, 2, 1],
 };
 // Quanto spesso capita ogni scoperta vicino a una strada e lontano da tutto
 const LUNGO_STRADA: [TipoScoperta, number][] = [["viandante", 28], ["evento", 20], ["cassa", 16], ["rovina", 15], ["tesoro", 13], ["panorama", 10], ["cartello", 6]];
 const NEL_NULLA: [TipoScoperta, number][] = [["tesoro", 24], ["rovina", 24], ["cassa", 22], ["evento", 15], ["panorama", 15]];
 const NOMI: Record<TipoScoperta, string> = {
-  rovina: "Rovine", cassa: "Cassa", tesoro: "Bagliore", viandante: "Viandante", evento: "Qualcosa si muove", panorama: "Cerchio delle Streghe", cartello: "Cartello", carovana: "Carovana", galleria: "Galleria crollata", ponte: "Ponte spezzato",
+  rovina: "Rovine", cassa: "Cassa", tesoro: "Bagliore", viandante: "Viandante", evento: "Qualcosa si muove", panorama: "Cerchio delle Streghe", cartello: "Cartello", carovana: "Carovana", galleria: "Galleria crollata", ponte: "Ponte spezzato", rifugio: "Rifugio",
 };
 
 // Pesca una voce da un elenco con i suoi pesi
@@ -50,10 +53,18 @@ function pesca<T>(elenco: [T, number][], tiro: number): T {
   return (elenco.find(([, p]) => (q -= p) < 0) ?? elenco[elenco.length - 1])[0];
 }
 
+// Sceglie un evento di montagna: la valanga, che è il primo, solo dove c'è neve
+function eventoInQuota(x: number, y: number, tiro: number): number {
+  const pesi = new Float32Array(BIOMI);
+  sfuma(x, y, pesi);
+  const primo = EVENTI_PIANURA + (innevato(x, y, pesi) > 0.35 ? 0 : 1);
+  return primo + Math.floor(tiro * (EVENTI.length - primo));
+}
+
 // Crea una scoperta appoggiata in un punto, in caselle
 function crea(id: string, tipo: TipoScoperta, x: number, y: number, seme: number): Scoperta {
   const [largo, fondo, valore] = INGOMBRO[tipo], c = Math.floor(x - (largo - 1) / 2), r = Math.floor(y), a = caso(seme + GIORNO * 7);
-  const indice = tipo === "tesoro" ? RARITA.indexOf(pesca(RARITA.map((k, i): [RaritaKey, number] => [k, PESI_RARITA[i]]), a())) : tipo === "evento" ? Math.floor(a() * EVENTI.length) : 0;
+  const indice = tipo === "tesoro" ? RARITA.indexOf(pesca(RARITA.map((k, i): [RaritaKey, number] => [k, PESI_RARITA[i]]), a())) : tipo === "evento" ? (altezza(x, y) > IN_QUOTA ? eventoInQuota(x, y, a()) : Math.floor(a() * EVENTI_PIANURA)) : 0;
   const nome = tipo === "rovina" ? NOMI_ROVINE[Math.floor(caso(seme + 1)() * NOMI_ROVINE.length)] : tipo === "evento" ? EVENTI[indice].nome : NOMI[tipo];
   return { id, tipo, nome, x: c + largo / 2, y: r + 0.85, c, r, largo, fondo, valore, seme, indice };
 }
@@ -61,7 +72,8 @@ function crea(id: string, tipo: TipoScoperta, x: number, y: number, seme: number
 // Dice se in un punto c'è spazio per una scoperta: terreno asciutto, fuori dalla strada e dalla mappa
 function adatto(x: number, y: number, raggio = 2.5): boolean {
   if (x < 20 || y < 20 || x > MAP_COLS - 20 || y > MAP_ROWS - 20) return false;
-  return [[0, 0], [raggio, 0], [-raggio, 0], [0, raggio], [0, -raggio]].every(([i, j]) => profondita(x + i, y + j) < -0.12) && stradaQui(x, y).d < -1.7;
+  return [[0, 0], [raggio, 0], [-raggio, 0], [0, raggio], [0, -raggio]].every(([i, j]) => profondita(x + i, y + j) < -0.12) && stradaQui(x, y).d < -1.7
+    && montagna(x, y) < 2.5 && Math.hypot(...pendenza(x, y)) < 0.5; // nel fondo delle valli, non sulle pareti
 }
 
 // ── Scoperte sparse, una per maglia ───────────────────────────
@@ -193,11 +205,16 @@ function pontiRotti(): Scoperta[] {
   return trovati;
 }
 
+// Mette un rifugio accanto a ogni passo di montagna
+function rifugi(): Scoperta[] {
+  return PASSI.flatMap(({ nome, rifugio: q }) => (q ? [{ ...crea(`rifugio:${nome}`, "rifugio", q.x, q.y, Math.round(q.x + q.y)), nome: `Rifugio ${nome.startsWith("Passo") ? "del" : "della"} ${nome}` }] : []));
+}
+
 // Prepara una volta sola l'archivio delle scoperte fisse
 function prepara(): Map<number, Scoperta[]> {
   if (archivio) return archivio;
   archivio = new Map();
-  for (const s of [...bivi(), ...carovane(), ...pontiRotti()]) {
+  for (const s of [...bivi(), ...carovane(), ...pontiRotti(), ...rifugi()]) {
     const k = Math.floor(s.y / LATO) * 1000 + Math.floor(s.x / LATO), v = archivio.get(k);
     if (v) v.push(s); else archivio.set(k, [s]);
   }
@@ -231,7 +248,7 @@ export function giaFatta(s: Scoperta): boolean {
 
 // Dice se con una scoperta si può ancora fare qualcosa
 export function attiva(s: Scoperta): boolean {
-  if (s.tipo === "cartello" || s.tipo === "carovana" || s.tipo === "galleria" || s.tipo === "panorama") return true;
+  if (s.tipo === "cartello" || s.tipo === "carovana" || s.tipo === "rifugio" || s.tipo === "galleria" || s.tipo === "panorama") return true;
   return s.tipo !== "viandante" && !giaFatta(s);
 }
 

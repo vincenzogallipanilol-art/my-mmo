@@ -206,6 +206,57 @@ function pontile(): Figura {
   return f;
 }
 
+// Rifugio di montagna: casetta di tronchi su base di pietra, tetto ripido, finestra accesa e camino
+function rifugio(neve: boolean): Figura {
+  const f = vuota(270, 230, 212), cx = f.ax - 6, base = f.ay, tetto = neve ? TAVOLOZZA.neve : toni("2a1a1c 4a2a24 6c3e2c 8a5636 a87246 c89460");
+  campo(f, cx + 44, base - 186, 26, 70, (x, y) => pietre(x, y, roccia, 71, 0));
+  campo(f, cx - 88, base - 92, 176, 92, (x, y) => {
+    if (y > 74) return pietre(x + 30, y, roccia, 72, (x - 88) / -88);
+    const n = (y % 12) / 12, capo = x < 8 || x > 168;
+    return legno[lim((capo ? 4 : 3.4) - Math.abs(n - 0.35) * 3.4 + (macchie(x * 0.4, y, 5, 73) - 0.5) * 1.6 - (x > 120 ? 0.6 : 0))];
+  });
+  // Porta e finestra illuminata
+  campo(f, cx - 22, base - 62, 40, 62, (x, y) => (x < 4 || x > 35 || y < 4 ? legno[1] : legno[lim(2.2 + ((x % 9) < 1 ? -1.4 : 0) + (macchie(x, y, 6, 74) - 0.5))]));
+  punto(f, cx + 10, base - 30, ORO[4]); punto(f, cx + 10, base - 29, ORO[3]);
+  for (const d of [-64, 38]) campo(f, cx + d, base - 62, 32, 28, (x, y) => (x < 3 || x > 28 || y < 3 || y > 24 || Math.abs(x - 15.5) < 1.5 || Math.abs(y - 13.5) < 1.5 ? legno[1] : FUOCO[lim(4.6 - Math.hypot(x - 15, y - 16) / 11)]));
+  // Tetto a due falde visto di fronte, più largo delle pareti
+  campo(f, cx - 112, base - 168, 224, 92, (x, y) => {
+    const u = Math.abs(x - 112), giu = 10 + (u / 112) * 70;
+    if (y < giu || y > giu + 22 || u > 110) return u < 92 && y >= giu + 22 && y < 78 ? legno[lim(2.4 + ((x % 14) < 2 ? -1.4 : 0) + (macchie(x, y, 6, 75) - 0.5))] : 0;
+    return tetto[lim((x < 112 ? 4 : 2.6) - (y - giu) / 9 + (macchie(x, y, 6, 76) - 0.5) * 2 + (neve ? 1 : 0))];
+  });
+  for (let i = 0; i < 5; i++) masso(f, cx - 96 + i * 5, base - 3, 7, 6, roccia, caso(80 + i));
+  // Catasta di legna accanto alla porta
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) campo(f, cx + 60 + i * 11 + r * 5, base - 12 - r * 10, 11, 11, (x, y) => { const d = Math.hypot(x - 5, y - 5); return d > 5.4 ? 0 : legno[lim(d > 4 ? 1 : 4.6 - d * 0.5)]; });
+  if (neve) muschio(f, 0.3, 77, f.h, TAVOLOZZA.neve);
+  contorna(f);
+  ombra(f, 108, 16, 8);
+  return f;
+}
+
+// Ciò che resta di una valanga, di una frana o di un bivacco; "dopo" quando è già stato frugato
+function frana(forma: 0 | 1 | 2, dopo: boolean): Figura {
+  const a = caso(900 + forma), f = vuota(210, 130, 114), cx = f.ax, base = f.ay, col = forma === 0 ? TAVOLOZZA.neve : roccia;
+  if (forma < 2) {
+    for (const [x, y, r, q] of [[-52, -20, 38, 26], [48, -22, 40, 28], [-4, -38, 44, 36], [-78, -8, 18, 13], [80, -8, 18, 13], [18, -10, 28, 16]]) masso(f, cx + x, base + y, r, q, col, a);
+    for (let i = 0; i < 8; i++) masso(f, cx + (a() - 0.5) * 180, base + a() * 8 - 2, 5 + a() * 6, 5 + a() * 4, i % 3 ? col : roccia, a);
+    // Un ramo che spunta dalla neve, o la trave della miniera; dopo resta un varco buio
+    ramo(f, cx - 34, base - 34, 4, cx - 58, base - 86, 2, legno, 3);
+    ramo(f, cx - 48, base - 62, 2.4, cx - 34, base - 82, 1, legno, 4);
+    if (dopo) campo(f, cx - 20, base - 34, 42, 34, (x, y) => (Math.hypot((x - 21) / 21, (y - 34) / 32) > 1 ? 0 : BUIO[lim(3 - (34 - y) / 14)]));
+    else if (forma === 1) for (const [x, y] of [[4, -30], [22, -20], [-16, -16]]) masso(f, cx + x, base + y, 5, 4, ORO, a);
+  } else {
+    // Tenda bassa con corde e piccone
+    campo(f, cx - 62, base - 74, 124, 74, (x, y) => { const u = Math.abs(x - 62), l = 8 + y * 0.74; return u > l ? 0 : u < l * 0.34 && y > 26 ? BUIO[lim(3 - y / 40)] : TELA[0][lim((x < 62 ? 4 : 2.4) + (macchie(x, y, 9, 5) - 0.5) * 1.6 - (u > l - 3 ? 1.4 : 0))]; });
+    ramo(f, cx + 74, base, 2.4, cx + 60, base - 48, 2, legno, 5);
+    ramo(f, cx + 42, base - 44, 1, cx + 80, base - 52, 2.4, FERRO, 6);
+    if (!dopo) masso(f, cx - 78, base - 4, 13, 10, rocciaBruna, a);
+  }
+  contorna(f);
+  ombra(f, 92, 12, 5);
+  return f;
+}
+
 // Figure delle scoperte per tipo; l'ordine delle varianti è quello usato in mondo.ts
 export const ARREDI = {
   rovina: [() => rovina(1001, 0, roccia), () => rovina(1002, 1, roccia), () => rovina(1003, 0, rocciaBruna), () => rovina(1004, 1, rocciaRossa), () => rovina(1005, 0, CHIARA), () => rovina(1006, 2, roccia)],
@@ -217,4 +268,7 @@ export const ARREDI = {
   carro: [() => carro(0, false), () => carro(1, false)],
   galleria: [() => galleria(false), () => galleria(true)],
   pontile: [pontile],
+  rifugio: [() => rifugio(false), () => rifugio(true)],
+  // A coppie, prima e dopo: valanga, frana, bivacco
+  frana: [() => frana(0, false), () => frana(0, true), () => frana(1, false), () => frana(1, true), () => frana(2, false), () => frana(2, true)],
 };

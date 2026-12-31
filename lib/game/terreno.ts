@@ -3,12 +3,14 @@
 // Il suolo è diviso in riquadri, disegnati poche righe alla volta mentre si cammina
 // ─────────────────────────────────────────────────────────────
 
+import { altezza, innevato } from "./altezze";
 import { TAVOLOZZA, caso, grana, macchie, toni } from "./natura";
 import { nellAbitato } from "./citta";
 import { CASELLA_PX } from "./mondo";
 import { BASSO, BIOMI, insediamentoVicino, nelSentiero, nellaPiazza, profondita, quota, sfuma, stradaQui } from "./rilievo";
 
-export const RIQUADRO = CASELLA_PX * 5; // lato di un riquadro, in pixel disegnati
+export const CASELLE_RIQUADRO = 5;       // caselle per lato di un riquadro
+export const RIQUADRO = CASELLA_PX * CASELLE_RIQUADRO; // lato di un riquadro, in pixel disegnati
 const PASSO = 14;                       // distanza tra i punti in cui si studia il terreno
 const BORDO = 4;                        // margine attorno al riquadro, per le ombre tra un materiale e l'altro
 const NODI = RIQUADRO / PASSO + 3;
@@ -33,8 +35,10 @@ export const COLORI: [string, string, number][] = [
 ];
 const RAMPE = COLORI.map(([s, c, q]) => ({ suolo: canali(s), chiazza: canali(c), quanto: q }));
 const ROCCIA = canali("23222c 3a3c46 545861 6c7076 888b8b aeb0a4"), ROCCIA_ROSSA = canali("35141b 5a2622 7e392b 9c4f36 b86a48 d89568");
+const NEVE = canali("7d96b0 9db6ca bccfdd d6e4eb e9f2f5 fbfdfd");
 const VIA = canali("38281f 58412f 7a5d42 957552 b0906a c9ae88"), SELCE = canali("26252c 45464c 66686a 82847f 9d9e94 bcbcae"); // terra battuta e ciottoli delle strade
 const ONDE = toni("1b3350 234463 2c5876 3a7290 5795a8 8dc3c6 d8efe6");
+const CORDA = toni("3a2c20 6e5638 a08658 cdb482"), VUOTO = 5.5; // corde dei ponti sospesi e altezza del suolo, in caselle, da cui i ponti diventano sospesi
 const SABBIA = toni("5a4a3e 7c6a54 a08c6b b9a57f cfbd94 e8dab4");
 
 // Separa i toni di una scala nei canali rosso, verde e blu, per poterli mescolare
@@ -116,6 +120,14 @@ function asse(lungo: number, bordo: number, X: number, Y: number): number {
   return L[Math.max(1, Math.min(5, Math.round(2.5 + grana(n, 7, 74) * 1.3 + (u < 3.4 ? 1 : 0) + (macchie(X, Y, 6, 75) - 0.5) * 1.6 - (bordo < 14 ? 1 : 0))))];
 }
 
+// Colore di un ponte sospeso di montagna: assi distanziate con il vuoto in mezzo e corde ai lati; 0 è il vuoto
+function sospeso(lungo: number, bordo: number, X: number, Y: number): number {
+  const n = Math.floor(lungo / 13), u = lungo - n * 13;
+  if (bordo < 11) return bordo < 3 ? CORDA[bordo < 1.5 ? 0 : 3 - (Math.floor(lungo / 4) % 2)] : lungo % 26 < 2.5 ? CORDA[1] : 0;
+  if (u < 3.4 || grana(n, 9, 76) < 0.06) return 0;
+  return TAVOLOZZA.legno[Math.max(1, Math.min(5, Math.round(2.7 + grana(n, 7, 77) * 1.4 + (u < 5 ? 1 : u > 11.5 ? -1 : 0) + (macchie(X, Y, 6, 78) - 0.5) * 1.6)))];
+}
+
 // ── Riquadri ──────────────────────────────────────────────────
 
 // Piccoli segni ripetuti: fili d'erba e sassolini (spostamento x, y e tono)
@@ -141,6 +153,7 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
   const acqua = new Float32Array(NODI * NODI), strada = new Float32Array(NODI * NODI), chiazze = new Float32Array(NODI * NODI), verde = new Float32Array(NODI * NODI), ampie = new Float32Array(NODI * NODI);
   const sassi = new Float32Array(NODI * NODI), abitato = new Float32Array(NODI * NODI), versi = new Float32Array(NODI * NODI * 2), ponti = new Float32Array(NODI * NODI);
   const suoli = new Uint32Array(NODI * NODI * 6), secondi = new Uint32Array(NODI * NODI * 6), vie = new Uint32Array(NODI * NODI * 6), selci = new Uint32Array(NODI * NODI * 6), pesi = new Float32Array(BIOMI);
+  const luci = new Float32Array(NODI * NODI), ripido = new Float32Array(NODI * NODI), quote = new Float32Array(NODI * NODI), nevi = new Float32Array(NODI * NODI);
   const citta = insediamentoVicino((X0 + S / 2) / C, (Y0 + S / 2) / C);
   for (let j = 0; j < NODI; j++) for (let i = 0; i < NODI; i++) {
     const x = (X0 + (i - 1) * PASSO) / C, y = (Y0 + (j - 1) * PASSO) / C, n = j * NODI + i, h = quota(x, y);
@@ -153,10 +166,17 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
     abitato[n] = Math.max(-4, Math.min(12, nellAbitato(citta, x, y)));
     sassi[n] = Math.max(s.d > -1.5 && s.l > 1.2 ? 1 : 0, citta && citta.grandezza ? Math.min(1, Math.max(0, abitato[n] / 6)) : 0);
     sfuma(x, y, pesi);
-    const roccia = Math.max(0, Math.min(0.75, (h - 0.38) * 1.6)), rosso = pesi[1] + pesi[13];
+    // La luce arriva da ovest: i pendii a est sono in ombra, quelli rivolti a chi guarda restano leggibili
+    const H = altezza(x, y), dx = altezza(x + 0.4, y) - altezza(x - 0.4, y), dy = altezza(x, y + 0.4) - altezza(x, y - 0.4), inclinato = Math.hypot(dx, dy) / 0.8;
+    quote[n] = H;
+    luci[n] = Math.max(-0.36, (dx * 0.95 - dy * 0.2 + 0.62) / Math.hypot(dx * 1.25, dy * 1.25, 1) - 0.62);
+    const parete = ripido[n] = Math.max(0, Math.min(1, (inclinato - 0.5) * 2.4));
+    nevi[n] = innevato(x, y, pesi) * (1 - parete * 0.85);
+    const roccia = Math.max(0, Math.min(0.85, Math.max((h - 0.38) * 1.2, (H - 7) * 0.075))), rosso = pesi[1] + pesi[13];
     let quanto = 0;
     for (let b = 1; b < BIOMI; b++) { quanto += pesi[b] * RAMPE[b].quanto; verde[n] += pesi[b] * VERDI[b]; }
-    chiazze[n] = quanto + roccia * 0.6;
+    chiazze[n] = quanto + roccia * 0.6 + parete;
+    verde[n] *= (1 - parete) * (nevi[n] > 0.4 ? 0 : 1);
     ampie[n] = macchie(x * C, y * C, 150, 91);
     for (let t = 0; t < 6; t++) {
       let r = 0, g = 0, b = 0, r2 = 0, g2 = 0, b2 = 0;
@@ -172,7 +192,7 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
       const terra = (o: number, q: number) => VIA[t * 3 + o] * 0.6 + q * 0.4, selce = (o: number, q: number) => SELCE[t * 3 + o] * 0.72 + terra(o, q) * 0.28;
       vie[n * 6 + t] = (0xff000000 | (terra(2, b2) << 16) | (terra(1, g2) << 8) | terra(0, r2)) >>> 0;
       selci[n * 6 + t] = (0xff000000 | (selce(2, b2) << 16) | (selce(1, g2) << 8) | selce(0, r2)) >>> 0;
-      const v = Math.min(1, roccia * 1.7), q = 1 - v, w = roccia * 0.45, z = 1 - w;
+      const v = Math.min(1, Math.max(roccia * 1.7, parete)), q = 1 - v, w = Math.max(roccia * 0.45, parete), z = 1 - w;
       suoli[n * 6 + t] = (0xff000000 | ((b * z + mb * w) << 16) | ((g * z + mg * w) << 8) | (r * z + mr * w)) >>> 0;
       secondi[n * 6 + t] = (0xff000000 | ((b2 * q + mb * v) << 16) | ((g2 * q + mg * v) << 8) | (r2 * q + mr * v)) >>> 0;
     }
@@ -209,7 +229,7 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
         }
       }
       // Strade e vie tra le case; ai bordi e tra i sassi l'erba si riprende il suo posto
-      const bordo = Math.max(via + f32 * 0.8 + f8 * 0.4, Math.min(0.5, leggi(abitato, lx, ly) * 0.12) + (0.42 - n64) * 1.5 + f32 * 0.7);
+      const bordo = Math.max(via + f32 * 0.8 + f8 * 0.4, Math.min(0.5, leggi(abitato, lx, ly) * 0.12) + (0.42 - n64) * 1.5 + f32 * 0.7 - Math.max(leggi(ripido, lx, ly), leggi(nevi, lx, ly)) * 2);
       if (bordo > 0) mat[i] = leggi(sassi, lx, ly) + f32 * 0.5 + (t16[k] - 0.5) * 0.5 > 0.62 && bordo > 0.12 ? SELCIATO : STERRATO;
       const largo = leggi(ampie, lx, ly);
       if (mat[i] === SUOLO && n64 * 0.34 + t32[k] * 0.3 + t16[k] * 0.12 + largo * 0.24 < 0.24 + leggi(chiazze, lx, ly) * 0.5) mat[i] = CHIAZZA;
@@ -237,7 +257,8 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
       }
       if (m === PONTE) {
         const n = (Math.round(y / PASSO) + 1) * NODI + Math.round(x / PASSO) + 1, dx = versi[n * 2], dy = versi[n * 2 + 1];
-        px[y * S + x] = asse((X % 8960) * dx + (Y % 8960) * dy + 20000, leggi(ponti, x, y) * C, X, Y);
+        const lungo = (X % 8960) * dx + (Y % 8960) * dy + 20000, bordo = leggi(ponti, x, y) * C;
+        px[y * S + x] = quote[n] > VUOTO ? sospeso(lungo, bordo, X, Y) || (fondo[i] > 0 ? ONDE[t16[k] > 0.62 ? 3 : 2] : SABBIA[0]) : asse(lungo, bordo, X, Y);
         continue;
       }
       if (m === LASTRE) c = lastre(X - citta!.x * C, Y - citta!.y * C);
@@ -247,6 +268,19 @@ export function* disegnaRiquadro(colonna: number, riga: number): Generator<void,
         const gx = Math.max(0, Math.min(NODI - 1, Math.floor(x / PASSO + 1 + grana(X, Y, 65)))), gy = Math.max(0, Math.min(NODI - 1, Math.floor(y / PASSO + 1 + grana(X, Y, 66))));
         const sasso = m === SELCIATO ? ciottolo(X, Y) : -1, scala = m === SUOLO ? suoli : m === CHIAZZA ? secondi : sasso >= 0 ? selci : vie, o = (gy * NODI + gx) * 6;
         let t = m === SELCIATO ? (sasso < 0 ? 1 : Math.max(0, Math.min(5, sasso))) : tonoPx[i];
+        if (m < STERRATO) {
+          // Pendii: più chiari o più scuri secondo la luce, con strati di pietra sulle pareti
+          const muro = leggi(ripido, x, y), n8 = t8[k] - 0.5;
+          let chiaro = leggi(luci, x, y) * 5.4 + n8 * 0.9;
+          if (muro > 0.3) { const strato = (leggi(quote, x, y) * 1.25 + (t32[k] - 0.5) * 0.9 + n8 * 0.3) % 1; chiaro += strato < 0.16 ? -1.2 : strato < 0.3 ? 0.9 : 0; }
+          t = Math.max(0, Math.min(5, t + Math.round(chiaro)));
+          const bianco = leggi(nevi, x, y);
+          if (bianco > 0.02 && bianco + (t16[k] - 0.5) * 0.7 + n8 * 0.35 > 0.5) {
+            const o3 = Math.max(0, Math.min(5, t + 1)) * 3;
+            px[y * S + x] = (0xff000000 | (NEVE[o3 + 2] << 16) | (NEVE[o3 + 1] << 8) | NEVE[o3]) >>> 0;
+            continue;
+          }
+        }
         const sotto = mat[i + M], sopra = mat[i - M];
         if (m === SUOLO) {
           // Orlo del suolo: filo chiaro sopra e zolla scura sotto

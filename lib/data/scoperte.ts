@@ -31,6 +31,8 @@ export const ISCRIZIONI = [
   "Qualcuno ha dormito qui di recente. Il fuoco è ancora tiepido.",
 ];
 
+// I primi EVENTI_PIANURA capitano ovunque, gli altri solo in montagna
+export const EVENTI_PIANURA = 8;
 export const EVENTI: Evento[] = [
   { nome: "Falò abbandonato", racconto: "Un fuoco acceso, una pentola che bolle e nessuno attorno. L'odore è buono.", scelte: [
     { testo: "Riposa accanto al fuoco", bene: { testo: "Ti scaldi e riprendi le forze.", hp: 25, vigore: 25 } },
@@ -63,6 +65,18 @@ export const EVENTI: Evento[] = [
   { nome: "Scrigno del giocatore", racconto: "Uno scrigno con tre leve e un biglietto: «Una ti premia, una ti insegna, una ti morde».", scelte: [
     { testo: "Tira una leva a caso", prova: "luk", bene: { testo: "Scatta quella giusta.", premio: "medio" }, male: { testo: "Era quella che morde.", hp: -10 } },
     { testo: "Smonta il meccanismo", prova: "int", bene: { testo: "Tutte e tre le leve, nessun morso.", premio: "grande" }, male: { testo: "Una molla salta via e lo scrigno si blocca.", vigore: -6 } },
+  ] },
+  { nome: "Valanga", racconto: "Un boato, poi il bianco. La slavina è passata da poco e da sotto la neve spunta una mano che si muove.", scelte: [
+    { testo: "Scava a mani nude", prova: "cos", bene: { testo: "Lo tiri fuori vivo. Trema, ride e ti riempie le mani.", premio: "grande" }, male: { testo: "Le dita si gelano, ma alla fine esce da solo. Ti ringrazia comunque.", premio: "piccolo", hp: -8 } },
+    { testo: "Corri a tagliare la seconda slavina", prova: "vel", bene: { testo: "Arrivi in cima un attimo prima. La montagna si ferma.", premio: "medio" }, male: { testo: "La neve ti travolge fino alle ginocchia.", hp: -12, vigore: -10 } },
+  ] },
+  { nome: "Frana", racconto: "Massi grandi come case hanno chiuso una vecchia miniera. Tra le pietre luccica qualcosa.", scelte: [
+    { testo: "Sposta i massi", prova: "for", bene: { testo: "Dietro c'era il deposito dei minatori, intatto.", premio: "grande" }, male: { testo: "Un masso rotola dalla parte sbagliata.", hp: -10 } },
+    { testo: "Studia le crepe", prova: "int", bene: { testo: "Basta un sasso, quello giusto. La parete si apre da sola.", premio: "medio" }, male: { testo: "Le crepe raccontano solo che è meglio allontanarsi.", vigore: -6 } },
+  ] },
+  { nome: "Bivacco dello scalatore", racconto: "Corde, picconi e un diario congelato. L'ultima pagina dice: «Domani la cima».", scelte: [
+    { testo: "Leggi il diario", bene: { testo: "Impari dove mettere i piedi quando la montagna non ti vuole.", premio: "piccolo", vigore: 20 } },
+    { testo: "Cerca lo scalatore", prova: "luk", bene: { testo: "È in una grotta qui sopra, con la caviglia rotta e il sorriso intero.", premio: "grande" }, male: { testo: "Trovi solo il suo cappello. Lo lasci dove il vento non lo prende.", vigore: -10 } },
   ] },
 ];
 

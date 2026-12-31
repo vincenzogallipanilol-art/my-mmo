@@ -3,24 +3,35 @@
 // Le posizioni sono in caselle; il Nord è sempre in alto, come nel mondo
 // ─────────────────────────────────────────────────────────────
 
-import * as rilievo from "./rilievo";
+import { altezza, innevato, montagna } from "./altezze";
+import { BASSO, BIOMI, nellaStrada, profondita, sfuma, statoPonti } from "./rilievo";
 
-const { BASSO, BIOMI, profondita, quota, sfuma } = rilievo;
-// Le strade arrivano con il nuovo rilievo del mondo: finché la funzione non c'è, non si disegnano
-const nellaStrada = (rilievo as { nellaStrada?: (x: number, y: number) => number }).nellaStrada;
-
-export const LATO_VISTO = 200;  // caselle mostrate da un bordo all'altro
+export const LATI_VISTI = [120, 200, 360]; // caselle mostrate da un bordo all'altro a ogni ingrandimento
 const GRANA = 2;                // caselle per ogni punto disegnato
 const PUNTI = 24;               // punti per lato di una tessera
 const TESSERA = GRANA * PUNTI;  // caselle per lato di una tessera
-const MAX_TESSERE = 120;        // oltre, si buttano le più vecchie
+const MAX_TESSERE = 200;        // oltre, si buttano le più vecchie
 
 // Colore medio di ogni bioma, nello stesso ordine del rilievo (0 è il mare)
 const COLORI = [
   [198, 187, 146], [178, 86, 56], [170, 159, 134], [143, 126, 62], [76, 116, 59], [95, 142, 58], [73, 126, 68],
   [51, 111, 54], [52, 103, 66], [73, 108, 75], [122, 119, 88], [215, 228, 236], [66, 92, 58], [157, 95, 56],
 ];
-const PROFONDA = [38, 78, 112], BASSA = [92, 152, 172], CIMA = [196, 192, 184], STRADA = [205, 178, 128];
+const PROFONDA = [38, 78, 112], BASSA = [92, 152, 172], STRADA = [205, 178, 128];
+
+// Colori delle montagne secondo l'altezza, in caselle: pendio, roccia, roccia alta
+const QUOTE: [number, number[]][] = [[2, [0, 0, 0]], [6, [148, 132, 92]], [11, [150, 118, 88]], [16, [128, 116, 112]], [24, [170, 164, 162]]];
+const BIANCO = [240, 246, 250];
+
+// Colore del suolo a una certa altezza: in basso resta quello del territorio, salendo diventa terra e poi pietra
+function coloreQuota(base: number[], h: number): number[] {
+  if (h <= QUOTE[0][0]) return base;
+  for (let i = 1; i < QUOTE.length; i++) {
+    const [h0, c0] = QUOTE[i - 1], [h1, c1] = QUOTE[i];
+    if (h < h1) return mescola(i === 1 ? base : c0, c1, (h - h0) / (h1 - h0));
+  }
+  return QUOTE[QUOTE.length - 1][1];
+}
 
 // Mescola due colori: k 0 dà il primo, 1 il secondo
 function mescola(a: number[], b: number[], k: number): number[] {
@@ -40,9 +51,9 @@ function creaTessera(colonna: number, riga: number): HTMLCanvasElement {
       sfuma(x, y, pesi);
       c = [0, 0, 0];
       for (let b = 1; b < BIOMI; b++) if (pesi[b]) for (let k = 0; k < 3; k++) c[k] += COLORI[b][k] * pesi[b];
-      const h = quota(x, y), luce = 1 + Math.max(-0.35, Math.min(0.35, (h - quota(x - 10, y - 10)) * 4));
-      c = mescola(c, CIMA, Math.max(0, h - 0.35)).map((v) => v * luce);
-      if (nellaStrada && nellaStrada(x, y) > 0) c = STRADA;
+      const h = altezza(x, y), luce = 1 + Math.max(-0.5, Math.min(0.45, (h - altezza(x - 2, y - 2)) * 0.26));
+      c = mescola(coloreQuota(c, h * 0.5 + montagna(x, y) * 0.9), BIANCO, innevato(x, y, pesi) * 0.9).map((v) => v * luce);
+      if (nellaStrada(x, y) > 0) c = STRADA;
     }
     const n = (j * PUNTI + i) * 4;
     img.data[n] = c[0]; img.data[n + 1] = c[1]; img.data[n + 2] = c[2]; img.data[n + 3] = 255;
@@ -51,15 +62,15 @@ function creaTessera(colonna: number, riga: number): HTMLCanvasElement {
   return tela;
 }
 
-// Prepara la minimappa su una tela; la funzione restituita la ridisegna attorno a un punto, solo se serve
-export function creaMinimappa(tela: HTMLCanvasElement): (x: number, y: number) => void {
+// Prepara la minimappa su una tela; la funzione restituita la ridisegna attorno a un punto, solo se serve; "lato" sono le caselle da mostrare
+export function creaMinimappa(tela: HTMLCanvasElement): (x: number, y: number, lato: number) => void {
   const ctx = tela.getContext("2d")!, tessere = new Map<string, HTMLCanvasElement>();
-  let ultimoX = NaN, ultimoY = NaN, completa = false, versione = rilievo.statoPonti.versione;
+  let ultimoX = NaN, ultimoY = NaN, ultimoLato = 0, completa = false, versione = statoPonti.versione;
 
-  return (x, y) => {
-    if (versione !== rilievo.statoPonti.versione) { versione = rilievo.statoPonti.versione; tessere.clear(); completa = false; }
-    if (completa && Math.abs(x - ultimoX) < 0.5 && Math.abs(y - ultimoY) < 0.5) return;
-    ultimoX = x; ultimoY = y; completa = true;
+  return (x, y, LATO_VISTO) => {
+    if (versione !== statoPonti.versione) { versione = statoPonti.versione; tessere.clear(); completa = false; }
+    if (completa && LATO_VISTO === ultimoLato && Math.abs(x - ultimoX) < 0.5 && Math.abs(y - ultimoY) < 0.5) return;
+    ultimoX = x; ultimoY = y; ultimoLato = LATO_VISTO; completa = true;
     const S = tela.width, k = S / LATO_VISTO, x0 = x - LATO_VISTO / 2, y0 = y - LATO_VISTO / 2, lato = Math.ceil(TESSERA * k) + 1;
     const mancanti: [number, number, number][] = [];
     ctx.clearRect(0, 0, S, S);

@@ -14,6 +14,7 @@ import { prezzoCarovana } from "@/lib/logic/viaggio";
 const PROVA_BASE = 40, PESO_STAT = 3, PROVA_MIN = 15, PROVA_MAX = 90; // probabilità di una prova: base, punti per statistica, limiti
 const VIGORE_GALLERIA = 15;                 // vigore per sgombrare una galleria
 const PONTE_BASE = 20, PONTE_CASELLA = 4;   // argento per riparare un ponte: base e per ogni casella
+const RIPOSO = 9999;                        // un rifugio riporta vita e vigore al massimo
 const EXP_ROVINA = 12, EXP_PANORAMA = 20;
 
 // Ciò che una scoperta cambia nel gioco: ricompensa, argento speso, vita e vigore, viaggio da fare
@@ -122,6 +123,13 @@ export function FinestraScoperta({ scoperta: q, livello, stat, argento, vigore, 
         })}
         <Scelta testo="Resta qui" onPress={chiudi} />
       </>
+    );
+    if (q.tipo === "rifugio") return gia ? (
+      <><Text style={s.racconto}>«Per oggi hai già dormito al caldo. Domani la zuppa è di nuovo pronta.»</Text><Scelta testo="Rimettiti in cammino" onPress={chiudi} /></>
+    ) : (
+      <><Text style={s.racconto}>Fuoco acceso, zuppa densa, una coperta che sa di fumo. Fuori il vento gratta alla porta.</Text>
+        <Scelta testo="Riposa accanto al fuoco" nota="vita e vigore" onPress={() => { compi({ hp: RIPOSO, vigore: RIPOSO, fatta: true }); setFine({ testo: "Ti svegli leggero. Hai recuperato tutta la vita e tutto il vigore." }); }} />
+        <Scelta testo="Rimettiti in cammino" onPress={chiudi} /></>
     );
     if (q.tipo === "galleria") return gia ? (
       <><Text style={s.racconto}>Le torce sono ancora accese. Il passaggio sbuca lontano, dall'altra parte.</Text><Scelta testo="Attraversa la galleria" onPress={() => { compi({ vai: q.uscita, viaggio: "Attraversi la galleria" }); chiudi(); }} /><Scelta testo="Resta qui" onPress={chiudi} /></>
