@@ -1,5 +1,8 @@
+import { forzaTotale } from "./Creature";
+import { getRazzaByNome } from "./razze";
+
 // ─────────────────────────────────────────────────────────────
-// TORNEI — dati statici (V1.0)
+// TORNEI — categorie, quote, premi e tabellone degli avversari (1 oro vale 500 argento)
 // ─────────────────────────────────────────────────────────────
 
 export type TierTorneo = {
@@ -15,7 +18,8 @@ export type TierTorneo = {
   premio_argento:number;
   premio_oro:    number;
   premio_diamanti:number;
-  luogo_nemici:  string;       // loc_id da cui pescare le creature
+  avversari:     string[];     // nemici da cui si pescano i turni prima della finale
+  campione:      string;       // avversario dell'ultimo turno
   descrizione:   string;
 };
 
@@ -33,8 +37,9 @@ export const TIER_TORNEI: TierTorneo[] = [
     premio_argento: 500,
     premio_oro:     0,
     premio_diamanti:0,
-    luogo_nemici:   "Loc_0002",
-    descrizione:    "Aperto a tutti. Tre turni contro le creature di Mythalia.",
+    avversari:      ["Pipistrello Gigante", "Coboldo", "Serpente Reale", "Imp", "Ragno Tessitore", "Lupo Grigio", "Goblin Sciamano", "Scheletro"],
+    campione:       "Gnoll",
+    descrizione:    "Aperto a tutti. Tre turni contro bestie e nemici minori.",
   },
   {
     id:             "argento",
@@ -47,10 +52,11 @@ export const TIER_TORNEI: TierTorneo[] = [
     quota_oro:      0,
     quota_diamanti: 0,
     premio_argento: 0,
-    premio_oro:     80,
+    premio_oro:     3,
     premio_diamanti:0,
-    luogo_nemici:   "Loc_0006",
-    descrizione:    "Cinque turni. Creature di Aethelgard.",
+    avversari:      ["Wererat", "Arpia", "Aquila Gigante", "Slime", "Naga", "Recluta Corrotta", "Ghoul", "Ombra"],
+    campione:       "Gargoyle",
+    descrizione:    "Cinque turni. In finale aspetta il Gargoyle di Aethelgard.",
   },
   {
     id:             "oro",
@@ -60,13 +66,14 @@ export const TIER_TORNEI: TierTorneo[] = [
     livello_min:    10,
     rounds:         7,
     quota_argento:  0,
-    quota_oro:      50,
+    quota_oro:      2,
     quota_diamanti: 0,
     premio_argento: 0,
-    premio_oro:     300,
+    premio_oro:     8,
     premio_diamanti:5,
-    luogo_nemici:   "Loc_0017",
-    descrizione:    "Sette turni. Creature dell'Abisso Vesper.",
+    avversari:      ["Naga", "Centipede Gigante", "Cinghiale", "Elementale Aria", "Zombie", "Centauro", "Hellhound", "Efreet", "Tigre Denti Sciabola", "Lamia"],
+    campione:       "Minotauro",
+    descrizione:    "Sette turni. In finale aspetta il Minotauro.",
   },
   {
     id:             "diamante",
@@ -76,13 +83,14 @@ export const TIER_TORNEI: TierTorneo[] = [
     livello_min:    20,
     rounds:         10,
     quota_argento:  0,
-    quota_oro:      150,
+    quota_oro:      5,
     quota_diamanti: 0,
     premio_argento: 0,
-    premio_oro:     500,
+    premio_oro:     20,
     premio_diamanti:30,
-    luogo_nemici:   "Loc_0004",
-    descrizione:    "Dieci turni. Le creature di Nox-Calyx non fanno sconti.",
+    avversari:      ["Doppelganger", "Lich", "Vampiro Minore", "Silvano", "Elementale Fuoco", "Succube", "Elementale Acqua", "Squalo Bianco", "Orco Nero", "Mummia", "Uomo Cinghiale", "Orso Bruno"],
+    campione:       "Licantropo",
+    descrizione:    "Dieci turni. Il Licantropo di Nox-Calyx non fa sconti.",
   },
   {
     id:             "platino",
@@ -92,16 +100,31 @@ export const TIER_TORNEI: TierTorneo[] = [
     livello_min:    35,
     rounds:         15,
     quota_argento:  0,
-    quota_oro:      500,
+    quota_oro:      15,
     quota_diamanti: 10,
     premio_argento: 0,
     premio_oro:     0,
     premio_diamanti:150,
-    luogo_nemici:   "Loc_0015",
-    descrizione:    "Quindici turni. Solo i migliori sopravvivono a Drakon-Spire.",
+    avversari:      ["Grifone", "Wyvern", "Minotauro Maggiore", "Beholder", "Golem", "Uomo Orso", "Manticora", "Troll di Pietra", "Cavaliere della Morte", "Idra", "Elementale Terra", "Kraken Minore", "Mammut", "Demone Maggiore", "Golem di Ferro"],
+    campione:       "Drago Non-Morto",
+    descrizione:    "Quindici turni. In finale aspetta il Drago Non-Morto di Drakon-Spire.",
   },
 ];
 
+// Cerca una categoria di torneo dal suo id
 export function getTierById(id: string): TierTorneo | undefined {
-  return TIER_TORNEI.find(t => t.id === id);
+  return TIER_TORNEI.find((t) => t.id === id);
+}
+
+// Sorteggia gli avversari di un torneo: dal più debole al più forte, con il campione all'ultimo turno
+export function creaTabellone(tier: TierTorneo): string[] {
+  const urna = [...tier.avversari], scelti: string[] = [];
+  while (scelti.length < tier.rounds - 1 && urna.length) scelti.push(...urna.splice(Math.floor(Math.random() * urna.length), 1));
+  return [...scelti.sort((a, b) => potenza(a) - potenza(b)), tier.campione];
+}
+
+// Misura quanto è forte un nemico, solo per metterli in ordine
+function potenza(nome: string): number {
+  const r = getRazzaByNome(nome);
+  return r ? forzaTotale(r) : 0;
 }

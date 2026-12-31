@@ -1,461 +1,414 @@
-import React, { useState, useCallback } from "react";
-import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Alert, Modal,
-} from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
-import { TIER_TORNEI, getTierById, type TierTorneo } from "@/lib/data/tornei";
-import { sortegiaCreatura } from "@/lib/data/Creature";
-import { RAZZE, type Razza } from "@/lib/data/razze";
-import { ITEMS } from "@/lib/data/items";
-import { norm } from "@/src/schermo";
-import { Griglia, Intestazione } from "@/components/UI/Adattivi";
+import { iniziaDuello, leggiArena, type Sfidante, type StatoArena } from "@/lib/arena";
+import { SPECIE } from "@/lib/data/aspetto";
+import { PASSO_PREMIO_BOSS, getCreaturaBoss, premioBoss, sortegiaCreatura, type CreaturaBattaglia } from "@/lib/data/Creature";
+import { TIER_TORNEI, creaTabellone, getTierById, type TierTorneo } from "@/lib/data/tornei";
+import type { Personaggio } from "@/lib/personaggi";
+import { calcolaStatTotali } from "@/components/Condivisi/Formulario";
+import { ConfirmPopUp, InfoPopUp } from "@/components/Condivisi/Pop-Up";
+import { Griglia } from "@/components/UI/Adattivi";
+import { FiguraAvversario } from "@/components/UI/FiguraAvversario";
+import { IconaValuta, type Valuta } from "@/components/UI/IconaValuta";
+import { Barra, Bottone, Disegno, M, Pannello, Schede } from "@/components/UI/Pannelli";
+import { RitrattoPersonaggio } from "@/components/UI/RitrattoPersonaggio";
+import { P } from "@/src/theme";
+import { norm, useOrizzontale } from "@/src/schermo";
 
+type Scheda = "nemico" | "tornei" | "boss" | "pvp";
+type Somme = Partial<Record<Valuta, number>>;
+type Avviso = { titolo: string; testo: string; emoji: string };
+// Ciò che ogni scheda riceve dall'Arena: personaggio, salvataggio, avvisi e partenza di uno scontro
+type Comune = {
+  p: Personaggio;
+  salva: (modifiche: Partial<Personaggio>) => Promise<boolean>;
+  avvisa: (a: Avviso) => void;
+  combatti: (parametri: Record<string, string>) => void;
+};
 
-const BG      = "#050508";
-const GOLD    = "#C9A84C";
-const GOLD_LT = "#E8C97A";
-const BORDER  = "rgba(201,168,76,0.18)";
-const BORDER2 = "rgba(201,168,76,0.08)";
-const TEXT    = "#EDE8DC";
-const DIM     = "#4A4540";
-const DIM2    = "#6B6560";
-const PANEL   = "#0A0A0E";
-const RED     = "#D63A3A";
-const GREEN   = "#2ECC71";
+const VALUTE: Valuta[] = ["argento", "oro", "diamanti"];
+const ICONE: { id: Scheda; nome: string; icona: React.ReactNode }[] = [
+  { id: "nemico", nome: "Nemico", icona: <Disegno icona="attacca" lato={norm(22)} /> },
+  { id: "tornei", nome: "Tornei", icona: <Ionicons name="trophy" size={norm(20)} color={P.GOLD_LT} /> },
+  { id: "boss", nome: "Boss", icona: <Ionicons name="skull" size={norm(20)} color={M.ROSSO} /> },
+  { id: "pvp", nome: "PvP", icona: <Ionicons name="people" size={norm(20)} color={M.BLU} /> },
+];
 
-type Modalita = "pvp" | "pve" | "torneo" | "boss";
-
-// ─────────────────────────────────────────────────────────────
-// Helpers display
-// ─────────────────────────────────────────────────────────────
-function quotaLabel(t: TierTorneo): string {
-  if (t.quota_diamanti > 0) return `💎 ${t.quota_diamanti}`;
-  if (t.quota_oro > 0)      return `${t.quota_oro} Au`;
-  if (t.quota_argento > 0)  return `${t.quota_argento} Ag`;
-  return "Gratis";
+// Quota di un torneo, valuta per valuta
+function quotaDi(t: TierTorneo): Somme {
+  return { argento: t.quota_argento, oro: t.quota_oro, diamanti: t.quota_diamanti };
 }
 
-function premioLabel(t: TierTorneo): string {
-  const parts: string[] = [];
-  if (t.premio_diamanti > 0) parts.push(`💎 ${t.premio_diamanti}`);
-  if (t.premio_oro > 0)      parts.push(`${t.premio_oro} Au`);
-  if (t.premio_argento > 0)  parts.push(`${t.premio_argento} Ag`);
-  return parts.join("  ");
+// Premio di un torneo, valuta per valuta
+function premioDi(t: TierTorneo): Somme {
+  return { argento: t.premio_argento, oro: t.premio_oro, diamanti: t.premio_diamanti };
 }
 
-function puoPagareQuota(pg: any, t: TierTorneo): boolean {
-  if (t.quota_diamanti > 0 && pg.diamanti < t.quota_diamanti) return false;
-  if (t.quota_oro > 0      && pg.oro      < t.quota_oro)      return false;
-  if (t.quota_argento > 0  && pg.argento  < t.quota_argento)  return false;
-  return true;
+// Scrive una somma a parole, per esempio "8 oro e 5 diamanti"
+function aParole(somme: Somme): string {
+  return VALUTE.filter((v) => somme[v]).map((v) => `${somme[v]} ${v}`).join(" e ") || "gratis";
 }
 
-// ─────────────────────────────────────────────────────────────
-// Schermata principale
-// ─────────────────────────────────────────────────────────────
-export default function Arena() {
-  const { personaggio, aggiornaStat } = useAuth();
-  const [modalita, setModalita] = useState<Modalita | null>(null);
-
-  if (!personaggio) return null;
-  const pg = personaggio;
-
-  // ── PvE casuale ──────────────────────────────────────────
-  function avviaPvE() {
-    const creatura = sortegiaCreatura(pg.loc_attuale);
-    if (!creatura) {
-      Alert.alert("Nessun nemico", "Non ci sono nemici in questa zona. Spostati in un altro luogo.");
-      return;
-    }
-    router.push(`/menu-principale/Battaglia?nome=${encodeURIComponent(creatura.nome)}`);
-  }
-
-  // ── Torneo: iscrizione ────────────────────────────────────
-  async function iscriviTorneo(tier: TierTorneo) {
-    if (pg.livello < tier.livello_min) {
-      Alert.alert("Livello insufficiente", `Devi essere almeno livello ${tier.livello_min}.`);
-      return;
-    }
-    if (!puoPagareQuota(pg, tier)) {
-      Alert.alert("Fondi insufficienti", `Non hai abbastanza risorse per la quota d'iscrizione.`);
-      return;
-    }
-    if (pg.torneo_attivo) {
-      Alert.alert("Torneo in corso", "Completa o abbandona il torneo attuale prima di iscriverti a un nuovo.");
-      return;
-    }
-    // Fix RN Web: niente Alert con onPress, iscrizione diretta
-    const updates: any = {
-      torneo_attivo: {
-        tier_id:        tier.id,
-        round_corrente: 1,
-        rounds_totali:  tier.rounds,
-        completato:     false,
-        prize_riscosso: false,
-      },
-    };
-    if (tier.quota_argento > 0)  updates.argento  = pg.argento  - tier.quota_argento;
-    if (tier.quota_oro > 0)      updates.oro      = pg.oro      - tier.quota_oro;
-    if (tier.quota_diamanti > 0) updates.diamanti = pg.diamanti - tier.quota_diamanti;
-    await aggiornaStat(updates);
-    Alert.alert(`${tier.emoji} ${tier.nome}`, `Iscritto! ${tier.rounds} turni. Premio: ${premioLabel(tier)}`);
-  }
-
-  // ── Torneo: combatti turno ────────────────────────────────
-  function combattiTurno() {
-    if (!pg.torneo_attivo) return;
-    const tier = getTierById(pg.torneo_attivo.tier_id);
-    if (!tier) return;
-    const creatura = sortegiaCreatura(tier.luogo_nemici);
-    if (!creatura) {
-      Alert.alert("Errore", "Nessun nemico trovato per questo tier.");
-      return;
-    }
-    router.push(`/menu-principale/Battaglia?nome=${encodeURIComponent(creatura.nome)}&torneo=true`);
-  }
-
-  // ── Torneo: ritira premio ─────────────────────────────────
-  async function ritiraPremio() {
-    if (!pg.torneo_attivo?.completato || pg.torneo_attivo.prize_riscosso) return;
-    const tier = getTierById(pg.torneo_attivo.tier_id);
-    if (!tier) return;
-
-    const updates: any = {
-      torneo_attivo: { ...pg.torneo_attivo, prize_riscosso: true },
-    };
-    if (tier.premio_argento > 0)  updates.argento  = pg.argento  + tier.premio_argento;
-    if (tier.premio_oro > 0)      updates.oro      = pg.oro      + tier.premio_oro;
-    if (tier.premio_diamanti > 0) updates.diamanti = pg.diamanti + tier.premio_diamanti;
-
-    await aggiornaStat(updates);
-    setTimeout(() => aggiornaStat({ torneo_attivo: null }), 500);
-
-    Alert.alert("🏆 Premio riscosso!", `${premioLabel(tier)} aggiunti al tuo inventario.`);
-  }
-
-  // ── Abbandona torneo ──────────────────────────────────────
-  async function abbandonaTorneo() {
-    // Fix RN Web: azione diretta senza Alert con bottoni
-    await aggiornaStat({ torneo_attivo: null });
-    Alert.alert("Torneo abbandonato", "Hai abbandonato il torneo.");
-  }
-
-  const torneo = pg.torneo_attivo;
-  const tierAttivo = torneo ? getTierById(torneo.tier_id) : null;
-
-  // ── Boss: genera boss dal livello corrente ────────────────
-  const bossLivello = (pg as any).boss_livello ?? 1;
-
-  function generaBoss(lv: number): { razza: Razza; nome: string; stats: Record<string, number> } | null {
-    if (RAZZE.length === 0) return null;
-    // Seed deterministico: boss_livello → sempre stessa razza per quel livello
-    const idx = (lv * 7 + 13) % RAZZE.length;
-    const razza = RAZZE[idx];
-    const scala = 1 + (lv - 1) * 0.18;
-    return {
-      razza,
-      nome: `${razza.nome} Boss Lv.${lv}`,
-      stats: {
-        hp:     Math.round((razza.hp     || 50) * scala),
-        for:    Math.round((razza.for    || 5)  * scala),
-        int:    Math.round((razza.int    || 5)  * scala),
-        vel:    Math.round((razza.vel    || 5)  * scala),
-        cos:    Math.round((razza.cos    || 5)  * scala),
-        luk:    Math.round((razza.luk    || 3)  * scala),
-      },
-    };
-  }
-
-  const boss = generaBoss(bossLivello);
-
-  function getEquipBossLabel(lv: number): string {
-    if (lv <= 5)  return "Equipaggiamento base (Lv 1-5)";
-    if (lv <= 15) return "Equipaggiamento comune (Lv 6-15)";
-    if (lv <= 30) return "Equipaggiamento insolito (Lv 16-30)";
-    if (lv <= 50) return "Equipaggiamento raro (Lv 31-50)";
-    return "Equipaggiamento epico (Lv 51+)";
-  }
-
-  function avviaFightBoss() {
-    if (!boss) { Alert.alert("Errore", "Nessun boss disponibile."); return; }
-    router.push(
-      `/menu-principale/Battaglia?nome=${encodeURIComponent(boss.nome)}&boss=true&boss_lv=${bossLivello}`
-    );
-  }
-
+// Monete in riga con le loro icone; "Gratis" se non c'è niente da pagare
+function Monete({ nome, somme }: { nome: string; somme: Somme }) {
+  const voci = VALUTE.filter((v) => somme[v]);
   return (
-    <View style={s.container}>
-      {/* Header */}
-      <Intestazione style={s.header}>
-        <Text style={s.headerTitle}>⚔️ Arene di Battaglia</Text>
-        <Text style={s.headerSub}>Scegli la tua modalità di combattimento</Text>
-      </Intestazione>
-
-      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-
-        {/* ── TORNEO ATTIVO ── */}
-        {torneo && tierAttivo && (
-          <View style={[s.torneoAttivoBox, { borderColor: tierAttivo.colore + "66" }]}>
-            <View style={s.torneoAttivoHeader}>
-              <Text style={s.torneoAttivoTitolo}>{tierAttivo.emoji} {tierAttivo.nome}</Text>
-              <Text style={[s.torneoAttivoRound, { color: tierAttivo.colore }]}>
-                Turno {Math.min(torneo.round_corrente, torneo.rounds_totali)}/{torneo.rounds_totali}
-              </Text>
-            </View>
-
-            {/* Barra round */}
-            <View style={s.roundTrack}>
-              {Array.from({ length: torneo.rounds_totali }).map((_, i) => (
-                <View
-                  key={i}
-                  style={[
-                    s.roundDot,
-                    i < torneo.round_corrente - 1 && { backgroundColor: GREEN },
-                    i === torneo.round_corrente - 1 && !torneo.completato && { backgroundColor: tierAttivo.colore },
-                    torneo.completato && { backgroundColor: GREEN },
-                  ]}
-                />
-              ))}
-            </View>
-
-            {torneo.completato && !torneo.prize_riscosso ? (
-              <TouchableOpacity style={[s.btnPremio, { borderColor: GREEN }]} onPress={ritiraPremio}>
-                <Ionicons name="trophy" size={norm(14)} color={GREEN} />
-                <Text style={[s.btnPremioTxt, { color: GREEN }]}>RITIRA PREMIO — {premioLabel(tierAttivo)}</Text>
-              </TouchableOpacity>
-            ) : torneo.completato ? (
-              <Text style={{ color: DIM2, fontSize: norm(11), textAlign: "center" }}>Premio già riscosso ✓</Text>
-            ) : (
-              <TouchableOpacity style={[s.btnCombatti, { borderColor: tierAttivo.colore }]} onPress={combattiTurno}>
-                <Ionicons name="flash" size={norm(14)} color={tierAttivo.colore} />
-                <Text style={[s.btnCombattiTxt, { color: tierAttivo.colore }]}>
-                  COMBATTI TURNO {torneo.round_corrente}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity style={s.btnAbbandona} onPress={abbandonaTorneo}>
-              <Text style={s.btnAbbandonaTxt}>Abbandona torneo</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* ── MODALITÀ ── */}
-        <Text style={s.sectionLabel}>MODALITÀ</Text>
-
-        {/* PvP — locked */}
-        <View style={[s.modeCard, s.modeCardLocked]}>
-          <View style={s.modeIcon}><Text style={s.modeEmoji}>🤺</Text></View>
-          <View style={s.modeText}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: norm(6) }}>
-              <Text style={[s.modeTitle, { color: DIM2 }]}>Combattimento PvP</Text>
-              <View style={s.wip}><Text style={s.wipTxt}>IN SVILUPPO</Text></View>
-            </View>
-            <Text style={s.modeSub}>Sfida altri giocatori in duelli diretti</Text>
-          </View>
-          <Ionicons name="lock-closed" size={norm(16)} color={DIM} />
-        </View>
-
-        {/* PvE */}
-        <TouchableOpacity style={s.modeCard} onPress={avviaPvE} activeOpacity={0.75}>
-          <View style={[s.modeIcon, { backgroundColor: RED + "18" }]}>
-            <Text style={s.modeEmoji}>👾</Text>
-          </View>
-          <View style={s.modeText}>
-            <Text style={s.modeTitle}>Combattimento PvE</Text>
-            <Text style={s.modeSub}>Affronta un nemico casuale della tua zona</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={norm(16)} color={GOLD} />
-        </TouchableOpacity>
-
-        {/* Boss */}
-        <TouchableOpacity
-          style={s.modeCard}
-          onPress={() => setModalita(modalita === "boss" ? null : "boss")}
-          activeOpacity={0.75}
-        >
-          <View style={[s.modeIcon, { backgroundColor: "#8B000022" }]}>
-            <Text style={s.modeEmoji}>💀</Text>
-          </View>
-          <View style={s.modeText}>
-            <Text style={s.modeTitle}>Boss Progressivo</Text>
-            <Text style={s.modeSub}>Affronta boss sempre più forti — Lv {bossLivello} attuale</Text>
-          </View>
-          <Ionicons
-            name={modalita === "boss" ? "chevron-up" : "chevron-down"}
-            size={norm(16)}
-            color="#CC4444"
-          />
-        </TouchableOpacity>
-
-        {/* Boss panel */}
-        {modalita === "boss" && boss && (
-          <View style={s.bossPanel}>
-            <View style={s.bossHeader}>
-              <Text style={s.bossEmoji}>{boss.razza.emoji || "💀"}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={s.bossNome}>{boss.nome}</Text>
-                <Text style={s.bossRazza}>{boss.razza.nome} · {boss.razza.tipo}</Text>
-              </View>
-              <View style={s.bossLvBadge}>
-                <Text style={s.bossLvTxt}>LV {bossLivello}</Text>
-              </View>
-            </View>
-
-            <View style={s.bossStats}>
-              <View style={s.bossStat}><Text style={s.bossStatLbl}>HP</Text><Text style={s.bossStatVal}>{boss.stats.hp}</Text></View>
-              <View style={s.bossStat}><Text style={s.bossStatLbl}>FOR</Text><Text style={s.bossStatVal}>{boss.stats.for}</Text></View>
-              <View style={s.bossStat}><Text style={s.bossStatLbl}>INT</Text><Text style={s.bossStatVal}>{boss.stats.int}</Text></View>
-              <View style={s.bossStat}><Text style={s.bossStatLbl}>VEL</Text><Text style={s.bossStatVal}>{boss.stats.vel}</Text></View>
-              <View style={s.bossStat}><Text style={s.bossStatLbl}>COS</Text><Text style={s.bossStatVal}>{boss.stats.cos}</Text></View>
-            </View>
-
-            <Text style={s.bossEquipLabel}>{getEquipBossLabel(bossLivello)}</Text>
-
-            <TouchableOpacity style={s.bossBtn} onPress={avviaFightBoss} activeOpacity={0.8}>
-              <Ionicons name="skull" size={norm(14)} color="#FF4444" />
-              <Text style={s.bossBtnTxt}>AFFRONTA IL BOSS</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Tornei */}
-        <TouchableOpacity
-          style={s.modeCard}
-          onPress={() => setModalita(modalita === "torneo" ? null : "torneo")}
-          activeOpacity={0.75}
-        >
-          <View style={[s.modeIcon, { backgroundColor: GOLD + "18" }]}>
-            <Text style={s.modeEmoji}>🏆</Text>
-          </View>
-          <View style={s.modeText}>
-            <Text style={s.modeTitle}>Tornei PvE</Text>
-            <Text style={s.modeSub}>5 categorie con quote e premi scalati</Text>
-          </View>
-          <Ionicons
-            name={modalita === "torneo" ? "chevron-up" : "chevron-down"}
-            size={norm(16)}
-            color={GOLD}
-          />
-        </TouchableOpacity>
-
-        {/* Lista tier tornei */}
-        {modalita === "torneo" && (
-          <View style={s.tierList}>
-            <Griglia>
-            {TIER_TORNEI.map((tier) => {
-              const locked = pg.livello < tier.livello_min;
-              const attivo = torneo?.tier_id === tier.id;
-              return (
-                <TouchableOpacity
-                  key={tier.id}
-                  style={[s.tierCard, { borderColor: attivo ? tier.colore : tier.colore + "33" }, locked && s.tierLocked]}
-                  onPress={() => !locked && !torneo && iscriviTorneo(tier)}
-                  activeOpacity={locked ? 1 : 0.75}
-                >
-                  <Text style={[s.tierEmoji]}>{tier.emoji}</Text>
-                  <View style={s.tierInfo}>
-                    <Text style={[s.tierNome, { color: locked ? DIM2 : tier.colore }]}>{tier.nome}</Text>
-                    <Text style={s.tierDesc}>{tier.descrizione}</Text>
-                    <View style={s.tierStats}>
-                      <Text style={s.tierStat}>🔄 {tier.rounds} turni</Text>
-                      <Text style={s.tierStat}>🎟️ {quotaLabel(tier)}</Text>
-                      <Text style={s.tierStat}>🏅 {premioLabel(tier)}</Text>
-                    </View>
-                  </View>
-                  {locked && (
-                    <View style={s.tierLockBadge}>
-                      <Ionicons name="lock-closed" size={norm(12)} color={DIM2} />
-                      <Text style={s.tierLockTxt}>Lv {tier.livello_min}</Text>
-                    </View>
-                  )}
-                  {attivo && (
-                    <View style={[s.tierActiveBadge, { backgroundColor: tier.colore + "22", borderColor: tier.colore }]}>
-                      <Text style={[s.tierActiveTxt, { color: tier.colore }]}>ATTIVO</Text>
-                    </View>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-            </Griglia>
-          </View>
-        )}
-
-      </ScrollView>
+    <View style={s.riga} accessible accessibilityLabel={`${nome}: ${aParole(somme)}`}>
+      <Text style={s.nota}>{nome}</Text>
+      {voci.length ? voci.map((v) => (
+        <View key={v} style={s.moneta}><Text style={s.valore}>{somme[v]}</Text><IconaValuta valuta={v} lato={norm(14)} /></View>
+      )) : <Text style={s.valore}>Gratis</Text>}
     </View>
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// STILI
-// ─────────────────────────────────────────────────────────────
+// Le statistiche di un avversario che contano in battaglia
+function Numeri({ c }: { c: CreaturaBattaglia }) {
+  return (
+    <View style={s.numeri}>
+      {([["HP", c.hp_max, M.ROSSO], ["FOR", c.forza, M.GIALLO], ["COS", c.costituzione, "#C3CBD8"], ["VEL", c.velocita, M.VERDE]] as const).map(([sigla, valore, colore]) => (
+        <View key={sigla} style={s.numero}>
+          <Text style={[s.sigla, { color: colore }]}>{sigla}</Text>
+          <Text style={s.valore}>{valore}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// Il proprio eroe: ritratto, vita, vigore e risultati ottenuti finora
+function Eroe({ p, titolo }: { p: Personaggio; titolo?: string }) {
+  const stat = calcolaStatTotali(p);
+  return (
+    <Pannello titolo={titolo}>
+      <View style={s.eroe}>
+        <View style={s.cornice}>
+          <RitrattoPersonaggio specie={SPECIE[p.id_razza] ?? "umano"} aspetto={p.aspetto ?? {}} altezza={norm(92)} nome={p.nome} zoom={1.3} />
+        </View>
+        <View style={s.cresce}>
+          <Text style={s.nome} numberOfLines={1}>{p.nome} <Text style={s.nota}>Lv {p.livello}</Text></Text>
+          <Barra nome="Vita" val={p.hp ?? 0} max={stat.hp_max} colore={M.ROSSO} />
+          <Barra nome="Vigore" val={p.vigore ?? 0} max={stat.vigore_max} colore={M.VERDE} />
+        </View>
+      </View>
+      <View style={s.numeri}>
+        {([["Tornei vinti", p.tornei_vinti ?? 0], ["Nemici battuti", p.npc_uccisi ?? 0], ["Livello boss", Math.max(1, p.boss_livello ?? 1)]] as const).map(([nome, valore]) => (
+          <View key={nome} style={s.numero} accessible accessibilityLabel={`${nome}: ${valore}`}>
+            <Text style={s.record}>{valore}</Text>
+            <Text style={s.piccola}>{nome}</Text>
+          </View>
+        ))}
+      </View>
+      {(p.hp ?? 0) <= 0 && <Text style={s.allarme}>Non hai più vita: bevi una pozione o riposa prima di combattere.</Text>}
+    </Pannello>
+  );
+}
+
+// ── Nemico casuale ────────────────────────────────────────────
+
+// Mostra il nemico sorteggiato nella zona: si affronta o se ne chiede un altro
+function SchedaNemico({ p, combatti }: Comune) {
+  const orizzontale = useOrizzontale();
+  const [creatura, setCreatura] = useState(() => sortegiaCreatura(p.loc_attuale));
+
+  // Sorteggia finché non esce un nemico diverso da quello mostrato
+  function cambia() {
+    for (let i = 0; i < 12; i++) {
+      const altra = sortegiaCreatura(p.loc_attuale);
+      if (altra && altra.nome !== creatura?.nome) return setCreatura(altra);
+    }
+  }
+
+  if (!creatura) return <Pannello titolo="Nemico casuale"><Text style={s.testo}>Nessun nemico in questa zona. Spostati in un altro luogo.</Text></Pannello>;
+  return (
+    <Pannello titolo={creatura.nome} destra="Nemico casuale">
+      <View style={s.centro}><FiguraAvversario creatura={creatura} alto={norm(orizzontale ? 100 : 150)} largo={norm(190)} /></View>
+      <Numeri c={creatura} />
+      <View style={s.bottoni}>
+        <Bottone testo="Cambia" colore={M.SPENTO} onPress={cambia} />
+        <Bottone testo="Combatti" colore={M.ROSSO} spento={(p.hp ?? 0) <= 0} onPress={() => combatti({ nome: creatura.nome })} />
+      </View>
+    </Pannello>
+  );
+}
+
+// ── Tornei ────────────────────────────────────────────────────
+
+// Tabellone del torneo in corso: avversari battuti, quello di adesso e quelli che restano
+function Tabellone({ avversari, turno, finito }: { avversari: string[]; turno: number; finito: boolean }) {
+  return (
+    <View style={s.tabellone}>
+      {avversari.map((nome, i) => {
+        const battuto = finito || i < turno - 1, adesso = !finito && i === turno - 1;
+        const colore = battuto ? M.VERDE : adesso ? P.GOLD_LT : M.SPENTO, stato = battuto ? "Battuto" : i === avversari.length - 1 ? "Finale" : `Turno ${i + 1}`;
+        return (
+          <View key={i} style={[s.casella, { borderColor: colore }]} accessible accessibilityLabel={`${stato}: ${nome}`}>
+            <View style={battuto && s.sbiadito}><FiguraAvversario creatura={{ nome }} alto={norm(58)} largo={norm(76)} /></View>
+            <Text style={s.piccola} numberOfLines={2}>{nome}</Text>
+            <Text style={[s.piccola, { color: battuto || adesso ? colore : M.NOTA, fontWeight: "800" }]}>{stato}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// Torneo in corso e le cinque categorie a cui iscriversi
+function SchedaTornei({ p, salva, avvisa, combatti }: Comune) {
+  const [daPagare, setDaPagare] = useState<TierTorneo | null>(null);
+  const [abbandono, setAbbandono] = useState(false);
+  const occupato = useRef(false);
+  const torneo = p.torneo_attivo?.prize_riscosso ? null : p.torneo_attivo, attivo = torneo ? getTierById(torneo.tier_id) : undefined;
+  // I tornei cominciati prima del tabellone non hanno avversari salvati: si sorteggiano adesso
+  const avversari = useMemo(() => torneo?.avversari ?? (attivo ? creaTabellone(attivo) : []), [torneo?.avversari, attivo]);
+
+  // Esegue un'azione alla volta, così un doppio tocco non paga o non ritira due volte
+  async function unaVolta(azione: () => Promise<void>) {
+    if (occupato.current) return;
+    occupato.current = true;
+    try { await azione(); } finally { occupato.current = false; }
+  }
+
+  // Controlla i fondi, poi chiede conferma se c'è una quota da pagare
+  function scegli(tier: TierTorneo) {
+    const quota = quotaDi(tier);
+    if (VALUTE.some((v) => (p[v] ?? 0) < (quota[v] ?? 0))) return avvisa({ emoji: "🪙", titolo: "Fondi insufficienti", testo: `Per iscriverti servono ${aParole(quota)}.` });
+    if (VALUTE.some((v) => quota[v])) setDaPagare(tier); else iscrivi(tier);
+  }
+
+  // Paga la quota e sorteggia il tabellone
+  function iscrivi(tier: TierTorneo) {
+    setDaPagare(null);
+    return unaVolta(() => salva({
+      argento: p.argento - tier.quota_argento, oro: p.oro - tier.quota_oro, diamanti: p.diamanti - tier.quota_diamanti,
+      torneo_attivo: { tier_id: tier.id, round_corrente: 1, rounds_totali: tier.rounds, completato: false, prize_riscosso: false, avversari: creaTabellone(tier) },
+    }).then(() => {}));
+  }
+
+  // Combatte il turno di adesso contro l'avversario del tabellone
+  function combattiTurno() {
+    if (!torneo) return;
+    return unaVolta(async () => {
+      if (!torneo.avversari && !(await salva({ torneo_attivo: { ...torneo, avversari } }))) return;
+      combatti({ nome: avversari[torneo.round_corrente - 1], torneo: "true" });
+    });
+  }
+
+  // Aggiunge il premio e chiude il torneo in un solo salvataggio
+  function ritira(tier: TierTorneo) {
+    return unaVolta(async () => {
+      const fatto = await salva({ argento: p.argento + tier.premio_argento, oro: p.oro + tier.premio_oro, diamanti: p.diamanti + tier.premio_diamanti, torneo_attivo: null });
+      if (fatto) avvisa({ emoji: tier.emoji, titolo: "Premio ritirato", testo: `Hai ricevuto ${aParole(premioDi(tier))}.` });
+    });
+  }
+
+  // Lascia il torneo in corso, dopo la conferma
+  function abbandona() {
+    setAbbandono(false);
+    return unaVolta(() => salva({ torneo_attivo: null }).then(() => {}));
+  }
+
+  return (
+    <>
+      {torneo && attivo && (
+        <Pannello titolo={`${attivo.emoji} ${attivo.nome}`} destra={torneo.completato ? "Vinto" : `Turno ${torneo.round_corrente} di ${torneo.rounds_totali}`} colore={attivo.colore}>
+          <Tabellone avversari={avversari} turno={torneo.round_corrente} finito={torneo.completato} />
+          <Monete nome="Premio" somme={premioDi(attivo)} />
+          {torneo.completato
+            ? <Bottone testo="Ritira il premio" colore={M.VERDE} onPress={() => ritira(attivo)} />
+            : (
+              <View style={s.bottoni}>
+                <Bottone testo="Abbandona" colore={M.SPENTO} onPress={() => setAbbandono(true)} />
+                <Bottone testo={torneo.round_corrente === torneo.rounds_totali ? "Combatti la finale" : `Combatti il turno ${torneo.round_corrente}`} colore={M.ROSSO} spento={(p.hp ?? 0) <= 0} onPress={combattiTurno} />
+              </View>
+            )}
+        </Pannello>
+      )}
+      <Griglia>
+        {TIER_TORNEI.map((t) => {
+          const chiuso = p.livello < t.livello_min, inCorso = attivo?.id === t.id;
+          return (
+            <Pannello key={t.id} titolo={`${t.emoji} ${t.nome}`} destra={`${t.rounds} turni`} colore={chiuso ? M.SPENTO : t.colore}>
+              <View style={s.eroe}>
+                <FiguraAvversario creatura={{ nome: t.campione }} alto={norm(64)} largo={norm(76)} />
+                <View style={s.cresce}>
+                  <Text style={s.testo}>{t.descrizione}</Text>
+                  <Monete nome="Quota" somme={quotaDi(t)} />
+                  <Monete nome="Premio" somme={premioDi(t)} />
+                </View>
+              </View>
+              <Bottone testo={chiuso ? `Dal livello ${t.livello_min}` : inCorso ? "In corso" : torneo ? "Finisci prima quello in corso" : "Iscriviti"} colore={t.colore} spento={chiuso || !!torneo} onPress={() => scegli(t)} />
+            </Pannello>
+          );
+        })}
+      </Griglia>
+      <ConfirmPopUp visible={!!daPagare} titolo={daPagare?.nome ?? ""} corpo={daPagare ? `L'iscrizione costa ${aParole(quotaDi(daPagare))}. Se perdi un turno il torneo finisce e la quota non torna.` : ""} labelConferma="Iscriviti" colorConferma={P.GOLD} onConferma={() => daPagare && iscrivi(daPagare)} onAnnulla={() => setDaPagare(null)} />
+      <ConfirmPopUp visible={abbandono} titolo="Abbandonare il torneo?" corpo="Perdi i turni già vinti e la quota pagata." labelConferma="Abbandona" labelAnnulla="Resta" onConferma={abbandona} onAnnulla={() => setAbbandono(false)} />
+    </>
+  );
+}
+
+// ── Boss ──────────────────────────────────────────────────────
+
+// Boss del livello raggiunto, con il prossimo premio speciale
+function SchedaBoss({ p, combatti }: Comune) {
+  const orizzontale = useOrizzontale();
+  const lv = Math.max(1, p.boss_livello ?? 1), boss = useMemo(() => getCreaturaBoss(lv), [lv]);
+  const traguardo = Math.ceil(lv / PASSO_PREMIO_BOSS) * PASSO_PREMIO_BOSS;
+  return (
+    <Pannello titolo={boss.nome.replace(/ Boss Lv\.\d+$/, "")} destra={`Boss livello ${lv}`} colore={M.ROSSO}>
+      <View style={s.centro}><FiguraAvversario creatura={boss} alto={norm(orizzontale ? 100 : 170)} largo={norm(210)} /></View>
+      <Numeri c={boss} />
+      <Monete nome={traguardo === lv ? "Premio speciale di questo boss" : `Premio speciale al livello ${traguardo}`} somme={premioBoss(traguardo) ?? {}} />
+      <Bottone testo="Affronta il boss" colore={M.ROSSO} spento={(p.hp ?? 0) <= 0} onPress={() => combatti({ boss: "true", boss_lv: String(lv) })} />
+    </Pannello>
+  );
+}
+
+// ── PvP ───────────────────────────────────────────────────────
+
+// Duelli contro la copia di altri giocatori, con i propri punti e la classifica
+function SchedaPvp({ p, avvisa, combatti }: Comune) {
+  const [stato, setStato] = useState<StatoArena | null>(null);
+  const [errore, setErrore] = useState(false);
+  const [parte, setParte] = useState(false); // true mentre si apre un duello
+
+  // Legge punti, classifica e avversari ogni volta che si torna qui, anche dopo un duello
+  const carica = useCallback(() => {
+    setErrore(false);
+    leggiArena(p.id).then(setStato).catch((e) => { console.error("Arena non letta:", e); setErrore(true); });
+  }, [p.id]);
+  useFocusEffect(carica);
+
+  // Apre il duello sul server e passa alla battaglia
+  async function sfida(chi: Sfidante) {
+    if (parte) return;
+    setParte(true);
+    try { combatti({ pvp: await iniziaDuello(p.id, chi) }); } catch (e) {
+      console.error("Duello non iniziato:", e);
+      avvisa({ emoji: "🤺", titolo: "Duello non iniziato", testo: "Controlla la connessione e riprova." });
+    } finally { setParte(false); }
+  }
+
+  if (errore) return <Pannello titolo="Duelli"><Text style={s.testo}>I duelli non sono raggiungibili in questo momento.</Text><Bottone testo="Riprova" onPress={carica} /></Pannello>;
+  if (!stato) return <Pannello titolo="Duelli"><ActivityIndicator color={P.GOLD} accessibilityLabel="Caricamento" /></Pannello>;
+  const { io, classifica, avversari } = stato;
+  return (
+    <>
+      <Pannello titolo={`${io.punti} punti`} destra={io.posto ? `${io.posto}° posto` : "Nessun duello"}>
+        <Text style={s.testo}>Vittorie {io.vittorie}, sconfitte {io.sconfitte}. Affronti la copia di un altro giocatore, guidata dal gioco. Se fuggi o lasci il duello a metà lo perdi.</Text>
+      </Pannello>
+      <Pannello titolo="Avversari">
+        {!avversari.length && <Text style={s.testo}>Non ci sono ancora altri giocatori da sfidare.</Text>}
+        {avversari.map((a) => (
+          <View key={a.id} style={s.sfidante}>
+            <FiguraAvversario creatura={a.creatura} alto={norm(74)} largo={norm(62)} />
+            <View style={s.cresce}>
+              <Text style={s.nome} numberOfLines={1}>{a.creatura.nome}</Text>
+              <Text style={s.nota}>{[a.nome_razza, `Lv ${a.livello}`, `${a.punti} punti`].filter(Boolean).join(", ")}</Text>
+            </View>
+            <Bottone testo="Sfida" colore={M.BLU} stile={s.sfida} spento={parte || (p.hp ?? 0) <= 0} onPress={() => sfida(a)} />
+          </View>
+        ))}
+      </Pannello>
+      <Pannello titolo="Classifica">
+        {!classifica.length && <Text style={s.testo}>Nessuno ha ancora combattuto: il primo posto è libero.</Text>}
+        {classifica.map((r) => (
+          <View key={r.id} style={[s.posto, r.id === p.id && s.mio]} accessible accessibilityLabel={`${r.posto}° ${r.nome}, livello ${r.livello}, ${r.punti} punti`}>
+            <Text style={[s.valore, s.numeroPosto, r.posto <= 3 && { color: P.GOLD_LT }]}>{r.posto}°</Text>
+            <Text style={[s.testo, s.cresce]} numberOfLines={1}>{r.nome} <Text style={s.nota}>Lv {r.livello}</Text></Text>
+            <Text style={s.valore}>{r.punti}</Text>
+          </View>
+        ))}
+      </Pannello>
+    </>
+  );
+}
+
+// ── Schermata ─────────────────────────────────────────────────
+
+// Arena: nemico casuale, tornei, boss e duelli. In orizzontale l'eroe sta a sinistra e la scheda scelta a destra
+export default function Arena() {
+  const orizzontale = useOrizzontale();
+  const { personaggio: p, aggiornaStat } = useAuth();
+  const { citta, scheda: richiesta } = useLocalSearchParams<{ citta?: string; scheda?: string }>();
+  const [scheda, setScheda] = useState<Scheda>(ICONE.find((v) => v.id === richiesta)?.id ?? (p?.torneo_attivo ? "tornei" : "nemico"));
+  const [avviso, setAvviso] = useState<Avviso | null>(null);
+
+  // Dopo uno scontro la battaglia indica su quale scheda tornare
+  useEffect(() => {
+    const voce = ICONE.find((v) => v.id === richiesta);
+    if (voce) setScheda(voce.id);
+  }, [richiesta]);
+
+  if (!p) return null;
+
+  // Salva e, se la connessione manca, lo dice; restituisce se è riuscito
+  async function salva(modifiche: Partial<Personaggio>): Promise<boolean> {
+    try { await aggiornaStat(modifiche); return true; } catch (e) {
+      console.error("Arena non salvata:", e);
+      setAvviso({ emoji: "📡", titolo: "Connessione assente", testo: "La modifica non è stata salvata. Riprova." });
+      return false;
+    }
+  }
+
+  // Apre la battaglia ricordando la città, per tornare qui alla fine
+  function combatti(parametri: Record<string, string>) {
+    router.push({ pathname: "/menu-principale/Battaglia", params: { ...parametri, arena: citta ?? "" } } as Href);
+  }
+
+  const titolo = citta ? `Arena di ${citta}` : "Arena";
+  const comune: Comune = { p, salva, avvisa: setAvviso, combatti };
+  const contenuto = scheda === "nemico" ? <SchedaNemico {...comune} /> : scheda === "tornei" ? <SchedaTornei {...comune} /> : scheda === "boss" ? <SchedaBoss {...comune} /> : <SchedaPvp {...comune} />;
+  return (
+    <View style={s.schermata}>
+      {!orizzontale && <Text style={s.titolo} accessibilityRole="header">{titolo}</Text>}
+      <Schede voci={ICONE} attiva={scheda} cambia={setScheda} />
+      {orizzontale ? (
+        <View style={s.affiancate}>
+          <ScrollView style={s.sinistra} contentContainerStyle={s.pagina} showsVerticalScrollIndicator={false}><Eroe p={p} titolo={titolo} /></ScrollView>
+          <ScrollView key={scheda} style={s.cresce} contentContainerStyle={s.pagina} showsVerticalScrollIndicator={false}>{contenuto}</ScrollView>
+        </View>
+      ) : (
+        <ScrollView key={scheda} contentContainerStyle={s.pagina} showsVerticalScrollIndicator={false}><Eroe p={p} />{contenuto}</ScrollView>
+      )}
+      <InfoPopUp visible={!!avviso} titolo={avviso?.titolo ?? ""} descrizione={avviso?.testo ?? ""} emoji={avviso?.emoji} onClose={() => setAvviso(null)} />
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: BG },
-
-  header:      { paddingHorizontal: norm(16), paddingTop: norm(14), paddingBottom: norm(10) },
-  headerTitle: { color: GOLD_LT, fontSize: norm(18), fontWeight: "900", letterSpacing: 1 },
-  headerSub:   { color: DIM2, fontSize: norm(11), marginTop: norm(2) },
-
-  scroll: { paddingHorizontal: norm(12), paddingBottom: norm(40), gap: norm(10) },
-
-  sectionLabel: { color: DIM2, fontSize: norm(9), fontWeight: "800", letterSpacing: 1.5, marginTop: norm(4) },
-
-  // Torneo attivo box
-  torneoAttivoBox:    { backgroundColor: PANEL, borderRadius: norm(12), borderWidth: 1, padding: norm(14), gap: norm(10) },
-  torneoAttivoHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  torneoAttivoTitolo: { color: TEXT, fontSize: norm(13), fontWeight: "800" },
-  torneoAttivoRound:  { fontSize: norm(12), fontWeight: "900" },
-  roundTrack:         { flexDirection: "row", flexWrap: "wrap", gap: norm(4) },
-  roundDot:           { width: norm(10), height: norm(10), borderRadius: norm(5), backgroundColor: DIM },
-  btnCombatti:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: norm(6), paddingVertical: norm(10), borderRadius: norm(10), borderWidth: 1 },
-  btnCombattiTxt:     { fontSize: norm(12), fontWeight: "900", letterSpacing: 1 },
-  btnPremio:          { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: norm(6), paddingVertical: norm(10), borderRadius: norm(10), borderWidth: 1 },
-  btnPremioTxt:       { fontSize: norm(12), fontWeight: "900", letterSpacing: 1 },
-  btnAbbandona:       { alignItems: "center", paddingVertical: norm(6) },
-  btnAbbandonaTxt:    { color: DIM2, fontSize: norm(10) },
-
-  // Modalità card
-  modeCard:       { flexDirection: "row", alignItems: "center", backgroundColor: PANEL, borderRadius: norm(12), borderWidth: 1, borderColor: BORDER, padding: norm(14), gap: norm(12) },
-  modeCardLocked: { opacity: 0.5 },
-  modeIcon:       { width: norm(44), height: norm(44), borderRadius: norm(10), backgroundColor: PANEL, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: BORDER2 },
-  modeEmoji:      { fontSize: norm(22) },
-  modeText:       { flex: 1 },
-  modeTitle:      { color: TEXT, fontSize: norm(13), fontWeight: "800" },
-  modeSub:        { color: DIM2, fontSize: norm(11), marginTop: norm(2) },
-  wip:            { backgroundColor: RED + "22", paddingHorizontal: norm(6), paddingVertical: norm(2), borderRadius: norm(4), borderWidth: 1, borderColor: RED + "44" },
-  wipTxt:         { color: RED, fontSize: norm(8), fontWeight: "800", letterSpacing: 0.5 },
-
-  // Boss panel
-  bossPanel:      { backgroundColor: "#0E0508", borderRadius: norm(12), borderWidth: 1, borderColor: "#8B000066", padding: norm(14), gap: norm(10) },
-  bossHeader:     { flexDirection: "row", alignItems: "center", gap: norm(10) },
-  bossEmoji:      { fontSize: norm(32) },
-  bossNome:       { color: "#FF6666", fontSize: norm(13), fontWeight: "900" },
-  bossRazza:      { color: DIM2, fontSize: norm(10), marginTop: 1 },
-  bossLvBadge:    { backgroundColor: "#8B000033", borderRadius: norm(6), paddingHorizontal: norm(8), paddingVertical: norm(4), borderWidth: 1, borderColor: "#8B0000" },
-  bossLvTxt:      { color: "#FF6666", fontSize: norm(11), fontWeight: "900", letterSpacing: 0.5 },
-  bossStats:      { flexDirection: "row", flexWrap: "wrap", gap: norm(6) },
-  bossStat:       { backgroundColor: "#1A0505", borderRadius: norm(6), paddingHorizontal: norm(8), paddingVertical: norm(4), alignItems: "center", minWidth: norm(44) },
-  bossStatLbl:    { color: DIM2, fontSize: norm(8), fontWeight: "700", letterSpacing: 0.5 },
-  bossStatVal:    { color: TEXT, fontSize: norm(12), fontWeight: "800" },
-  bossEquipLabel: { color: "#8B5050", fontSize: norm(10), fontWeight: "600", textAlign: "center" },
-  bossBtn:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: norm(8), paddingVertical: norm(12), borderRadius: norm(10), borderWidth: 1, borderColor: "#8B0000", backgroundColor: "#1A0505" },
-  bossBtnTxt:     { color: "#FF4444", fontSize: norm(13), fontWeight: "900", letterSpacing: 1 },
-
-  // Tier tornei
-  tierList:       { gap: norm(8), paddingLeft: norm(4) },
-  tierCard:       { flexDirection: "row", alignItems: "flex-start", backgroundColor: "#0C0C12", borderRadius: norm(10), borderWidth: 1, padding: norm(12), gap: norm(10) },
-  tierLocked:     { opacity: 0.45 },
-  tierEmoji:      { fontSize: norm(28), lineHeight: norm(34) },
-  tierInfo:       { flex: 1, gap: norm(4) },
-  tierNome:       { fontSize: norm(13), fontWeight: "800" },
-  tierDesc:       { color: DIM2, fontSize: norm(10) },
-  tierStats:      { flexDirection: "row", flexWrap: "wrap", gap: norm(8), marginTop: norm(2) },
-  tierStat:       { color: DIM2, fontSize: norm(10) },
-  tierLockBadge:  { flexDirection: "row", alignItems: "center", gap: norm(3), paddingTop: norm(2) },
-  tierLockTxt:    { color: DIM2, fontSize: norm(10) },
-  tierActiveBadge:{ paddingHorizontal: norm(6), paddingVertical: norm(3), borderRadius: norm(6), borderWidth: 1 },
-  tierActiveTxt:  { fontSize: norm(9), fontWeight: "800", letterSpacing: 0.5 },
+  schermata:  { flex: 1, backgroundColor: M.FONDO },
+  titolo:     { paddingHorizontal: norm(14), paddingBottom: norm(6), backgroundColor: P.BG, color: P.GOLD_LT, fontSize: norm(18), fontWeight: "900" },
+  affiancate: { flex: 1, flexDirection: "row" },
+  sinistra:   { flexGrow: 0, flexShrink: 0, width: "36%" },
+  pagina:     { padding: norm(12), paddingBottom: norm(32), gap: norm(12) },
+  cresce:     { flex: 1, gap: norm(4) },
+  centro:     { alignItems: "center" },
+  eroe:       { flexDirection: "row", alignItems: "center", gap: norm(12) },
+  cornice:    { alignItems: "center", overflow: "hidden", width: norm(78), borderWidth: 2, borderColor: M.SPENTO, borderRadius: norm(8), backgroundColor: "#000" },
+  nome:       { color: P.TEXT, fontSize: norm(14), fontWeight: "800" },
+  testo:      { color: P.TEXT, fontSize: norm(12.5), lineHeight: norm(18) },
+  nota:       { color: M.NOTA, fontSize: norm(12), fontWeight: "600" },
+  piccola:    { color: M.NOTA, fontSize: norm(11), fontWeight: "600", textAlign: "center" },
+  allarme:    { color: M.ROSSO, fontSize: norm(12.5), fontWeight: "700" },
+  numeri:     { flexDirection: "row", gap: norm(6) },
+  numero:     { flex: 1, alignItems: "center", paddingVertical: norm(5), borderWidth: 1, borderColor: M.SPENTO, borderRadius: norm(6), backgroundColor: "rgba(255,255,255,0.04)" },
+  sigla:      { fontSize: norm(11), fontWeight: "800" },
+  valore:     { color: P.TEXT, fontSize: norm(13), fontWeight: "800" },
+  record:     { color: P.GOLD_LT, fontSize: norm(17), fontWeight: "900" },
+  riga:       { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: norm(8) },
+  moneta:     { flexDirection: "row", alignItems: "center", gap: norm(4) },
+  bottoni:    { flexDirection: "row", gap: norm(8) },
+  tabellone:  { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: norm(6) },
+  casella:    { width: norm(92), alignItems: "center", justifyContent: "space-between", padding: norm(5), gap: norm(2), borderWidth: 2, borderRadius: norm(8), backgroundColor: "rgba(255,255,255,0.04)" },
+  sbiadito:   { opacity: 0.4 },
+  sfidante:   { flexDirection: "row", alignItems: "center", gap: norm(10), paddingVertical: norm(4), borderTopWidth: 1, borderTopColor: M.SPENTO + "66" },
+  sfida:      { flexGrow: 0 },
+  posto:      { flexDirection: "row", alignItems: "center", gap: norm(8), minHeight: norm(32), paddingHorizontal: norm(6), borderRadius: norm(6) },
+  numeroPosto: { width: norm(32) },
+  mio:        { backgroundColor: P.GOLD + "2E" },
 });

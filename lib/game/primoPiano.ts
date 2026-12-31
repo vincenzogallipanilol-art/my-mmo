@@ -3,7 +3,8 @@
 // il giocatore quasi di profilo, l'altro di fronte
 // ─────────────────────────────────────────────────────────────
 
-import type { Aspetto, Specie } from "../data/aspetto";
+import { SPECIE, aspettoCompleto, type Aspetto, type Specie } from "../data/aspetto";
+import type { CreaturaBattaglia } from "../data/Creature";
 import type { Abitante } from "./abitanti";
 import { aspettoNpc } from "./abitanti";
 import { TERRA as TERRA_CORPO, creaModello, disegnaCorpo } from "./corpo";
@@ -16,6 +17,7 @@ import { disegnaRitratto } from "./ritratto";
 
 const PROFILO = 1.2;    // rotazione del giocatore in radianti: guarda a destra e mostra solo un pezzo del viso
 const SPALLE = 2.45;    // rotazione del giocatore in battaglia: di spalle, girato verso il nemico in alto a destra
+const SFIDA = -0.6;      // rotazione della copia di un giocatore: di fronte, girata verso chi la sfida
 export const POSE_SPALLE = 8; // disegni del respiro in battaglia
 const TESTA = 26;       // righe sotto la cima in cui si misura il centro della testa
 
@@ -71,8 +73,13 @@ export function giocatoreDiSpalle(specie: Specie, aspetto: Aspetto, k: number): 
   return { png: p.png, w: p.w, h: p.h, cima: p.cima, terra: TERRA_CORPO };
 }
 
-// Disegna l'avversario di una battaglia dal suo nome
-export function avversario(nome: string): InCampo {
-  const p = inPrimoPiano(creaturaTela(nome));
+// Disegna l'avversario di una battaglia: la copia di un giocatore con il suo aspetto, tutti gli altri dal nome
+export function avversario(c: Pick<CreaturaBattaglia, "nome" | "copia">): InCampo {
+  if (c.copia) {
+    const specie = SPECIE[c.copia.id_razza] ?? "umano";
+    const p = inPrimoPiano(disegnaCorpo(creaModello(specie, aspettoCompleto(specie, c.copia.aspetto ?? {})), SFIDA, posaFermo(specie, 0)));
+    return { png: p.png, w: p.w, h: p.h, cima: p.cima, terra: TERRA_CORPO };
+  }
+  const p = inPrimoPiano(creaturaTela(c.nome));
   return { png: p.png, w: p.w, h: p.h, cima: p.cima, terra: TERRA_CREATURA };
 }
