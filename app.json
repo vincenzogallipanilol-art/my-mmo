@@ -13,9 +13,9 @@
     "icon": "./attached_assets/icona/alyseum-1024.png",
     "userInterfaceStyle": "dark",
     "splash": {
-      "image": "./attached_assets/Login.png",
-      "resizeMode": "cover",
-      "backgroundColor": "#0A0A0A"
+      "image": "./attached_assets/icona/logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#07070C"
     },
     "ios": {
       "supportsTablet": true,
@@ -23,8 +23,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./attached_assets/Login.png",
-        "backgroundColor": "#0A0A0A"
+        "foregroundImage": "./attached_assets/icona/alyseum-tondo-512.png",
+        "backgroundColor": "#07070C"
       },
       "package": "com.mythalia.app"
     },
@@ -33,8 +33,8 @@
       "output": "static",
       "name": "Alyseum",
       "shortName": "Alyseum",
-      "themeColor": "#0A0A0A",
-      "backgroundColor": "#0A0A0A",
+      "themeColor": "#07070C",
+      "backgroundColor": "#07070C",
       "description": "Cronache del Destino - RPG"
     },
     "plugins": [
