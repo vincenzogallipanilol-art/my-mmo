@@ -3,6 +3,7 @@ import { Image, Platform, Pressable, StyleProp, StyleSheet, Text, View, ViewStyl
 import type { Item } from "@/lib/data/items";
 import { getIconaItem, RARITA_COLOR } from "@/lib/data/items";
 import { iconaPng, type Icona } from "@/lib/game/icone";
+import { oggettoPng } from "@/lib/game/iconeOggetti";
 import { tipoPozione } from "@/lib/logic/pozioni";
 import { P } from "@/src/theme";
 import { norm, useOrizzontale } from "@/src/schermo";
@@ -24,7 +25,7 @@ const NITIDA = Platform.OS === "web" ? ({ imageRendering: "pixelated" } as objec
 
 // Icona in pixel art presa dai disegni della battaglia
 export function Disegno({ icona, lato }: { icona: Icona; lato: number }) {
-  return <Image source={{ uri: iconaPng(icona) }} style={[{ width: lato, height: lato }, NITIDA]} fadeDuration={0} />;
+  return <Immagine png={iconaPng(icona)} lato={lato} />;
 }
 
 // Riquadro con bordo spesso, titolo in alto e, se serve, qualcosa a destra del titolo
@@ -89,12 +90,17 @@ export function Schede<T extends string>({ voci, attiva, cambia }: { voci: { id:
   );
 }
 
-// Casella quadrata di un oggetto, con il bordo della sua rarità; le pozioni usano i disegni della battaglia
+// Immagine in pixel art già pronta, ingrandita senza sfocarla
+export function Immagine({ png, lato }: { png: string; lato: number }) {
+  return <Image source={{ uri: png }} style={[{ width: lato, height: lato }, NITIDA]} fadeDuration={0} />;
+}
+
+// Casella quadrata di un oggetto, con il bordo della sua rarità; dove manca il disegno resta l'emoji
 export function IconaOggetto({ item, lato }: { item: Item; lato: number }) {
-  const colore = RARITA_COLOR[item.rarita] ?? M.SPENTO, pozione = tipoPozione(item);
+  const colore = RARITA_COLOR[item.rarita] ?? M.SPENTO, pozione = tipoPozione(item), png = pozione ? null : oggettoPng(item);
   return (
     <View style={[s.oggetto, { width: lato, height: lato, borderColor: colore, backgroundColor: colore + "2E" }]}>
-      {pozione ? <Disegno icona={pozione} lato={Math.round(lato * 0.72)} /> : <Text style={{ fontSize: Math.round(lato * 0.5), lineHeight: Math.round(lato * 0.66) }}>{getIconaItem(item)}</Text>}
+      {pozione ? <Disegno icona={pozione} lato={Math.round(lato * 0.72)} /> : png ? <Immagine png={png} lato={Math.round(lato * 0.78)} /> : <Text style={{ fontSize: Math.round(lato * 0.5), lineHeight: Math.round(lato * 0.66) }}>{getIconaItem(item)}</Text>}
     </View>
   );
 }
