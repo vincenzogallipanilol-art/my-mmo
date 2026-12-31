@@ -14,11 +14,12 @@ export const CASELLA_PX = 56;                 // pixel disegnati per casella: st
 export const GRANA = CASELLA_PX / TILE_SIZE;  // pixel disegnati per ogni unità del mondo
 export const ZONA = 16;                       // caselle per lato di una zona
 const ZONE_IN_MEMORIA = 160;
+const MARE = 0.7;                             // profondità che hanno solo il mare e i laghi, non i fiumi
 const NEMICI_PER_ZONA = 0.1;                  // probabilità che una zona abbia un nemico: 75% in meno di prima (0.4)
 
 // Un elemento della mappa: tipo, variante e punto d'appoggio in pixel disegnati
 export type Oggetto = { tipo: Tipo; variante: number; x: number; y: number };
-export type Tana = { x: number; y: number; tipo: string };
+export type Tana = { x: number; y: number; tipo: string; acqua: boolean }; // "tipo" è il vagabondo del posto; le altre creature le sceglie fauna.ts
 // caselle: 0 libera, 1 ostacolo, 2 acqua bassa, 3 acqua profonda, 4 ostacolo sottile (tronchi, sassi, pali)
 export type Zona = { caselle: Uint8Array; oggetti: Oggetto[]; tane: Tana[]; bioma: number };
 
@@ -194,7 +195,14 @@ function creaZona(zc: number, zr: number): Zona {
   if (a() < NEMICI_PER_ZONA) for (let prova = 0; prova < 6; prova++) {
     const r = Math.floor(a() * ZONA), c = Math.floor(a() * ZONA);
     if (!libera(r, c) || insediamentoVicino(C0 + c, R0 + r)) continue;
-    tane.push({ x: (C0 + c + 0.5) * TILE_SIZE, y: (R0 + r + 0.5) * TILE_SIZE, tipo: freddo ? "draugr" : "bandit" });
+    tane.push({ x: (C0 + c + 0.5) * TILE_SIZE, y: (R0 + r + 0.5) * TILE_SIZE, tipo: freddo ? "draugr" : "bandit", acqua: false });
+    break;
+  }
+  // Nel mare vicino alle coste, tane per le creature d'acqua
+  if (a() < NEMICI_PER_ZONA) for (let prova = 0; prova < 6; prova++) {
+    const r = Math.floor(a() * ZONA), c = Math.floor(a() * ZONA);
+    if (caselle[r * ZONA + c] !== 3 || profondita(C0 + c + 0.5, R0 + r + 0.5) < MARE) continue;
+    tane.push({ x: (C0 + c + 0.5) * TILE_SIZE, y: (R0 + r + 0.5) * TILE_SIZE, tipo: "bandit", acqua: true });
     break;
   }
 

@@ -1,7 +1,8 @@
 import { Player } from './player';
 import { CREATURA, Enemy } from './enemy';
 import { abitantiVicino, type Abitante } from './abitanti';
-import { casella, passoInAcqua, TILE_SIZE, zona, ZONA } from './mondo';
+import { abitanteDellaTana, acquatico } from './fauna';
+import { casella, passoInAcqua, TILE_SIZE, zona, ZONA, type Tana } from './mondo';
 import { insediamentoVicino, MAP_COLS, MAP_ROWS } from './rilievo';
 
 export { TILE_SIZE, MAP_COLS, MAP_ROWS };
@@ -64,6 +65,13 @@ export class GameEngine {
     });
   }
 
+  // Dice se una creatura d'acqua uscirebbe dal mare
+  private fuoriDallAcqua = (x: number, y: number, w: number, h: number): boolean =>
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([i, j]) => {
+      const c = Math.floor((x + (i * w) / 2) / TILE_SIZE), r = Math.floor((y + (j * h) / 2) / TILE_SIZE);
+      return c < 0 || c >= MAP_COLS || r < 0 || r >= MAP_ROWS || ![2, 3].includes(casella(c, r));
+    });
+
   // Dice se andando in quel punto si finisce addosso a qualcuno; chi è già troppo vicino può solo allontanarsi
   private addosso(x: number, y: number, daX: number, daY: number, corpi: { x: number; y: number }[]): boolean {
     return corpi.some((q) => {
@@ -112,7 +120,7 @@ export class GameEngine {
     if (!this.sfida || this.sfidante) return;
     if (this.attesaSfida > 0) { this.attesaSfida--; return; }
     if (Math.hypot(this.sfida.x - this.player.x / TILE_SIZE, this.sfida.y - this.player.y / TILE_SIZE) > PRESENTE) return;
-    this.sfidante = new Enemy(this.sfida.x * TILE_SIZE, this.sfida.y * TILE_SIZE, CREATURA + this.sfida.nome);
+    this.sfidante = new Enemy(this.sfida.x * TILE_SIZE, this.sfida.y * TILE_SIZE, CREATURA + this.sfida.nome, true);
     this.raduna();
   }
 
@@ -141,6 +149,14 @@ export class GameEngine {
     p.dirX = dx / n; p.dirY = dy / n;
   }
 
+  // Mette in ogni tana la creatura che vive in quel territorio
+  private popola(tane: Tana[]): Enemy[] {
+    return tane.flatMap((t) => {
+      const tipo = abitanteDellaTana(t);
+      return tipo ? [new Enemy(t.x, t.y, tipo, false, acquatico(tipo))] : [];
+    });
+  }
+
   // Tiene in gioco solo NPC e nemici delle zone attorno all'eroe
   private chiamaNemici() {
     const zc = Math.floor(this.player.x / TILE_SIZE / ZONA), zr = Math.floor(this.player.y / TILE_SIZE / ZONA), qui = zc + ',' + zr;
@@ -149,7 +165,7 @@ export class GameEngine {
     const vicini = new Map<string, Enemy[]>();
     for (let r = zr - RAGGIO_NEMICI; r <= zr + RAGGIO_NEMICI; r++) for (let c = zc - RAGGIO_NEMICI; c <= zc + RAGGIO_NEMICI; c++) {
       const k = c + ',' + r;
-      vicini.set(k, this.branchi.get(k) ?? zona(c, r).tane.map((t) => new Enemy(t.x, t.y, t.tipo)));
+      vicini.set(k, this.branchi.get(k) ?? this.popola(zona(c, r).tane));
     }
     this.branchi = vicini;
     this.raduna();
@@ -179,6 +195,6 @@ export class GameEngine {
     if (this.tregua > 0) this.tregua--;
     // Nei centri abitati e durante la tregua l'eroe non viene inseguito
     const preda = this.tregua > 0 || insediamentoVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE) ? null : this.player;
-    this.enemies.forEach((enemy) => enemy.update((x, y, w, h) => this.checkTileCollision(x, y, w, h) || this.addosso(x, y, enemy.x, enemy.y, corpi), preda));
+    this.enemies.forEach((enemy) => enemy.update((x, y, w, h) => (enemy.nuota ? this.fuoriDallAcqua(x, y, w, h) : this.checkTileCollision(x, y, w, h)) || this.addosso(x, y, enemy.x, enemy.y, corpi), preda));
   }
 }
