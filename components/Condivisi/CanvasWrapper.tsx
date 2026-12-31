@@ -14,6 +14,7 @@ import type { Obiettivo } from '../../lib/logic/traccia';
 import { GRANA } from '../../lib/game/mondo';
 import { ascoltaDa, avviaSuoni } from '../../lib/game/suoni';
 import type { Scoperta } from '../../lib/game/scoperte';
+import { ATTIVITA } from '../../lib/data/attivita';
 import { lasciaSotterraneo, sotterraneo } from '../../lib/game/sotterraneo';
 
 const { GOLD } = P;
@@ -33,8 +34,13 @@ const RIDUCI_FOTO = 0.6;        // misura della fotografia del mondo usata come 
 // Simbolo e verbo del pulsante per ogni scoperta
 const GESTI: Record<Scoperta['tipo'], [React.ComponentProps<typeof Ionicons>['name'], string]> = {
   rovina: ['search', 'Esplora'], cassa: ['lock-open', 'Apri'], tesoro: ['hand-left', 'Raccogli'], viandante: ['chatbubble-ellipses', 'Parla con'], evento: ['sparkles', 'Avvicinati a'], panorama: ['eye', 'Entra nel'],
-  cartello: ['navigate', 'Leggi il'], carovana: ['bus', 'Sali sulla'], galleria: ['enter', 'Entra nella'], ponte: ['hammer', 'Ripara il'], rifugio: ['bed', 'Entra nel'], uscita: ['sunny', 'Torna in superficie:'],
+  cartello: ['navigate', 'Leggi il'], carovana: ['bus', 'Sali sulla'], galleria: ['enter', 'Entra nella'], ponte: ['hammer', 'Ripara il'], rifugio: ['bed', 'Entra nel'], uscita: ['sunny', 'Torna in superficie:'], attivita: ['enter', 'Entra:'],
 };
+
+// Dà simbolo e verbo del pulsante: fucina, banca, arena e le altre attività hanno ognuna i propri
+function gestoDi(q: Scoperta): (typeof GESTI)[Scoperta['tipo']] {
+  return q.attivita ? [ATTIVITA[q.attivita].gesto, ATTIVITA[q.attivita].verbo] : GESTI[q.tipo];
+}
 
 type Punto = { x: number; y: number }; // in caselle del mondo
 // Azioni che le altre schermate possono chiedere al mondo
@@ -361,10 +367,10 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
         <Pressable
           onPress={() => { rilasciaLeva(); onScoperta?.(scoperta); }}
           accessibilityRole="button"
-          accessibilityLabel={`${GESTI[scoperta.tipo][1]} ${nome}`}
+          accessibilityLabel={`${gestoDi(scoperta)[1]} ${nome}`}
           style={({ pressed }) => [styles.interagisci, postoPulsante, pressed && { opacity: 0.75 }]}
         >
-          <Ionicons name={GESTI[scoperta.tipo][0]} size={26} color="#1A1206" />
+          <Ionicons name={gestoDi(scoperta)[0]} size={26} color="#1A1206" />
           <Text style={styles.interagisciNome} numberOfLines={1}>{nome}</Text>
         </Pressable>
       )}

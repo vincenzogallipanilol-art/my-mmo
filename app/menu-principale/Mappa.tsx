@@ -17,6 +17,7 @@ import { ConfermaViaggio, Requisiti } from "@/components/UI/ConfermaViaggio";
 import { PulsanteTraccia } from "@/components/UI/PulsanteTraccia";
 import { EtichettaBordo } from "@/components/UI/EtichettaBordo";
 import { puntoCalpestabile } from "@/lib/game/posti";
+import { SediDelLuogo } from "@/components/UI/SediDelLuogo";
 import { piazzaDelLuogo } from "@/lib/game/mondo";
 import { UNITA } from "@/lib/game/rilievo";
 import { FASCE, calcolaViaggio, doveSiTrova, nellaFascia } from "@/lib/logic/viaggio";
@@ -425,7 +426,7 @@ function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasp
           <Ionicons name="close" size={22} color={P.TEXT} />
         </Pressable>
       </View>
-      <View style={s.corpo}>{requisiti}<Teletrasporto vai={() => teletrasporta(meta)} /><PulsanteTraccia nome={meta.nome} x={meta.x} y={meta.y} /></View>
+      <View style={s.corpo}>{requisiti}<SediDelLuogo nome={meta.nome} x={meta.x} y={meta.y} /><Teletrasporto vai={() => teletrasporta(meta)} /><PulsanteTraccia nome={meta.nome} x={meta.x} y={meta.y} /></View>
     </View>
   );
   const descrizione = luogo?.descrizione || regione.descrizione;
@@ -464,6 +465,7 @@ function Scheda({ scelta, luogo, misure, chiudi, visitati, scegliMeta, teletrasp
           </View>
         )}
         {!speciale && <Riga nome="Capitale" valore={regione.capitale} />}
+        {!speciale && <SediDelLuogo nome={regione.capitale} />}
         {!speciale && (
           <View style={s.riga}>
             <Text style={s.rigaNome}>Luoghi visitati</Text>

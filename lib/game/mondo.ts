@@ -11,6 +11,7 @@ import { apriDiario, segnaNelDiario } from "./diario";
 import type { Tipo } from "./figure";
 import { caso, macchie } from "./natura";
 import { BASSO, BIOMI, INSEDIAMENTI, UNITA, insediamentoVicino, apriPonte, lontanoDallaStrada, nelSentiero, nellaPiazza, profondita, sfuma, stradaQui, type Insediamento } from "./rilievo";
+import { quantoBosco, raccolteTra } from "./raccolta";
 import { rinfrescaSotterraneo, sotterraneo, zonaSotto } from "./sotterraneo";
 import { PESI_RARITA, giaFatta, ripristinaPonti, scoperteTra, type Scoperta } from "./scoperte";
 
@@ -106,7 +107,7 @@ function creaZona(zc: number, zr: number): Zona {
   }
 
   // Radura attorno alle scoperte: niente alberi né sassi, così si vedono e ci si arriva
-  const scoperte = scoperteTra(C0 - RADURA - 1, R0 - RADURA - 1, C0 + ZONA + RADURA + 1, R0 + ZONA + RADURA + 1);
+  const attorno = [C0 - RADURA - 1, R0 - RADURA - 1, C0 + ZONA + RADURA + 1, R0 + ZONA + RADURA + 1] as const, scoperte = [...scoperteTra(...attorno), ...raccolteTra(...attorno)];
   for (const s of scoperte) for (let r = Math.floor(s.y) - RADURA; r <= s.y + RADURA; r++) for (let c = Math.floor(s.x) - RADURA; c <= s.x + RADURA; c++) {
     if (c < C0 || r < R0 || c >= C0 + ZONA || r >= R0 + ZONA || Math.hypot(c + 0.5 - s.x, r + 0.5 - s.y) > RADURA) continue;
     if (!sgombro[(r - R0) * ZONA + c - C0]) sgombro[(r - R0) * ZONA + c - C0] = 1;
@@ -137,7 +138,7 @@ function creaZona(zc: number, zr: number): Zona {
     if (!libera(r, c)) continue;
     const x = C0 + c + 0.5, y = R0 + r + 0.5, n = NATURA[pescaBioma(x, y, a())], h = altezza(x, y), arido = pesi[1] + pesi[13], neve = h > 3 ? innevato(x, y, pesi) : 0;
     // In quota e vicino al deserto gli alberi si diradano; in quota aumentano le rocce
-    const bosco = macchie(x, y, 6, 12) * 0.7 + macchie(x, y, 19, 13) * 0.3, spazioAlberi = Math.max(0.03, 1 - Math.max(0, h - 7) * 0.13) * Math.max(0.12, 1 - arido * 1.7);
+    const bosco = quantoBosco(x, y), spazioAlberi = Math.max(0.03, 1 - Math.max(0, h - 7) * 0.13) * Math.max(0.12, 1 - arido * 1.7);
     let q = a() - (bosco > n.soglia ? n.fitto * MENO_FITTI : n.rado * MENO_RADI) * spazioAlberi;
     if (q < 0) { caselle[r * ZONA + c] = 4; metti("albero", neve > 0.45 && !arido ? [13, 14, 13, 8] : n.alberi, r, c); continue; }
     if (h > 8 && a() < Math.min(0.035, (h - 7) * 0.004)) {
@@ -216,6 +217,7 @@ function figureDi(s: Scoperta): [Tipo, number, number, number, number][] {
     case "carovana": return [["carro", s.seme % 2, 0, 0, 0], ["arredo", 1, 2.2, 0.1, 1]];
     case "galleria": return [["galleria", fatta, 0, 0, 0]];
     case "ponte": return fatta ? [["arredo", 3, 0, 0, 0]] : [["pontile", 0, 0, 0, 0]];
+    case "attivita": return [["raccolta", s.luogo === "montagna" ? 1 : 0, 0, 0, 0]];
     default: return [];
   }
 }

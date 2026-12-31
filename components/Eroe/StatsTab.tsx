@@ -1,295 +1,166 @@
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-} from "react-native";
-import type { DimensionValue } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Svg, { Polygon, Text as SvgText } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import type { Personaggio } from "@/lib/personaggi";
+import { SPECIE } from "@/lib/data/aspetto";
 import { LIVELLO_ELEMENTO, getElementoById, getMaestria, MAESTRIA_COLORE, type SlotElemento } from "@/lib/data/elementi";
 import { getElementoNascita } from "@/lib/data/razze";
 import { CLASSI, getBonusClasse, leggiBonusClasse } from "@/lib/data/classi";
-import type { EquipSlots } from "@/lib/data/items";
-import { ITEMS } from "@/lib/data/items";
-import { calcolaBonusEquip, calcolaLimiteMassimoStat } from "@/components/Condivisi/Formulario";
+import { calcolaBonusEquip, calcolaExpMax, calcolaLimiteMassimoStat } from "@/components/Condivisi/Formulario";
 import { bonusPozioni } from "@/lib/logic/pozioni";
+import { PannelloSegno } from "@/components/UI/PannelloSegno";
+import { RitrattoPersonaggio } from "@/components/UI/RitrattoPersonaggio";
+import { Barra, M, Pannello } from "@/components/UI/Pannelli";
+import { P } from "@/src/theme";
 import { norm, useOrizzontale } from "@/src/schermo";
 
+const LATO = 200, CENTRO = LATO / 2, RAGGIO = 72; // misure del grafico
 
-const BG     = "#0A0A0A";
-const PANEL  = "#111111";
-const GOLD   = "#D4AF37";
-const BORDER = "rgba(212,175,55,0.25)";
-const TEXT   = "#F5F5F5";
-const DIM    = "#666";
-const ROSSO  = "#E74C3C";
-const BLU    = "#3498DB";
-const GIALLO = "#F1C40F";
-const VERDE  = "#27AE60";
-
-function perc(v: number, max: number): DimensionValue {
-  if (max <= 0) return "0%";
-  return `${Math.round(Math.max(0, Math.min(1, v / max)) * 100)}%`;
+// Punto del grafico per la statistica numero i, a una certa distanza dal centro
+function punto(i: number, n: number, raggio: number): [number, number] {
+  const a = (2 * Math.PI * i) / n - Math.PI / 2;
+  return [CENTRO + raggio * Math.cos(a), CENTRO + raggio * Math.sin(a)];
 }
 
-
-function RadarChart({ values, livello }: { values: Record<string, number>; livello: number }) {
-  const labels = Object.keys(values);
-  const cx = 95, cy = 95, r = 65, n = labels.length;
-  const limiteMassimo = calcolaLimiteMassimoStat(livello);
-
-  const pts = labels.map((_, i) => {
-    const angle = (2 * Math.PI * i) / n - Math.PI / 2;
-    const v = Math.min((values[labels[i]] ?? 0) / limiteMassimo, 1);
-    return {
-      x: cx + r * v * Math.cos(angle),
-      y: cy + r * v * Math.sin(angle),
-      lx: cx + (r + 20) * Math.cos(angle),
-      ly: cy + (r + 20) * Math.sin(angle),
-      label: labels[i],
-    };
-  });
-
-  const polygon = pts.map((p) => `${p.x},${p.y}`).join(" ");
-  const outer = pts.map((_, i) => {
-    const a = (2 * Math.PI * i) / n - Math.PI / 2;
-    return `${cx + r * Math.cos(a)},${cy + r * Math.sin(a)}`;
-  }).join(" ");
-
+// Grafico a cinque punte: quanto ogni statistica è vicina al massimo del livello
+function Radar({ voci, livello }: { voci: { k: string; tot: number; c: string }[]; livello: number }) {
+  const limite = calcolaLimiteMassimoStat(livello), n = voci.length;
+  const anello = (q: number) => voci.map((_, i) => punto(i, n, RAGGIO * q).join(",")).join(" ");
   return (
-    <Svg width={190} height={190} viewBox="0 0 190 190">
-      <Polygon points={outer} fill="none" stroke={GOLD + "20"} strokeWidth="1" />
-      <Polygon
-        points={pts.map((_, i) => {
-          const a = (2 * Math.PI * i) / n - Math.PI / 2;
-          return `${cx + r * 0.5 * Math.cos(a)},${cy + r * 0.5 * Math.sin(a)}`;
-        }).join(" ")}
-        fill="none" stroke={GOLD + "12"} strokeWidth="1"
-      />
-      <Polygon points={polygon} fill={GOLD + "28"} stroke={GOLD} strokeWidth="1.5" />
-      {pts.map((p, i) => (
-        <SvgText key={i} x={p.lx} y={p.ly + 3} fill={GOLD} fontSize="9" fontWeight="800" textAnchor="middle">
-          {p.label}
-        </SvgText>
-      ))}
+    <Svg width={norm(170)} height={norm(170)} viewBox={`0 0 ${LATO} ${LATO}`}>
+      {[1, 0.66, 0.33].map((q) => <Polygon key={q} points={anello(q)} fill="none" stroke={M.SPENTO} strokeWidth="1.5" />)}
+      <Polygon points={voci.map((v, i) => punto(i, n, RAGGIO * Math.min(v.tot / limite, 1)).join(",")).join(" ")} fill={P.GOLD + "55"} stroke={P.GOLD_LT} strokeWidth="2.5" />
+      {voci.map((v, i) => {
+        const [x, y] = punto(i, n, RAGGIO + 17);
+        return <SvgText key={v.k} x={x} y={y + 4} fill={v.c} fontSize="13" fontFamily="Inter_700Bold" textAnchor="middle">{v.k}</SvgText>;
+      })}
     </Svg>
   );
 }
 
-// Riquadro dell'elemento con cui nasce la razza, legato al segno zodiacale
-function ElementoNascitaCard({ idRazza }: { idRazza: string }) {
-  const el = getElementoNascita(idRazza);
-  if (!el) return null;
+// Una riga del pannello Elementi: simbolo, nome e dettaglio
+function RigaElemento({ emoji, nome, nota, colore, coloreNota = M.NOTA }: { emoji: string; nome: string; nota: string; colore: string; coloreNota?: string }) {
   return (
-    <View style={[es.slot, { borderColor: el.colore }]}>
-      <Text style={es.slotLvl}>Nascita</Text>
-      <View style={es.slotInner}>
-        <Text style={es.slotEmoji}>{el.emoji}</Text>
-        <Text style={[es.slotNome, { color: el.colore }]}>{el.nome}</Text>
-        {el.segno ? <Text style={es.slotSegno}>{el.segno}</Text> : null}
+    <View style={[s.elemento, { borderColor: colore, backgroundColor: colore + "2E" }]}>
+      <Text style={s.emoji}>{emoji}</Text>
+      <View style={s.cresce}>
+        <Text style={s.nomeElemento}>{nome}</Text>
+        <Text style={[s.nota, { color: coloreNota }]}>{nota}</Text>
       </View>
     </View>
   );
 }
 
-// Riquadro dell'elemento magico: quello scelto oppure quando si sblocca
-function ElementoSlotCard({ slot, livello }: { slot: SlotElemento | undefined; livello: number }) {
+// Elemento magico: quello scelto, oppure quando si potrà scegliere
+function ElementoMagico({ slot, livello }: { slot: SlotElemento | undefined; livello: number }) {
   if (!slot) {
     const pronto = livello >= LIVELLO_ELEMENTO;
-    return (
-      <View style={es.emptySlot}>
-        <Text style={es.emptyLvl}>Magia</Text>
-        <View style={es.emptyInner}>
-          <Text style={es.emptyIcon}>{pronto ? "✨" : "🔒"}</Text>
-          <Text style={es.emptyTxt}>{pronto ? "Sceglilo nella scheda Elementi" : `Si sceglie al livello ${LIVELLO_ELEMENTO}`}</Text>
-        </View>
-      </View>
-    );
+    return <RigaElemento emoji={pronto ? "✨" : "🔒"} nome="Magia" nota={pronto ? "Sceglila nella scheda Elementi" : `Si sceglie al livello ${LIVELLO_ELEMENTO}`} colore={M.SPENTO} />;
   }
   const el = getElementoById(slot.elemento_id);
   if (!el) return null;
   const maestria = getMaestria(slot.livello);
-  return (
-    <View style={[es.slot, { borderColor: el.colore }]}>
-      <Text style={es.slotLvl}>Lv {slot.livello}</Text>
-      <View style={es.slotInner}>
-        <Text style={es.slotEmoji}>{el.emoji}</Text>
-        <Text style={[es.slotNome, { color: el.colore }]}>{el.nome}</Text>
-        <Text style={[es.slotMaestria, { color: MAESTRIA_COLORE[maestria] }]}>{maestria}</Text>
-      </View>
-    </View>
-  );
-}
-
-interface StatsTabProps {
-  personaggio: Personaggio;
+  return <RigaElemento emoji={el.emoji} nome={el.nome} nota={`Lv ${slot.livello}, ${maestria}`} colore={el.colore} coloreNota={MAESTRIA_COLORE[maestria]} />;
 }
 
 // Statistiche dell'eroe: una colonna in verticale, due in orizzontale
-export default function StatsTab({ personaggio: p }: StatsTabProps) {
+export default function StatsTab({ personaggio: p }: { personaggio: Personaggio }) {
   const orizzontale = useOrizzontale();
-  const equip  = calcolaBonusEquip(p.equip);
-  const classe = getBonusClasse(p.archetipo);
-  const nomeClasse = CLASSI.find((c) => c.id === p.archetipo && c.bonus);
-  const pozioni = bonusPozioni(p);
-  // Somma equipaggiamento, classe e pozioni attive: stessi totali usati in battaglia
-  const bonus = {
-    ...equip,
-    for: equip.for + classe.for + pozioni.for, int: equip.int + classe.int, vel: equip.vel + classe.vel,
-    cos: equip.cos + classe.cos + pozioni.cos, luk: equip.luk + classe.luk,
-  };
+  const equip = calcolaBonusEquip(p.equip), classe = getBonusClasse(p.archetipo), pozioni = bonusPozioni(p);
+  const scelta = CLASSI.find((c) => c.id === p.archetipo), nascita = getElementoNascita(p.id_razza);
+  const expMax = (p.expMax ?? 0) > 0 ? p.expMax! : calcolaExpMax(p.livello);
 
-  const forTot = (p.for ?? 0) + bonus.for;
-  const intTot = (p.int ?? 0) + bonus.int;
-  const velTot = (p.vel ?? 0) + bonus.vel;
-  const cosTot = (p.cos ?? 0) + bonus.cos;
-  const lukTot = (p.luk ?? 0) + bonus.luk;
-
-  const npcUccisi: number   = p.npc_uccisi   ?? 0;
-  const mortiTotali: number = p.morti         ?? 0;
-  const torneiVinti: number = p.tornei_vinti  ?? 0;
+  // Equipaggiamento, classe e pozioni attive: stessi totali usati in battaglia
+  const voci = [
+    { k: "FOR", nome: "Forza",        base: p.for ?? 0, bonus: equip.for + classe.for + pozioni.for, c: M.ROSSO },
+    { k: "INT", nome: "Intelligenza", base: p.int ?? 0, bonus: equip.int + classe.int,               c: M.BLU },
+    { k: "VEL", nome: "Velocità",     base: p.vel ?? 0, bonus: equip.vel + classe.vel,               c: M.VERDE },
+    { k: "COS", nome: "Costituzione", base: p.cos ?? 0, bonus: equip.cos + classe.cos + pozioni.cos, c: "#C3CBD8" },
+    { k: "LUK", nome: "Fortuna",      base: p.luk ?? 0, bonus: equip.luk + classe.luk,               c: M.GIALLO },
+  ].map((v) => ({ ...v, tot: v.base + v.bonus }));
 
   return (
-    <View style={[{ gap: norm(16) }, orizzontale && { flexDirection: "row" }]}>
-      <View style={[st.colonna, orizzontale && { flex: 1 }]}>
-      <View style={st.topRow}>
-        <View style={st.elementiCol}>
-          <Text style={s.sectionLabel}>ELEMENTI</Text>
-          <ElementoNascitaCard idRazza={p.id_razza} />
-          <ElementoSlotCard slot={p.elementi?.[0]} livello={p.livello} />
-          {p.elementi?.[1] ? <ElementoSlotCard slot={p.elementi[1]} livello={p.livello} /> : null}
-        </View>
-        <View style={st.chartCol}>
-          <RadarChart
-            values={{ FOR: forTot, INT: intTot, VEL: velTot, COS: cosTot, LUK: lukTot }}
-            livello={p.livello}
-          />
-        </View>
-      </View>
-
-      <View style={s.statsGrid}>
-        {[
-          { k: "FOR", base: p.for, bonus: bonus.for, c: ROSSO      },
-          { k: "INT", base: p.int, bonus: bonus.int, c: BLU        },
-          { k: "VEL", base: p.vel, bonus: bonus.vel, c: VERDE      },
-          { k: "COS", base: p.cos ?? 0, bonus: bonus.cos, c: "#95A5A6"  },
-          { k: "LUK", base: p.luk ?? 0, bonus: bonus.luk, c: GIALLO     },
-        ].map((stat) => (
-          <View key={stat.k} style={s.statBlock}>
-            <Text style={[s.statVal, { color: stat.c }]}>{stat.base + stat.bonus}</Text>
-            {stat.bonus > 0 && <Text style={s.statBonus}>+{stat.bonus}</Text>}
-            <Text style={s.statLabel}>{stat.k}</Text>
-          </View>
-        ))}
-      </View>
-      {nomeClasse ? <Text style={s.notaClasse}>Bonus {nomeClasse.nome}: {leggiBonusClasse(nomeClasse)}, già compreso</Text> : null}
-
-      </View>
-
-      <View style={[st.colonna, orizzontale && { flex: 1 }]}>
-      <View style={s.vitalBox}>
-        <Text style={s.sectionLabel}>INDICATORI VITALI</Text>
-        {[
-          { l: "HP",     v: p.hp     ?? 0, max: (p.hp_max     ?? 0) + bonus.hp,     c: ROSSO  },
-          { l: "MANA",   v: p.mana   ?? 0, max: (p.mana_max   ?? 0) + bonus.mana,   c: BLU    },
-          { l: "VIGORE", v: p.vigore ?? 0, max: (p.vigore_max ?? 0) + bonus.vigore, c: GIALLO },
-        ].map((b) => (
-          <View key={b.l} style={s.barContainer}>
-            <View style={s.barHeader}>
-              <Text style={[s.barLabel, { color: b.c }]}>{b.l}</Text>
-              <Text style={[s.barNum,   { color: b.c }]}>{b.val ?? `${Math.round(b.v)}/${b.max}`}</Text>
+    <View style={[s.pagina, orizzontale && s.affiancate]}>
+      <View style={[s.colonna, orizzontale && s.cresce]}>
+        <Pannello>
+          <View style={s.scheda}>
+            <View style={s.cornice}>
+              <RitrattoPersonaggio specie={SPECIE[p.id_razza] ?? "umano"} aspetto={p.aspetto ?? {}} altezza={norm(150)} nome={p.nome} animato zoom={1.15} />
             </View>
-            <View style={s.barTrack}>
-              <View style={[s.barFill, { width: perc(b.v, b.max), backgroundColor: b.c }]} />
+            <View style={[s.cresce, s.dati]}>
+              <View>
+                <Text style={s.nome} numberOfLines={1}>{p.nome}</Text>
+                <Text style={s.nota}>{[p.nome_razza, scelta?.nome].filter(Boolean).join(", ")}</Text>
+              </View>
+              <Barra nome={`Livello ${p.livello}`} val={p.exp ?? 0} max={expMax} colore={P.GOLD_LT} />
+              <Barra nome="Vita" val={p.hp ?? 0} max={(p.hp_max ?? 0) + equip.hp} colore={M.ROSSO} />
+              <Barra nome="Mana" val={p.mana ?? 0} max={(p.mana_max ?? 0) + equip.mana} colore={M.BLU} />
+              <Barra nome="Vigore" val={p.vigore ?? 0} max={(p.vigore_max ?? 0) + equip.vigore} colore={M.VERDE} />
             </View>
           </View>
-        ))}
+        </Pannello>
+        <PannelloSegno personaggio={p} />
+        <Pannello titolo="Elementi">
+          {nascita && <RigaElemento emoji={nascita.emoji} nome={nascita.nome} nota={["Nascita", nascita.segno].filter(Boolean).join(", ")} colore={nascita.colore} />}
+          <ElementoMagico slot={p.elementi?.[0]} livello={p.livello} />
+          {p.elementi?.[1] ? <ElementoMagico slot={p.elementi[1]} livello={p.livello} /> : null}
+        </Pannello>
       </View>
 
-      <View style={s.altreStatBox}>
-        <Text style={s.sectionLabel}>STATISTICHE PARTITA</Text>
-        {[
-          { label: "NPC Sconfitti", valore: String(npcUccisi),   icon: "skull-outline"         },
-          { label: "Morti",         valore: String(mortiTotali), icon: "heart-dislike-outline"  },
-          { label: "Tornei Vinti",  valore: String(torneiVinti), icon: "trophy-outline"         },
-        ].map((row) => (
-          <View key={row.label} style={s.altreStatRow}>
-            <Ionicons name={row.icon as any} size={norm(16)} color={DIM} />
-            <Text style={s.altreStatLabel}>{row.label}</Text>
-            <Text style={[s.altreStatValore, { color: row.valore !== "0" ? GOLD : DIM }]}>
-              {row.valore}
-            </Text>
+      <View style={[s.colonna, orizzontale && s.cresce]}>
+        <Pannello titolo="Caratteristiche">
+          <View style={s.centro}><Radar voci={voci} livello={p.livello} /></View>
+          <View>
+            {voci.map((v) => (
+              <View key={v.k} style={s.riga} accessible accessibilityLabel={`${v.nome} ${v.tot}${v.bonus ? `, di cui ${v.bonus} di bonus` : ""}`}>
+                <Text style={[s.sigla, { color: v.c }]}>{v.k}</Text>
+                <Text style={[s.voce, s.cresce]}>{v.nome}</Text>
+                {v.bonus !== 0 && <Text style={s.bonus}>{v.bonus > 0 ? "+" : ""}{v.bonus}</Text>}
+                <Text style={s.valore}>{v.tot}</Text>
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
+          {scelta?.bonus ? <Text style={[s.nota, { color: M.VERDE }]}>Bonus {scelta.nome}: {leggiBonusClasse(scelta)}, già compreso</Text> : null}
+        </Pannello>
+
+        <Pannello titolo="Statistiche partita">
+          <View>
+            {([
+              ["skull", "NPC sconfitti", p.npc_uccisi],
+              ["heart-dislike", "Morti", p.morti],
+              ["trophy", "Tornei vinti", p.tornei_vinti],
+            ] as const).map(([icona, nome, valore]) => (
+              <View key={nome} style={s.riga}>
+                <Ionicons name={icona} size={norm(17)} color={P.GOLD} />
+                <Text style={[s.voce, s.cresce]}>{nome}</Text>
+                <Text style={s.valore}>{valore ?? 0}</Text>
+              </View>
+            ))}
+          </View>
+        </Pannello>
       </View>
     </View>
   );
 }
 
-const es = StyleSheet.create({
-  emptySlot: {
-    backgroundColor: "#0F0F0F", borderRadius: norm(12), borderWidth: 1,
-    borderColor: "#2A2A2A", padding: norm(10), alignItems: "center",
-    marginBottom: norm(8), minHeight: norm(80),
-  },
-  emptyLvl:   { color: "#777", fontSize: norm(9), fontWeight: "800", marginBottom: norm(4), alignSelf: "flex-start" },
-  emptyInner: { flex: 1, alignItems: "center", justifyContent: "center", gap: norm(4) },
-  emptyIcon:  { fontSize: norm(20), opacity: 0.6 },
-  emptyTxt:   { color: "#999", fontSize: norm(9), fontWeight: "700", textAlign: "center" },
-  slot: {
-    backgroundColor: "#0F0F0F", borderRadius: norm(12), borderWidth: 2,
-    padding: norm(10), alignItems: "center", marginBottom: norm(8), minHeight: norm(80),
-  },
-  slotLvl:      { color: GOLD, fontSize: norm(9), fontWeight: "800", marginBottom: norm(4), alignSelf: "flex-start" },
-  slotInner:    { flex: 1, alignItems: "center", justifyContent: "center", gap: norm(3) },
-  slotEmoji:    { fontSize: norm(24) },
-  slotNome:     { fontSize: norm(10), fontWeight: "800", textAlign: "center" },
-  slotSegno:    { color: "#999", fontSize: norm(9) },
-  slotMaestria: { fontSize: norm(9), fontWeight: "700" },
-});
-
-const st = StyleSheet.create({
-  colonna:     { gap: norm(16) },
-  topRow:      { flexDirection: "row", gap: norm(10), alignItems: "flex-start" },
-  elementiCol: { width: norm(90), gap: norm(4) },
-  chartCol:    { flex: 1, alignItems: "center" },
-});
-
 const s = StyleSheet.create({
-  sectionLabel: { color: "#555", fontSize: norm(9), fontWeight: "800", letterSpacing: 1.5, marginBottom: norm(6) },
-
-  statsGrid:  { flexDirection: "row", justifyContent: "space-between" },
-  statBlock:  { alignItems: "center", width: "18%" },
-  statVal:    { fontSize: norm(22), fontWeight: "900" },
-  statBonus:  { color: VERDE, fontSize: norm(9), fontWeight: "800" },
-  notaClasse: { color: VERDE, fontSize: norm(10), textAlign: "center", marginTop: -norm(8) },
-  statLabel:  { color: DIM, fontSize: norm(9), fontWeight: "700", marginTop: 1 },
-
-  vitalBox: {
-    backgroundColor: PANEL, borderRadius: 10, borderWidth: 1,
-    borderColor: BORDER, padding: norm(10), gap: norm(7),
-  },
-  barContainer: { gap: norm(3) },
-  barHeader:    { flexDirection: "row", justifyContent: "space-between" },
-  barLabel:     { fontSize: norm(10), fontWeight: "800", letterSpacing: 1 },
-  barNum:       { fontSize: norm(10), fontWeight: "700" },
-  barTrack: {
-    height: norm(6), backgroundColor: "#000", borderRadius: 3,
-    overflow: "hidden", borderWidth: 1, borderColor: "#1A1A1A",
-  },
-  barFill: { height: "100%", borderRadius: 3 },
-
-  altreStatBox: {
-    backgroundColor: PANEL, borderRadius: 10, borderWidth: 1,
-    borderColor: BORDER, padding: norm(14), gap: 0,
-  },
-  altreStatRow: {
-    flexDirection: "row", alignItems: "center", gap: norm(10),
-    paddingVertical: norm(6), borderBottomWidth: 1, borderBottomColor: "#1A1A1A",
-  },
-  altreStatLabel:  { flex: 1, color: TEXT, fontSize: norm(12), fontWeight: "600" },
-  altreStatValore: { fontSize: norm(12), fontWeight: "700", marginRight: norm(4) },
+  pagina:     { gap: norm(12) },
+  affiancate: { flexDirection: "row", alignItems: "flex-start" },
+  colonna:    { gap: norm(12) },
+  cresce:     { flex: 1 },
+  centro:     { alignItems: "center" },
+  scheda:     { flexDirection: "row", gap: norm(12) },
+  cornice:    { width: norm(112), height: norm(154), alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: M.SPENTO, borderRadius: norm(8), backgroundColor: "#1D2030", overflow: "hidden" },
+  dati:       { justifyContent: "space-between", gap: norm(5) },
+  nome:       { color: P.TEXT, fontSize: norm(17), fontWeight: "900" },
+  nota:       { color: M.NOTA, fontSize: norm(12) },
+  elemento:   { flexDirection: "row", alignItems: "center", gap: norm(10), paddingHorizontal: norm(10), paddingVertical: norm(7), borderWidth: 2, borderRadius: norm(8) },
+  emoji:      { fontSize: norm(22) },
+  nomeElemento: { color: P.TEXT, fontSize: norm(14), fontWeight: "800" },
+  riga:       { flexDirection: "row", alignItems: "center", gap: norm(10), minHeight: norm(32), borderBottomWidth: 1, borderBottomColor: "rgba(201,168,76,0.18)" },
+  sigla:      { width: norm(34), fontSize: norm(12.5), fontWeight: "900" },
+  voce:       { color: P.TEXT, fontSize: norm(13.5), fontWeight: "600" },
+  bonus:      { color: M.VERDE, fontSize: norm(12.5), fontWeight: "800" },
+  valore:     { minWidth: norm(30), color: P.TEXT, fontSize: norm(16), fontWeight: "900", textAlign: "right" },
 });
