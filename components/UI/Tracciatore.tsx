@@ -2,20 +2,22 @@ import React, { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
-import { norm } from "@/src/schermo";
+import { norm, useOrizzontale } from "@/src/schermo";
 import type { Rotta } from "@/lib/game/rotta";
-import type { Obiettivo } from "@/lib/logic/traccia";
+import { metaScelta, type Obiettivo } from "@/lib/logic/traccia";
 
 const AGGIORNA = 500; // millisecondi tra un calcolo della distanza e l'altro
 type Props = { obiettivo: Obiettivo; rotta: React.MutableRefObject<Rotta | null>; guida: boolean; cambiaGuida: () => void; salta: () => void; smetti?: () => void };
 
-// Riquadro dell'obiettivo sopra il mondo: cosa fare, quanto manca e pulsante per accendere la freccia
+// Riquadro della missione o della meta, sopra le barre vitali: titolo a sinistra, passi che mancano a destra; toccandolo si aprono dettagli e pulsanti
 export function Tracciatore({ obiettivo, rotta, guida, cambiaGuida, salta, smetti }: Props) {
   const [passi, setPassi] = useState<number | null>(null);
-  const [chiuso, setChiuso] = useState(false); // toccando il titolo resta solo quello, così si vede il mondo dietro
+  const orizzontale = useOrizzontale();
+  const [aperto, setAperto] = useState(false);
+  const esteso = aperto || !!obiettivo.tutorial; // nel tutorial le istruzioni si leggono sempre per intero
 
-  // Un obiettivo nuovo si mostra sempre per intero
-  useEffect(() => setChiuso(false), [obiettivo.chiave]);
+  // Un obiettivo nuovo parte chiuso
+  useEffect(() => setAperto(false), [obiettivo.chiave]);
 
   // Misura ogni tanto la distanza dalla meta; un passo sono due caselle
   useEffect(() => {
@@ -26,18 +28,23 @@ export function Tracciatore({ obiettivo, rotta, guida, cambiaGuida, salta, smett
     return () => clearInterval(timer);
   }, [obiettivo.chiave]);
 
+  const distanza = passi === null ? "" : passi < 2 ? "Arrivato" : `${passi.toLocaleString("it-IT")} passi`;
   return (
-    <View style={[s.riquadro, obiettivo.tutorial && { borderColor: P.GOLD_LT }]} accessibilityLiveRegion="polite">
-      <Pressable onPress={() => setChiuso(!chiuso)} accessibilityRole="button" accessibilityState={{ expanded: !chiuso }} accessibilityLabel={`${obiettivo.sopra}: ${obiettivo.titolo}. ${chiuso ? "Mostra" : "Nascondi"} i dettagli`} hitSlop={6}>
-        <View style={s.testa}><Text style={s.sopra}>{obiettivo.sopra}</Text><Ionicons name={chiuso ? "chevron-down" : "chevron-up"} size={13} color="#C9BE9F" /></View>
-        <Text style={s.titolo} numberOfLines={chiuso ? 1 : 2}>{obiettivo.titolo}</Text>
-        {!chiuso && <Text style={s.testo}>{obiettivo.testo}</Text>}
+    <View style={[s.riquadro, esteso && orizzontale && s.disteso, obiettivo.tutorial && { borderColor: P.GOLD_LT }]}>
+      <Pressable style={esteso && orizzontale && { flex: 1 }} onPress={() => setAperto(!aperto)} accessibilityRole="button" accessibilityState={{ expanded: esteso }} accessibilityLabel={`${obiettivo.sopra}: ${obiettivo.titolo}. ${distanza}. ${aperto ? "Nascondi" : "Mostra"} i dettagli`} hitSlop={6}>
+        {esteso && !orizzontale && <Text style={s.sopra}>{obiettivo.sopra}</Text>}
+        <View style={s.testa}>
+          <Ionicons name={metaScelta(obiettivo) ? "flag" : "book"} size={norm(12)} color={P.GOLD_LT} style={s.icona} />
+          <Text style={s.titolo} numberOfLines={2}>{obiettivo.titolo}</Text>
+          {!!distanza && <Text style={s.passi}>{distanza}</Text>}
+        </View>
+        {(esteso || !metaScelta(obiettivo)) && <Text style={s.testo} numberOfLines={esteso ? undefined : 1}>{obiettivo.testo}</Text>}
       </Pressable>
-      {!chiuso && <View style={s.riga}>
+      {esteso && <View style={[s.riga, orizzontale && { marginTop: 0, marginBottom: 0 }]}>
         {passi !== null && (
-          <Pressable style={[s.pulsante, guida && s.acceso]} onPress={cambiaGuida} accessibilityRole="switch" accessibilityState={{ checked: guida }} accessibilityLabel={guida ? "Nascondi la freccia guida" : "Traccia: mostra la freccia guida"}>
+          <Pressable style={[s.pulsante, guida && s.acceso]} onPress={cambiaGuida} accessibilityRole="switch" accessibilityState={{ checked: guida }} accessibilityLabel={guida ? "Nascondi la freccia guida" : "Mostra la freccia guida"}>
             <Ionicons name="navigate" size={13} color={guida ? "#1A1206" : P.GOLD_LT} />
-            <Text style={[s.pulsanteTxt, guida && { color: "#1A1206" }]}>{guida ? (passi < 2 ? "Sei arrivato" : `${passi.toLocaleString("it-IT")} passi`) : "Traccia"}</Text>
+            <Text style={[s.pulsanteTxt, guida && { color: "#1A1206" }]}>Freccia</Text>
           </Pressable>
         )}
         {obiettivo.tutorial && <Pressable style={s.pulsante} onPress={salta} accessibilityRole="button" accessibilityLabel="Salta i primi passi"><Text style={s.pulsanteTxt}>Salta</Text></Pressable>}
@@ -48,12 +55,15 @@ export function Tracciatore({ obiettivo, rotta, guida, cambiaGuida, salta, smett
 }
 
 const s = StyleSheet.create({
-  riquadro:    { width: norm(172), padding: 9, borderRadius: norm(8), backgroundColor: "rgba(5,5,8,0.66)", borderWidth: 1, borderColor: "rgba(201,168,76,0.4)" },
-  testa:       { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  sopra:       { color: "#C9BE9F", fontSize: norm(10.5) },
-  titolo:      { color: P.GOLD_LT, fontSize: norm(13), fontWeight: "800" },
-  testo:       { color: P.TEXT, fontSize: norm(11.5), lineHeight: norm(15.5), marginTop: 2 },
-  riga:        { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 7 },
+  riquadro:    { width: norm(212), paddingHorizontal: norm(8), paddingVertical: norm(5), borderRadius: norm(8), backgroundColor: "rgba(5,5,8,0.66)", borderWidth: 1, borderColor: "rgba(201,168,76,0.4)" },
+  disteso:     { width: norm(350), flexDirection: "row", alignItems: "center", gap: norm(8) }, // in orizzontale i pulsanti stanno di lato, così sotto c'è posto per le barre
+  sopra:       { color: "#C9BE9F", fontSize: norm(10) },
+  testa:       { flexDirection: "row", alignItems: "flex-start", gap: norm(5) },
+  icona:       { marginTop: norm(2) },
+  titolo:      { flex: 1, color: P.GOLD_LT, fontSize: norm(12.5), lineHeight: norm(16), fontWeight: "800" },
+  passi:       { color: P.TEXT, fontSize: norm(11.5), lineHeight: norm(16), fontWeight: "800" },
+  testo:       { color: "#E2DBCD", fontSize: norm(11), lineHeight: norm(14.5) },
+  riga:        { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 6, marginBottom: 2 },
   pulsante:    { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 34, paddingHorizontal: 11, borderRadius: 17, borderWidth: 1, borderColor: "rgba(201,168,76,0.6)" },
   acceso:      { backgroundColor: P.GOLD, borderColor: P.GOLD },
   pulsanteTxt: { color: P.GOLD_LT, fontSize: norm(11.5), fontWeight: "700" },

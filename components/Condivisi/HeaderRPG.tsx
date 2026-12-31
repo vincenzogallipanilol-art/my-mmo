@@ -19,6 +19,7 @@ import { NPCS } from "@/lib/data/Npc";
 import { fetchMappaFromSupabase, getLuogoById } from "@/lib/data/Mappa";
 import { TERRE_SELVAGGE } from "@/lib/data/alyseum";
 import { norm, useOrizzontale } from "@/src/schermo";
+import { impostaModoFoto } from "@/src/modoFoto";
 import { cambiaRotazione, useSceltaOrizzontale } from "@/src/rotazione";
 import { DueColonne, FinestraScorrevole, Griglia } from "@/components/UI/Adattivi";
 
@@ -80,6 +81,13 @@ export default function HeaderRPG({ sopraMondo = false, sinistra = 0 }: { sopraM
   const giraSchermo = async () => {
     await cambiaRotazione();
     setShowSettings(false);
+  };
+
+  // Chiude la scheda e apre la modalità foto, che sta nella Home
+  const apriFoto = () => {
+    setShowInfoPG(false);
+    if (!sopraMondo) router.replace("/menu-principale/Home");
+    impostaModoFoto(true);
   };
 
   // Recupera le statistiche globali del server da Supabase
@@ -547,6 +555,12 @@ export default function HeaderRPG({ sopraMondo = false, sinistra = 0 }: { sopraM
                   <Text style={si.recordLbl}>Tornei</Text>
                 </View>
               </View>
+
+              {/* — Modalità foto — */}
+              <TouchableOpacity style={[si.btnEroe, { marginBottom: 8 }]} onPress={apriFoto} accessibilityRole="button" accessibilityLabel="Apri la modalità foto">
+                <Ionicons name="camera" size={norm(15)} color={GOLD} />
+                <Text style={si.btnEroeTxt}>SCATTA UNA FOTO</Text>
+              </TouchableOpacity>
 
               {/* — Bottone scheda eroe — */}
               <TouchableOpacity style={si.btnEroe} onPress={() => { setShowInfoPG(false); router.push("/menu-principale/Eroe"); }}>

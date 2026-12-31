@@ -14,6 +14,7 @@ import type { Item, EquipSlots } from "@/lib/data/items";
 import { Ionicons } from "@expo/vector-icons";
 import type { Personaggio } from "@/lib/personaggi";
 
+import { PannelloSegno } from "@/components/UI/PannelloSegno";
 import StatsTab from "components/Eroe/StatsTab";
 import ElementiTab from "components/Eroe/ElementTab";
 import EquipTab from "components/Eroe/EquipTab";
@@ -240,7 +241,7 @@ export default function Eroe() {
       </View>
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
-        {tab === "stats"    && <StatsTab personaggio={p} />}
+        {tab === "stats"    && <><PannelloSegno personaggio={p} /><StatsTab personaggio={p} /></>}
         {tab === "elementi" && <ElementiTab personaggio={p} aggiornaStat={aggiornaStat} />}
         {tab === "equip"    && (
           <EquipTab

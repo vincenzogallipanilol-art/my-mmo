@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
 import { norm, useOrizzontale } from "@/src/schermo";
@@ -14,7 +14,7 @@ import { CASELLE_AFFINITA, complementari, segnaCompagno } from "@/lib/logic/zodi
 import { gradiDi, type Rotta } from "@/lib/game/rotta";
 
 const RINNOVO = 15000;      // millisecondi tra un controllo dei giocatori vicini e l'altro
-const ANTEPRIMA = 3;        // ultimi messaggi sempre visibili sopra il mondo
+const ANTEPRIMA = 3;        // ultimi messaggi sempre visibili sopra il mondo; uno in meno in orizzontale, dove c'è poca altezza
 const VERSI = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
 type Scheda = "chat" | "vicini";
 
@@ -56,13 +56,16 @@ export function Sociale({ pgId, idRazza, rotta, attivo }: { pgId: string; idRazz
     return () => { vivo = false; clearTimeout(primo); clearInterval(timer); };
   }, [attivo, pgId, idRazza]);
 
-  const vicini = presenze?.vicini ?? [];
+  const vicini = presenze?.vicini ?? [], orizzontale = useOrizzontale(), { width } = useWindowDimensions();
   return (
     <>
       <View style={s.angolo} pointerEvents="box-none">
-        <View style={s.anteprima} pointerEvents="none">
-          {messaggi.slice(-ANTEPRIMA).map((m) => (
-            <Text key={m.id} style={s.anteprimaTxt} numberOfLines={2}><Text style={s.autore}>{m.nome}: </Text>{m.testo}</Text>
+        <View style={[s.anteprima, { maxWidth: width / 3 }]} pointerEvents="none">
+          {messaggi.slice(orizzontale ? -ANTEPRIMA + 1 : -ANTEPRIMA).map((m) => (
+            <View key={m.id} style={s.fumetto}>
+              <Text style={[s.anteprimaTxt, s.autore]} numberOfLines={1}>{m.nome}:</Text>
+              <Text style={s.anteprimaTxt} numberOfLines={3}>{m.testo}</Text>
+            </View>
           ))}
         </View>
         <View style={s.pulsanti} pointerEvents="box-none">
@@ -177,7 +180,8 @@ function Vicini({ presenze, rotta, idRazza }: { idRazza: string; presenze: Prese
 const s = StyleSheet.create({
   angolo:       { position: "absolute", left: norm(8), bottom: norm(8), width: "64%", maxWidth: 340, gap: norm(5), alignItems: "flex-start" },
   anteprima:    { gap: 2, alignItems: "flex-start" },
-  anteprimaTxt: { color: "#FFFFFF", fontSize: norm(11), lineHeight: norm(15), backgroundColor: "rgba(5,5,8,0.6)", borderRadius: 5, paddingHorizontal: 7, paddingVertical: 2, overflow: "hidden" },
+  anteprimaTxt: { color: "#FFFFFF", fontSize: norm(11), lineHeight: norm(14) },
+  fumetto:      { maxWidth: "100%", backgroundColor: "rgba(5,5,8,0.6)", borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 },
   autore:       { color: P.GOLD_LT, fontWeight: "700" },
   pulsanti:     { flexDirection: "row", gap: norm(6) },
   pulsante:     { flexDirection: "row", alignItems: "center", gap: 6, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: "rgba(5,5,8,0.72)", borderWidth: 1, borderColor: "rgba(201,168,76,0.55)" },
