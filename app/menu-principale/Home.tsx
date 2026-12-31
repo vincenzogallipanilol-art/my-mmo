@@ -399,7 +399,7 @@ export default function Home() {
   return (
     <View style={s.canvasContainer}>
       <CanvasWrapper key={p.id} onPasso={faiUnPasso} onPosizione={segui} rotta={rottaRef} partenza={partenzaForzata ?? partenza} specie={SPECIE[p.id_razza]} aspetto={p.aspetto}
-        fermo={!!incontro || !!scoperta || !!viaggio || !aSchermo} onScoperta={scopri} esausto={(p.hp ?? 0) <= 0} comandi={comandiRef} obiettivo={obiettivo} guida={guida} scia={scia} posa={foto ? { zoom: zoomFoto } : null} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
+        fermo={!!incontro || !!scoperta || !!viaggio || !aSchermo} onScoperta={scopri} esausto={(p.hp ?? 0) <= 0} invisibileFino={p.effetti?.invisibile_fino} comandi={comandiRef} obiettivo={obiettivo} guida={guida} scia={scia} posa={foto ? { zoom: zoomFoto } : null} onIncontro={(soggetto, foto) => aSchermo && setIncontro({ soggetto, foto })} onPronto={() => setMondoPronto(p.id)} />
       {caricamento}
 
       {/* Faccia a faccia con un NPC o un nemico */}

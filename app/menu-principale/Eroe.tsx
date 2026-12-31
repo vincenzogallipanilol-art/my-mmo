@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Platform,
   View,
@@ -9,7 +9,7 @@ import {
   Alert,
 } from "react-native";
 import { useAuth } from "@/contexts/AuthContext";
-import { ITEMS, SLOT_MAP, fetchItemsFromSupabase, ricavoVendita } from "@/lib/data/items";
+import { ITEMS, SLOT_MAP, fetchItemsFromSupabase, getIconaItem, ricavoVendita } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import { Ionicons } from "@expo/vector-icons";
 import type { Personaggio } from "@/lib/personaggi";
@@ -19,7 +19,7 @@ import StatsTab from "components/Eroe/StatsTab";
 import ElementiTab from "components/Eroe/ElementTab";
 import EquipTab from "components/Eroe/EquipTab";
 import InventoryTab from "components/Eroe/InventoryTab";
-import { isItemMigliore } from "@/components/Condivisi/Formulario";
+import { isItemMigliore, usaConsumabile } from "@/components/Condivisi/Formulario";
 import PopUp, { InfoPopUp, ComingSoonPopUp, ItemPickerPopUp } from "@/components/Condivisi/Pop-Up";
 import type { ItemPickerEntry } from "@/components/Condivisi/Pop-Up";
 import { norm, useOrizzontale } from "@/src/schermo";
@@ -68,6 +68,9 @@ export default function Eroe() {
     tipo?: string;
     livello?: number;
   } | null>(null);
+
+  const [usato, setUsato] = useState<{ item: Item; testo: string } | null>(null); // esito dell'ultimo consumabile usato
+  const inUso = useRef(false); // evita che un doppio tocco ne consumi due
 
   // Carica gli oggetti, così i vestiti iniziali si vedono anche senza essere passati dal negozio
   const [, setOggettiPronti] = useState(false);
@@ -138,6 +141,19 @@ export default function Eroe() {
     else newInv.push({ id_item: itemId, quantita: 1, assicurato: false });
     await aggiornaStat({ equip: newEquip, inventario: newInv });
     setEquipItemModal(null);
+  }
+
+  // Usa un consumabile e mostra cosa è successo; se non serve non si consuma
+  async function usaItem(item: Item) {
+    if (inUso.current) return;
+    inUso.current = true;
+    const { modifiche, testo } = usaConsumabile(p, item);
+    let esito = testo;
+    try { if (modifiche) await aggiornaStat(modifiche); } catch { esito = "Connessione assente: riprova."; }
+    inUso.current = false;
+    setItemSel(null);
+    setQuickItemModal(null);
+    setUsato({ item, testo: esito });
   }
 
   // Vende un oggetto dell'inventario
@@ -270,6 +286,7 @@ export default function Eroe() {
         slotKey={itemSel ? (SLOT_MAP[itemSel.slot_equip] as keyof EquipSlots | undefined) : undefined}
         onClose={() => setItemSel(null)}
         azioni={itemSel ? [
+          ...(itemSel.consumabile ? [{ label: "USA", colore: VERDE, onPress: () => usaItem(itemSel) }] : []),
           { label: "VENDI",    colore: ROSSO, onPress: () => vendiItem(itemSel, slotIdxSel) },
           { label: "POTENZIA", colore: DIM,   onPress: () => Alert.alert("Potenzia", "In arrivo.") },
           ...(SLOT_MAP[itemSel.slot_equip]
@@ -325,6 +342,7 @@ export default function Eroe() {
         item={quickItemModal?.item ?? null}
         onClose={() => setQuickItemModal(null)}
         azioni={quickItemModal ? [
+          { label: "USA",     colore: VERDE,  onPress: () => usaItem(quickItemModal.item) },
           { label: "RIMUOVI", colore: "#888", onPress: () => removeQuickSlot(quickItemModal.slotIndex) },
           { label: "VENDI",   colore: ROSSO,  onPress: () => {
               const invIdx = p.inventario.findIndex((x) => x.id_item === quickItemModal.item.id);
@@ -343,6 +361,15 @@ export default function Eroe() {
         tipo={abilitaModal?.tipo}
         livello={abilitaModal?.livello}
         onClose={() => setAbilitaModal(null)}
+      />
+
+      {/* ══ ESITO DEL CONSUMABILE USATO — da Pop-Up.tsx ══ */}
+      <InfoPopUp
+        visible={!!usato}
+        titolo={usato?.item.nome ?? ""}
+        descrizione={usato?.testo ?? ""}
+        emoji={usato ? getIconaItem(usato.item) : undefined}
+        onClose={() => setUsato(null)}
       />
 
       {/* ══ POPUP COMING SOON — da Pop-Up.tsx ══ */}

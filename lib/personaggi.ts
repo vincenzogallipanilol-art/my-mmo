@@ -1,3 +1,4 @@
+import type { EffettiAttivi } from "@/lib/logic/pozioni";
 import { supabase } from "./supabase";
 import { EquipSlots, ItemInventario, fetchItemsFromSupabase } from "./data/items";
 import { fetchRazzeFromSupabase } from "./data/razze";
@@ -40,6 +41,7 @@ export type Personaggio = {
   inventario: ItemInventario[];
   equip: EquipSlots;
   slot_permanenti: (string | null)[];
+  effetti?: EffettiAttivi;  // pozioni ancora attive (lib/logic/pozioni.ts)
   contatore_fame: number;
   ultima_fame_update: number;
   ultima_regen_update: number;

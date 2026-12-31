@@ -42,7 +42,7 @@ export type Comandi = { togli: (s: Soggetto) => void; allontana: (s: Soggetto) =
 export type Posa = { zoom: number };
 // Fotografie del mondo al momento dell'incontro: con e senza i due personaggi
 export type Fotografie = { piena: string; vuota: string };
-type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; esausto?: boolean; comandi?: React.MutableRefObject<Comandi | null>; obiettivo?: Obiettivo | null; guida?: boolean; scia?: string[][] | null; posa?: Posa | null; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onScoperta?: (s: Scoperta) => void; onPronto?: () => void };
+type Props = { onPasso: () => void; onPosizione: (p: Punto) => void; partenza: Punto; rotta: React.MutableRefObject<Rotta | null>; specie?: Specie; aspetto?: Aspetto; fermo?: boolean; esausto?: boolean; invisibileFino?: number; comandi?: React.MutableRefObject<Comandi | null>; obiettivo?: Obiettivo | null; guida?: boolean; scia?: string[][] | null; posa?: Posa | null; onIncontro?: (s: Soggetto, foto: Fotografie) => void; onScoperta?: (s: Scoperta) => void; onPronto?: () => void };
 
 // Disegna sotto i piedi la barra del fiato, solo quando non è piena
 function disegnaFiato(ctx: CanvasRenderingContext2D, x: number, piedi: number, quanto: number) {
@@ -57,8 +57,8 @@ function disegnaFiato(ctx: CanvasRenderingContext2D, x: number, piedi: number, q
 // Accanto alla leva compare il pulsante per interagire con chi è vicino; "fermo" blocca il mondo durante un incontro;
 // "obiettivo" è ciò che la freccia indica, se "guida" è accesa; "scia" il disegno lasciato camminando; "posa" la modalità foto;
 // "onScoperta" avvisa quando si tocca una cassa, una rovina, una carovana; tirando la leva oltre il bordo si scatta, col secondo dito si salta;
-// "esausto" dice che l'eroe è senza HP: i nemici lo lasciano stare
-export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, esausto = false, comandi, obiettivo = null, guida = true, scia = null, posa = null, onIncontro, onScoperta, onPronto }: Props) {
+// "esausto" dice che l'eroe è senza HP: i nemici lo lasciano stare; "invisibileFino" fino a quando non lo vedono per una pozione
+export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, aspetto, fermo = false, esausto = false, invisibileFino = 0, comandi, obiettivo = null, guida = true, scia = null, posa = null, onIncontro, onScoperta, onPronto }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const keysRef = useRef<{ [key: string]: boolean }>({});
   const levaRef = useRef({ x: 0, y: 0 });
@@ -88,6 +88,8 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
   fermoRef.current = fermo;
   const esaustoRef = useRef(esausto);
   esaustoRef.current = esausto;
+  const invisibileRef = useRef(invisibileFino);
+  invisibileRef.current = invisibileFino;
   const onIncontroRef = useRef(onIncontro);
   onIncontroRef.current = onIncontro;
 
@@ -268,7 +270,9 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       // Dipinge l'eroe con freccia e fumetto
       const dipingi = (ctx: CanvasRenderingContext2D, x: number, piedi: number, acqua: number) => {
         if (strada) disegnaFreccia(ctx, x, piedi, strada.x - io.x, strada.y - io.y, ora);
+        ctx.globalAlpha = Date.now() < invisibileRef.current ? 0.4 : 1; // invisibile: si vede appena
         eroeRef.current?.disegna(ctx, x + (mossa?.dx ?? 0), piedi + (mossa?.dy ?? 0), { ...stato, acqua });
+        ctx.globalAlpha = 1;
         if (inEmote) disegnaFumetto(ctx, x, piedi, inEmote, Math.max(0, ms));
         if (!posa) disegnaFiato(ctx, x, piedi, eroe.stamina / eroe.maxStamina);
       };
@@ -280,7 +284,7 @@ export function CanvasWrapper({ onPasso, onPosizione, partenza, rotta, specie, a
       if (posa) return;
       if (!disegnato) { disegnato = true; onPronto?.(); }
       cercaVicino();
-      if (esaustoRef.current) engine.daiTregua(60);
+      if (esaustoRef.current || Date.now() < invisibileRef.current) engine.daiTregua(60);
       // Un nemico che raggiunge l'eroe fa partire l'incontro da solo
       const assalitore = scattaRef.current ? null : engine.assalitore();
       if (assalitore) { rilasciaLeva(); scattaRef.current = assalitore; }

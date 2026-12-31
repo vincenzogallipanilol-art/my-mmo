@@ -7,13 +7,14 @@ import { iconaPng, type Icona } from "@/lib/game/icone";
 const NITIDA = Platform.OS === "web" ? ({ imageRendering: "pixelated" } as object) : null;
 
 export type Fase = "attacco" | "difesa";
-export type TipoPozione = "hp" | "vig" | "mana";
+// Un oggetto rapido: pozione, quante ne restano e cosa succede toccandola
+export type OggettoRapido = { chiave: string; icona: "hp" | "mana" | "forza"; sigla: string; nome: string; quante: number; usa: () => void };
 // Una mossa dell'elenco abilità: razziale o magia
 export type Mossa = { chiave: string; nome: string; nota: string; colore: string; spenta: boolean; usa: () => void };
 type Props = {
   fase: Fase; fermo: boolean; auto: boolean; messaggio: string; domanda: string;
-  note: { attacca: string; para: string; schiva: string }; pozioni: Record<TipoPozione, number>; mosse: Mossa[];
-  attacca: () => void; cambiaAuto: () => void; difendi: (tipo: "parare" | "schivare") => void; bevi: (tipo: TipoPozione) => void; fuggi: () => void;
+  note: { attacca: string; para: string; schiva: string }; rapidi: OggettoRapido[]; mosse: Mossa[];
+  attacca: () => void; cambiaAuto: () => void; difendi: (tipo: "parare" | "schivare") => void; fuggi: () => void;
 };
 
 // Pulsante grande con icona, nome e una riga di dettaglio
@@ -29,20 +30,19 @@ function Pulsante({ icona, testo, nota, colore, spento, onPress, onLongPress }: 
   );
 }
 
-// Oggetto rapido: icona della pozione e quante ne restano
-function Rapido({ tipo, quante, spento, onPress }: { tipo: TipoPozione; quante: number; spento: boolean; onPress: () => void }) {
-  const nome = { hp: "HP", vig: "Vigore", mana: "Mana" }[tipo];
+// Oggetto rapido: icona della pozione, cosa ripristina e quante ne restano
+function Rapido({ oggetto: o, spento }: { oggetto: OggettoRapido; spento: boolean }) {
   return (
-    <TouchableOpacity style={[s.rapido, spento && s.spento]} onPress={onPress} disabled={spento} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`Pozione ${nome}, ne hai ${quante}`}>
-      <Image source={{ uri: iconaPng(tipo) }} style={[s.iconaRapida, NITIDA]} fadeDuration={0} />
-      <Text style={s.quante}>x{quante}</Text>
+    <TouchableOpacity style={[s.rapido, spento && s.spento]} onPress={o.usa} disabled={spento} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${o.nome}, ne hai ${o.quante}`}>
+      <Image source={{ uri: iconaPng(o.icona) }} style={[s.iconaRapida, NITIDA]} fadeDuration={0} />
+      <Text style={s.quante} numberOfLines={1}>{o.sigla} x{o.quante}</Text>
     </TouchableOpacity>
   );
 }
 
 // Comandi della battaglia: messaggio, attacco e abilità, parata e schivata, oggetti rapidi e fuga.
 // Restano sempre tutti visibili; quelli che non servono in questo turno sono spenti
-export function ComandiBattaglia({ fase, fermo, auto, messaggio, domanda, note, pozioni, mosse, attacca, cambiaAuto, difendi, bevi, fuggi }: Props) {
+export function ComandiBattaglia({ fase, fermo, auto, messaggio, domanda, note, rapidi, mosse, attacca, cambiaAuto, difendi, fuggi }: Props) {
   const [aperte, setAperte] = useState(false); // elenco delle abilità aperto
   const noAttacco = fermo || fase !== "attacco", noDifesa = fermo || fase !== "difesa", elenco = aperte && !noAttacco;
 
@@ -64,7 +64,7 @@ export function ComandiBattaglia({ fase, fermo, auto, messaggio, domanda, note, 
           </View>
           <View style={s.riga}>
             <View style={s.rapidi}>
-              {(["hp", "vig", "mana"] as const).map((t) => <Rapido key={t} tipo={t} quante={pozioni[t]} spento={noAttacco || !pozioni[t]} onPress={() => bevi(t)} />)}
+              {rapidi.map((o) => <Rapido key={o.chiave} oggetto={o} spento={noAttacco || !o.quante} />)}
             </View>
             <Pulsante icona="fuga" testo="Fuggi" colore="#A89A7A" spento={fermo} onPress={fuggi} />
           </View>

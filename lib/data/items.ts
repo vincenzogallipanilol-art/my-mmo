@@ -1,4 +1,5 @@
 import { leggiRaccolta } from "../supabase";
+import { leggiEffetto } from "../logic/pozioni";
 
 // --- TIPI E COSTANTI ---
 
@@ -154,6 +155,8 @@ export const fetchItemsFromSupabase = async (): Promise<Item[]> => {
     const fetchedItems: Item[] = [];
     righe.forEach((doc) => {
       const d = doc.dati;
+      const consumabile = d.Consumabile === 1 || d.Consumabile === true || d.Consumabile === "1";
+      const cura = consumabile ? leggiEffetto(d.Descrizione_item ?? "") : null; // nel database la cura è scritta solo nella descrizione
 
       // Rimuove prefisso numerico dalla rarità (es. "1 Rovinato" → "Rovinato")
       let raritaRaw = d.Rarita_item || "Comune";
@@ -175,7 +178,7 @@ export const fetchItemsFromSupabase = async (): Promise<Item[]> => {
         slot_equip:       (d.Slot_item ?? "SLOT_ZAINO") as SlotEquip,
         slot_item:        (d.Slot_item ?? "SLOT_ZAINO") as SlotEquip,
         emoji:            d.Emoji_item || "",
-        effetto:          d.Effetto_item || "",
+        effetto:          d.Effetto_item || (consumabile ? d.Descrizione_item : "") || "",
 
         bonus_for: Number(d.Bonus_FOR || 0),
         bonus_cos: Number(d.Bonus_COS || 0),
@@ -188,12 +191,12 @@ export const fetchItemsFromSupabase = async (): Promise<Item[]> => {
         bonus_vig: Number(d.Bonus_VIG || 0),
         bonus_exp: Number(d.Bonus_EXP || 0),
 
-        cura_hp:          Number(d.Cura_HP         || 0),
-        recupero_mana:    Number(d.Recupero_Mana   || 0),
-        recupero_vigore:  Number(d.Recupero_Vigore || 0),
+        cura_hp:          Number(d.Cura_HP         || cura?.hp     || 0),
+        recupero_mana:    Number(d.Recupero_Mana   || cura?.mana   || 0),
+        recupero_vigore:  Number(d.Recupero_Vigore || cura?.vigore || 0),
         tipo_mano:        d.Tipo_mano || "1H",
 
-        consumabile: d.Consumabile === 1 || d.Consumabile === true || d.Consumabile === "1",
+        consumabile,
         iniziale:    d.Iniziale === 1,
       } as Item);
     });
