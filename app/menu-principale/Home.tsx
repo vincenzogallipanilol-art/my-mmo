@@ -3,7 +3,7 @@ import { AppState, Pressable, Text, View, StyleSheet } from 'react-native';
 import { router, usePathname } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { P } from "@/src/theme";
-import { norm, useOrizzontale } from "@/src/schermo";
+import { norm } from "@/src/schermo";
 import { impostaModoFoto, useModoFoto } from "@/src/modoFoto";
 import { precarica } from "@/components/UI/Nuvole";
 import { MAPPA_IMG } from "@/lib/data/alyseum";
@@ -65,7 +65,6 @@ export default function Home() {
   const { personaggio, aggiornaStat } = useAuth();
   const aSchermo = usePathname() === "/menu-principale/Home";
   useSistemaGioco();
-  const orizzontale = useOrizzontale();
   const sottoBarra = useAltezzaBarra(); // la barra in alto sta sopra il mondo: le altre informazioni partono da qui
 
   const [itemsLoaded, setItemsLoaded] = useState(false);
@@ -355,13 +354,13 @@ export default function Home() {
       <UpBar personaggio={{ ...p, argento: (p.argento ?? 0) + raccolto.argento, oro: (p.oro ?? 0) + raccolto.oro }} />
       </View>
 
-      {/* In alto a sinistra: missione o meta, sotto le barre vitali e poi quello che si trova; in orizzontale di lato, perché sotto c'è la chat */}
+      {/* In alto a sinistra: missione o meta, sotto le barre vitali in colonna e accanto quello che si trova */}
       <View style={[s.informazioni, { top: sottoBarra }, foto && s.nascosto]} pointerEvents="box-none">
         <View style={s.colonna} pointerEvents="box-none">
           {obiettivo && <Tracciatore obiettivo={obiettivo} rotta={rottaRef} guida={guida} cambiaGuida={() => setGuida(!guida)}
             salta={() => aggiornaStat({ tutorial: FINITO }).catch((e) => console.error("Tutorial non salvato:", e))}
             smetti={p.traccia?.luogo && !obiettivo.tutorial ? () => aggiornaStat({ traccia: null }).catch((e) => console.error("Traccia non salvata:", e)) : undefined} />}
-          <View style={[s.stato, orizzontale && s.statoLargo]} pointerEvents="none">
+          <View style={s.stato} pointerEvents="none">
             <BarreVitali personaggio={p} statTotali={statTotali} hpPerc={calcolaPercVitale(p.hp ?? 0, statTotali.hp_max)}
               vigPerc={calcolaPercVitale(p.vigore ?? 0, statTotali.vigore_max)} manaPerc={calcolaPercVitale(p.mana ?? 0, statTotali.mana_max)} />
             <AvvisiDrop avvisi={avvisi} togli={togliAvviso} />
@@ -392,8 +391,7 @@ const s = StyleSheet.create({
   canvasContainer: { flex: 1 },
   nascosto: { display: "none" },
   colonna: { position: "absolute", left: norm(8), top: norm(6), gap: norm(6), alignItems: "flex-start" },
-  stato: { gap: norm(5) },
-  statoLargo: { flexDirection: "row", alignItems: "flex-start" },
+  stato: { flexDirection: "row", alignItems: "flex-start", gap: norm(6) },
   tondi: { position: "absolute", right: norm(10), bottom: norm(8), gap: 8 },
   tondo: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(5,5,8,0.72)", borderWidth: 1, borderColor: "rgba(201,168,76,0.55)" },
   faccina: { fontSize: 21, lineHeight: 27 },

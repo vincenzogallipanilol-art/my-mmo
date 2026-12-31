@@ -14,6 +14,7 @@ import { CASELLE_AFFINITA, complementari, segnaCompagno } from "@/lib/logic/zodi
 import { gradiDi, type Rotta } from "@/lib/game/rotta";
 
 const RINNOVO = 15000;      // millisecondi tra un controllo dei giocatori vicini e l'altro
+const SCHERMO_BASSO = 700; // sotto questa altezza i messaggi si spostano a destra delle barre vitali, per non coprirle
 const ANTEPRIMA = 3;        // ultimi messaggi sempre visibili sopra il mondo; uno in meno in orizzontale, dove c'è poca altezza
 const VERSI = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
 type Scheda = "chat" | "vicini";
@@ -56,11 +57,11 @@ export function Sociale({ pgId, idRazza, rotta, attivo }: { pgId: string; idRazz
     return () => { vivo = false; clearTimeout(primo); clearInterval(timer); };
   }, [attivo, pgId, idRazza]);
 
-  const vicini = presenze?.vicini ?? [], orizzontale = useOrizzontale(), { width } = useWindowDimensions();
+  const vicini = presenze?.vicini ?? [], orizzontale = useOrizzontale(), { width, height } = useWindowDimensions();
   return (
     <>
       <View style={s.angolo} pointerEvents="box-none">
-        <View style={[s.anteprima, { maxWidth: width / 3 }]} pointerEvents="none">
+        <View style={[s.anteprima, { maxWidth: width / 3 }, height < SCHERMO_BASSO && { marginLeft: norm(40) }]} pointerEvents="none">
           {messaggi.slice(orizzontale ? -ANTEPRIMA + 1 : -ANTEPRIMA).map((m) => (
             <View key={m.id} style={s.fumetto}>
               <Text style={[s.anteprimaTxt, s.autore]} numberOfLines={1}>{m.nome}:</Text>
