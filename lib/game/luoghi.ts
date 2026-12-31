@@ -89,7 +89,7 @@ export function creaEsploratore(entrato: (insegna: Insegna, meta?: Meta) => void
 // ── Richiesta di teletrasporto: la mappa la lascia qui, il mondo la esegue appena torna a schermo ──
 let richiesta: { meta: Meta; costo: number } | null = null;
 
-// Chiede di spostare l'eroe in un luogo, pagando il viaggio in argento
+// Chiede di spostare l'eroe in un luogo, pagando il viaggio in oro
 export function chiediTeletrasporto(meta: Meta, costo: number = 0) { richiesta = { meta, costo }; }
 
 // Ritira la richiesta in attesa, se c'è

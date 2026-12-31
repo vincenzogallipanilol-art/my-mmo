@@ -18,7 +18,7 @@ const IMMERSO = 24;              // quanto affonda al massimo nell'acqua bassa, 
 const MEMORIA = 640;             // disegni tenuti pronti al massimo
 
 // Come si muove l'eroe adesso: velocità e direzione in unità del mondo, ora in millisecondi, quanto è immerso nell'acqua (da 0 a 1)
-export type Moto = { vx: number; vy: number; dirX: number; dirY: number; tempoMs: number; acqua?: number };
+export type Moto = { vx: number; vy: number; dirX: number; dirY: number; tempoMs: number; acqua?: number; alto?: number }; // alto: pixel da terra, per salti e sassi
 export type Eroe = { disegna: (ctx: CanvasRenderingContext2D, x: number, piedi: number, moto: Moto) => void };
 
 // Dà un impulso morbido, da 0 a 1 e ritorno, tra due momenti dell'animazione
@@ -126,7 +126,7 @@ export function creaEroe(specie: Specie, aspetto: Aspetto): Eroe {
   };
 
   // Aggiorna passo e orientamento, poi disegna ombra e personaggio con i piedi nel punto dato
-  const disegna = (ctx: CanvasRenderingContext2D, x: number, piedi: number, { vx, vy, dirX, dirY, tempoMs, acqua = 0 }: Moto) => {
+  const disegna = (ctx: CanvasRenderingContext2D, x: number, piedi: number, { vx, vy, dirX, dirY, tempoMs, acqua = 0, alto = 0 }: Moto) => {
     const dt = precedente ? Math.max(0, Math.min(60, tempoMs - precedente)) : 0, v = Math.hypot(vx, vy);
     precedente = tempoMs;
 
@@ -145,13 +145,15 @@ export function creaEroe(specie: Specie, aspetto: Aspetto): Eroe {
     const k = livello ? Math.floor(fase * FASI) % FASI : Math.floor((tempoMs - fermoDa) / DURATA_FERMO) % PASSI_FERMO, nuovo = !pronti.has(`${dir}/${livello}/${k}`), tela = prendi(dir, livello, k);
 
     const giu = Math.round(acqua * Math.min(IMMERSO, gamba * 0.62));
-    if (giu > 1) disegnaImmerso(ctx, tela, x, piedi, giu, tempoMs);
+    if (giu > 1 && alto < 4) disegnaImmerso(ctx, tela, x, piedi, giu, tempoMs);
     else {
       ctx.fillStyle = "rgba(230,161,92,0.45)";
       ctx.beginPath();
-      ctx.ellipse(x, piedi - 3, 29, 10, 0, 0, TAU);
+      // Saltando l'ombra resta a terra e si stringe
+      const stringi = 1 - Math.min(0.45, alto / 110);
+      ctx.ellipse(x, piedi - 3, 29 * stringi, 10 * stringi, 0, 0, TAU);
       ctx.fill();
-      ctx.drawImage(tela, x - TELA_W / 2, piedi - TERRA);
+      ctx.drawImage(tela, x - TELA_W / 2, Math.round(piedi - TERRA - alto));
     }
 
     // Un disegno in anticipo ogni due fotogrammi, mai insieme a uno che serviva subito

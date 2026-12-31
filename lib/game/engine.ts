@@ -1,8 +1,10 @@
-import { Player } from './player';
+import { ALTO_BASSI, Player } from './player';
 import { CREATURA, Enemy } from './enemy';
 import { abitantiVicino, type Abitante } from './abitanti';
 import { abitanteDellaTana, acquatico } from './fauna';
-import { casella, passoInAcqua, TILE_SIZE, zona, ZONA, type Tana } from './mondo';
+import { casella, passoInAcqua, passoInStrada, TILE_SIZE, zona, ZONA, type Tana } from './mondo';
+import { attiva, scoperteTra, type Scoperta } from './scoperte';
+import { viandantiVicino } from './viandanti';
 import { insediamentoVicino, MAP_COLS, MAP_ROWS } from './rilievo';
 
 export { TILE_SIZE, MAP_COLS, MAP_ROWS };
@@ -11,6 +13,7 @@ const RAGGIO_NEMICI = 2; // zone attorno all'eroe in cui i nemici sono presenti
 const SOTTILE = 3;       // mezzo spessore di un ostacolo sottile, in unità del mondo
 const INGOMBRO = 25;     // distanza minima tra due corpi, in unità del mondo: non ci si passa attraverso
 const A_PORTATA = 62;    // distanza entro cui si può interagire
+const A_SCOPERTA = 74;   // lo stesso per casse, rovine e carovane, che sono più grandi
 const ASSALTO = 34;      // distanza a cui un nemico che insegue ferma l'eroe
 const TREGUA_AVVIO = 240, TREGUA_INCONTRO = 480; // aggiornamenti (60 al secondo) in cui nessuno insegue: all'apertura e dopo un incontro
 const RITORNO = 480;     // aggiornamenti prima che una creatura delle missioni ricompaia
@@ -51,18 +54,21 @@ export class GameEngine {
   }
 
   // Dice se un corpo in quel punto tocca un ostacolo, l'acqua profonda o il bordo del mondo
-  checkTileCollision = (x: number, y: number, w: number = this.player.width, h: number = this.player.height): boolean => {
+  checkTileCollision = (x: number, y: number, w: number = this.player.width, h: number = this.player.height): boolean => this.tocca(x, y, w, h) > 0;
+
+  // Dice cosa tocca un corpo in quel punto: 0 niente, 1 solo ostacoli bassi su cui si può salire, 2 qualcosa che ferma
+  private tocca(x: number, y: number, w: number = this.player.width, h: number = this.player.height): number {
     const left = Math.floor((x - w / 2) / TILE_SIZE);
     const right = Math.floor((x + w / 2) / TILE_SIZE);
     const top = Math.floor((y - h / 2) / TILE_SIZE);
     const bottom = Math.floor((y + h / 2) / TILE_SIZE);
-    if (left < 0 || right >= MAP_COLS || top < 0 || bottom >= MAP_ROWS) return true;
-    return [[left, top], [right, top], [left, bottom], [right, bottom]].some(([c, r]) => {
+    if (left < 0 || right >= MAP_COLS || top < 0 || bottom >= MAP_ROWS) return 2;
+    return Math.max(...[[left, top], [right, top], [left, bottom], [right, bottom]].map(([c, r]) => {
       const q = casella(c, r);
       // Tronchi, sassi e pali fermano solo al centro della casella: ci si passa accanto senza incastrarsi
-      if (q === 4) return Math.abs(x - (c + 0.5) * TILE_SIZE) < w / 2 + SOTTILE && Math.abs(y - (r + 0.6) * TILE_SIZE) < h / 2 + SOTTILE;
-      return q % 2 === 1;
-    });
+      if (q === 4 || q === 6) return Math.abs(x - (c + 0.5) * TILE_SIZE) < w / 2 + SOTTILE && Math.abs(y - (r + 0.6) * TILE_SIZE) < h / 2 + SOTTILE ? (q === 4 ? 2 : 1) : 0;
+      return q === 8 ? 1 : q % 2 ? 2 : 0;
+    }));
   }
 
   // Dice se una creatura d'acqua uscirebbe dal mare
@@ -80,9 +86,9 @@ export class GameEngine {
     });
   }
 
-  // Dice se l'eroe può stare in quel punto: niente ostacoli, NPC o nemici
+  // Dice se l'eroe può stare in quel punto: niente ostacoli, NPC o nemici; sugli ostacoli bassi solo se è già in alto
   private libero = (x: number, y: number): boolean =>
-    !this.checkTileCollision(x, y) && !this.addosso(x, y, this.player.x, this.player.y, this.abitanti) && !this.addosso(x, y, this.player.x, this.player.y, this.enemies);
+    this.tocca(x, y) <= (this.player.sopra ? 1 : 0) && !this.addosso(x, y, this.player.x, this.player.y, this.abitanti) && !this.addosso(x, y, this.player.x, this.player.y, this.enemies);
 
   // Trova l'NPC o il nemico più vicino con cui si può interagire
   vicino(): Soggetto | null {
@@ -92,6 +98,18 @@ export class GameEngine {
       if (d < minima) { minima = d; scelto = q; }
     }
     return scelto;
+  }
+
+  // Trova la scoperta più vicina con cui si può fare qualcosa: casse, rovine, carovane, gallerie...
+  scopertaVicina(): Scoperta | null {
+    const x = this.player.x / TILE_SIZE, y = this.player.y / TILE_SIZE;
+    let scelta: Scoperta | null = null, minima = A_SCOPERTA / TILE_SIZE;
+    for (const s of scoperteTra(x - 5, y - 5, x + 5, y + 5)) {
+      // La distanza si misura dal bordo delle caselle occupate
+      const d = Math.hypot(Math.max(0, Math.abs(s.x - x) - s.largo / 2), s.y - y);
+      if (d < minima && attiva(s)) { minima = d; scelta = s; }
+    }
+    return scelta;
   }
 
   // Restituisce il nemico che ha raggiunto l'eroe e lo costringe all'incontro
@@ -169,12 +187,24 @@ export class GameEngine {
     }
     this.branchi = vicini;
     this.raduna();
-    this.abitanti = abitantiVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE);
+    this.abitanti = [...abitantiVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE), ...viandantiVicino(this.player.x / TILE_SIZE, this.player.y / TILE_SIZE)];
   }
 
-  // Fa avanzare il mondo di un passo: la leva dà direzione e velocità (da -1 a 1), i tasti vanno sempre al massimo
-  update(keys: { [key: string]: boolean }, leva: { x: number; y: number } = { x: 0, y: 0 }) {
+  // Se il mondo è cambiato sotto i piedi dell'eroe, lo porta nel punto libero più vicino
+  private liberaEroe() {
+    const p = this.player;
+    if (this.tocca(p.x, p.y) < 2) return;
+    for (let g = 1; g < 400; g++) {
+      const x = p.x + Math.cos(g * 0.7) * g * 0.5, y = p.y + Math.sin(g * 0.7) * g * 0.5;
+      if (!this.tocca(x, y)) { p.x = x; p.y = y; return; }
+    }
+  }
+
+  // Fa avanzare il mondo di un passo: la leva dà direzione e velocità (da -1 a 1), i tasti vanno sempre al massimo.
+  // "scatto" chiede di correre finché c'è fiato
+  update(keys: { [key: string]: boolean }, leva: { x: number; y: number } = { x: 0, y: 0 }, scatto = false) {
     this.player.update();
+    this.liberaEroe();
 
     let dx = leva.x, dy = leva.y;
     if (keys['w'] || keys['arrowup']) dy -= 1;
@@ -185,8 +215,13 @@ export class GameEngine {
     // Oltre 1 riduce, così in diagonale non si corre più veloci
     const len = Math.max(1, Math.hypot(dx, dy));
     // Nell'acqua bassa si va più piano, sui ponti no: contano i piedi, come nel disegno
-    const resa = passoInAcqua(this.player.x / TILE_SIZE, (this.player.y + this.player.height / 2) / TILE_SIZE);
-    this.player.muovi(dx / len, dy / len, this.libero, resa);
+    const p = this.player, px = p.x / TILE_SIZE, py = (p.y + p.height / 2) / TILE_SIZE;
+    const resa = passoInAcqua(px, py) * passoInStrada(px, py) * p.corri(!!(dx || dy) && (scatto || !!keys['shift']));
+    if (keys[' ']) p.salta();
+    p.muovi(dx / len, dy / len, this.libero, resa);
+    // Spingendo contro un sasso o un tronco ci si arrampica
+    const davanti = !p.sopra && !!(dx || dy) && Math.hypot(p.vx, p.vy) < p.speed * 0.35 && this.tocca(p.x + (dx / len) * 5, p.y + (dy / len) * 5) === 1;
+    p.solleva(this.tocca(p.x, p.y) === 1 ? ALTO_BASSI : 0, davanti);
 
     this.chiamaNemici();
     this.seguiSfida();

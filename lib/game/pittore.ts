@@ -150,6 +150,16 @@ export function creaPittore(canvas: HTMLCanvasElement) {
     riquadri.set(chiave, t);
   }
 
+  // Butta i riquadri di suolo in un rettangolo, in pixel disegnati: verranno ridisegnati com'è il terreno adesso
+  function scorda(x0: number, y0: number, x1: number, y1: number) {
+    for (const [k, t] of [...riquadri]) {
+      const [c, r] = k.split(",").map(Number);
+      if ((c + 1) * RIQUADRO < x0 || c * RIQUADRO > x1 || (r + 1) * RIQUADRO < y0 || r * RIQUADRO > y1) continue;
+      gl.deleteTexture(t);
+      riquadri.delete(k);
+    }
+  }
+
   // ── Visuale ──
   let camX = 0, camY = 0, zoom = 1, W = 1, H = 1, occhio = 1, tempo = 0;
   let velo: number[] = [0.6, 0.7, 0.72];
@@ -225,5 +235,5 @@ export function creaPittore(canvas: HTMLCanvasElement) {
   // Dice se un riquadro di suolo è già pronto
   const pronto = (c: number, r: number) => riquadri.has(c + "," + r);
 
-  return { spazio, copia, caricaRiquadro, pronto, inizia, vista, disegnaSuolo, figura, finisci };
+  return { spazio, copia, caricaRiquadro, scorda, pronto, inizia, vista, disegnaSuolo, figura, finisci };
 }

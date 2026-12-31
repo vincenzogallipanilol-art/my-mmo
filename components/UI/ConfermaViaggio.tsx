@@ -6,16 +6,16 @@ import { FinestraScorrevole } from "@/components/UI/Adattivi";
 import { minLivello, type Luogo } from "@/lib/data/Mappa";
 import type { Viaggio } from "@/lib/logic/viaggio";
 
-type PropsRequisiti = { luogo?: Luogo; viaggio: Viaggio; livello: number; argento: number; visitato: boolean };
+type PropsRequisiti = { luogo?: Luogo; viaggio: Viaggio; livello: number; oro: number; visitato: boolean };
 
 // Requisiti e condizioni per raggiungere un luogo: verde se vanno bene, rosso o ambra altrimenti
-export function Requisiti({ luogo, viaggio, livello, argento, visitato }: PropsRequisiti) {
+export function Requisiti({ luogo, viaggio, livello, oro, visitato }: PropsRequisiti) {
   const consigliato = luogo ? minLivello(luogo) : null;
   return (
     <View style={s.requisiti}>
       {consigliato !== null && <Requisito ok={livello >= consigliato} testo={`Livello consigliato ${luogo!.livello}, il tuo è ${livello}`} />}
       <Requisito ok={visitato} testo={visitato ? "Già visitato" : "Mai visitato: la prima volta ci si arriva a piedi"} />
-      {visitato && <Requisito ok={argento >= viaggio.costo} testo={`Costo ${viaggio.costo} argento, ne hai ${argento.toLocaleString("it-IT")}`} />}
+      {visitato && <Requisito ok={oro >= viaggio.costo} testo={`Costo ${viaggio.costo} oro, ne hai ${oro.toLocaleString("it-IT")}`} />}
       <View style={s.requisito}>
         <Ionicons name="time-outline" size={17} color={P.GOLD_LT} />
         <Text style={s.testo}>{visitato ? `Arrivo immediato, a piedi circa ${viaggio.minutiAPiedi} min` : `A piedi circa ${viaggio.minutiAPiedi} min`}</Text>
@@ -36,7 +36,7 @@ function Requisito({ ok, testo }: { ok: boolean; testo: string }) {
 
 // Finestra che chiede conferma prima di partire, con costo e tempo
 export function ConfermaViaggio({ nome, conferma, annulla, ...requisiti }: PropsRequisiti & { nome: string; conferma: () => void; annulla: () => void }) {
-  const manca = requisiti.argento < requisiti.viaggio.costo;
+  const manca = requisiti.oro < requisiti.viaggio.costo;
   const pericoloso = requisiti.luogo && !requisiti.luogo.safe_zone;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={annulla}>
@@ -48,7 +48,7 @@ export function ConfermaViaggio({ nome, conferma, annulla, ...requisiti }: Props
             {pericoloso && <Text style={s.pericolo}>È una zona pericolosa.</Text>}
             <View style={s.pulsanti}>
               <Pressable style={s.annulla} onPress={annulla}><Text style={s.annullaTxt}>Annulla</Text></Pressable>
-              <Pressable style={[s.parti, manca && { opacity: 0.45 }]} onPress={conferma} disabled={manca}><Text style={s.partiTxt}>{manca ? "Argento insufficiente" : `Parti, ${requisiti.viaggio.costo} argento`}</Text></Pressable>
+              <Pressable style={[s.parti, manca && { opacity: 0.45 }]} onPress={conferma} disabled={manca}><Text style={s.partiTxt}>{manca ? "Oro insufficiente" : `Parti, ${requisiti.viaggio.costo} oro`}</Text></Pressable>
             </View>
           </View>
         </FinestraScorrevole>

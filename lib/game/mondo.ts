@@ -5,9 +5,11 @@
 
 import { ALYSEUM, TERRE_SELVAGGE, luoghiVisibili, regioneAlPunto, regionePerNome } from "../data/alyseum";
 import { citta, nellAbitato, occupataInCitta } from "./citta";
+import { apriDiario, segnaNelDiario } from "./diario";
 import type { Tipo } from "./figure";
 import { caso, macchie } from "./natura";
-import { BASSO, BIOMI, INSEDIAMENTI, UNITA, insediamentoVicino, nelSentiero, nellaPiazza, profondita, quota, sfuma, stradaQui, type Insediamento } from "./rilievo";
+import { BASSO, BIOMI, INSEDIAMENTI, UNITA, insediamentoVicino, apriPonte, lontanoDallaStrada, nelSentiero, nellaPiazza, profondita, quota, sfuma, stradaQui, type Insediamento } from "./rilievo";
+import { PESI_RARITA, giaFatta, ripristinaPonti, scoperteTra, type Scoperta } from "./scoperte";
 
 export const TILE_SIZE = 32;
 export const CASELLA_PX = 56;                 // pixel disegnati per casella: stessa grana dei personaggi
@@ -15,12 +17,14 @@ export const GRANA = CASELLA_PX / TILE_SIZE;  // pixel disegnati per ogni unità
 export const ZONA = 16;                       // caselle per lato di una zona
 const ZONE_IN_MEMORIA = 160;
 const MARE = 0.7;                             // profondità che hanno solo il mare e i laghi, non i fiumi
+const STRADA_SICURA = 11;                     // caselle da una strada entro cui non nascono nemici
+const RADURA = 3;                             // caselle lasciate libere attorno a una scoperta
 const NEMICI_PER_ZONA = 0.1;                  // probabilità che una zona abbia un nemico: 75% in meno di prima (0.4)
 
 // Un elemento della mappa: tipo, variante e punto d'appoggio in pixel disegnati
 export type Oggetto = { tipo: Tipo; variante: number; x: number; y: number };
 export type Tana = { x: number; y: number; tipo: string; acqua: boolean }; // "tipo" è il vagabondo del posto; le altre creature le sceglie fauna.ts
-// caselle: 0 libera, 1 ostacolo, 2 acqua bassa, 3 acqua profonda, 4 ostacolo sottile (tronchi, sassi, pali)
+// caselle: 0 libera, 1 ostacolo, 2 acqua bassa, 3 acqua profonda, 4 ostacolo sottile (alberi, pali), 6 basso e sottile (sassi, ceppi), 8 basso (tronchi, massi): sui bassi si sale
 export type Zona = { caselle: Uint8Array; oggetti: Oggetto[]; tane: Tana[]; bioma: number };
 
 type Voce = [Tipo, number[], number]; // tipo, varianti, probabilità per casella
@@ -62,7 +66,7 @@ export const NATURA: Natura[] = [
 
 // Quanto si diradano alberi e ostacoli rispetto alla tabella, per camminare senza intoppi
 const MENO_RADI = 0.5, MENO_FITTI = 0.55, MENO_OSTACOLI = 0.35;
-const SOTTILI = new Set<Tipo>(["roccia", "cactus", "ceppo"]); // si aggirano da vicino; i cespugli si attraversano
+const BASSI: { [t in Tipo]?: number } = { roccia: 6, ceppo: 6, tronco: 8, masso: 8, cactus: 4 }; // valore della casella; i cespugli si attraversano
 
 const pesi = new Float32Array(BIOMI);
 
@@ -96,6 +100,8 @@ function cimaIn(i: number, j: number): Cima | null {
       const e = insediamentoVicino(u, v);
       if (stradaQui(u, v).d > -0.8 || profondita(u, v) > -0.1 || nellAbitato(e, u, v) > -5 || nelSentiero(e, u, v) > -0.8) { libera = false; break; }
     }
+    // Le scoperte restano visibili e raggiungibili
+    if (libera && scoperteTra(c - RADURA, r - fondo - RADURA, c + largo + RADURA, r + RADURA + 1).length) libera = false;
     if (libera) {
       sfuma(x, y, pesi);
       const neve = pesi[11] + (pesi[9] + pesi[10]) * 0.55 * h, rosso = pesi[1] + pesi[13], bruno = pesi[2] + pesi[3] + pesi[5] + pesi[12];
@@ -132,6 +138,13 @@ function creaZona(zc: number, zr: number): Zona {
     }
   }
 
+  // Radura attorno alle scoperte: niente alberi né sassi, così si vedono e ci si arriva
+  const scoperte = scoperteTra(C0 - RADURA - 1, R0 - RADURA - 1, C0 + ZONA + RADURA + 1, R0 + ZONA + RADURA + 1);
+  for (const s of scoperte) for (let r = Math.floor(s.y) - RADURA; r <= s.y + RADURA; r++) for (let c = Math.floor(s.x) - RADURA; c <= s.x + RADURA; c++) {
+    if (c < C0 || r < R0 || c >= C0 + ZONA || r >= R0 + ZONA || Math.hypot(c + 0.5 - s.x, r + 0.5 - s.y) > RADURA) continue;
+    if (!sgombro[(r - R0) * ZONA + c - C0]) sgombro[(r - R0) * ZONA + c - C0] = 1;
+  }
+
   // Edifici che poggiano in questa zona
   const dentro = (c: number, r: number) => c >= C0 && c < C0 + ZONA && r >= R0 && r < R0 + ZONA;
   for (const e of abitati) for (const q of citta(e).edifici) if (dentro(Math.floor(q.c + q.largo / 2), q.r)) {
@@ -144,6 +157,17 @@ function creaZona(zc: number, zr: number): Zona {
     if (!m) continue;
     for (let r = m.r - m.fondo + 1; r <= m.r; r++) for (let c = m.c; c < m.c + m.largo; c++) if (dentro(c, r)) caselle[(r - R0) * ZONA + c - C0] = 1;
     if (dentro(Math.floor(m.c + m.largo / 2), m.r)) oggetti.push({ tipo: "cima", variante: m.variante, x: Math.round((m.c + m.largo / 2) * CASELLA_PX), y: Math.round((m.r + 1.1) * CASELLA_PX) });
+  }
+
+  // Scoperte: la figura cambia quando sono già state sfruttate
+  for (const s of scoperte) {
+    for (const [tipo, variante, dx, dy, valore] of figureDi(s)) {
+      const x = s.x + dx, y = s.y + dy;
+      if (!dentro(Math.floor(x), Math.floor(y))) continue;
+      if (valore) caselle[(Math.floor(y) - R0) * ZONA + Math.floor(x) - C0] = valore;
+      oggetti.push({ tipo, variante, x: Math.round(x * CASELLA_PX), y: Math.round(y * CASELLA_PX) });
+    }
+    if (s.valore) for (let r = s.r - s.fondo + 1; r <= s.r; r++) for (let c = s.c; c < s.c + s.largo; c++) if (dentro(c, r)) caselle[(r - R0) * ZONA + c - C0] = s.valore;
   }
 
   // Seconda passata: colline, alberi e ostacoli dove il terreno è libero
@@ -165,13 +189,13 @@ function creaZona(zc: number, zr: number): Zona {
     const bosco = macchie(x, y, 6, 12) * 0.7 + macchie(x, y, 19, 13) * 0.3, spazioAlberi = Math.max(0, 1 - Math.max(0, h - 0.4) * 1.8) * Math.max(0.12, 1 - arido * 1.7);
     let q = a() - (bosco > n.soglia ? n.fitto * MENO_FITTI : n.rado * MENO_RADI) * spazioAlberi;
     if (q < 0) { caselle[r * ZONA + c] = 4; metti("albero", n.alberi, r, c); continue; }
-    if (h > 0.45 && a() < (h - 0.4) * 0.05) { caselle[r * ZONA + c] = 4; metti("roccia", n.monte === 2 ? [4, 5] : [0, 3], r, c); continue; }
+    if (h > 0.45 && a() < (h - 0.4) * 0.05) { caselle[r * ZONA + c] = 6; metti("roccia", n.monte === 2 ? [4, 5] : [0, 3], r, c); continue; }
     for (const [tipo, varianti, prob] of n.ostacoli) {
       q -= prob * MENO_OSTACOLI;
       if (q >= 0) continue;
       const largo = tipo === "tronco" || tipo === "masso" ? 2 : 1;
       if (largo === 2 && !libera(r, c + 1)) break;
-      if (tipo !== "cespuglio") for (let k = 0; k < largo; k++) caselle[r * ZONA + c + k] = SOTTILI.has(tipo) ? 4 : 1;
+      if (tipo !== "cespuglio") for (let k = 0; k < largo; k++) caselle[r * ZONA + c + k] = BASSI[tipo] ?? 1;
       metti(tipo, varianti, r, c, largo);
       break;
     }
@@ -180,7 +204,7 @@ function creaZona(zc: number, zr: number): Zona {
   // Terza passata: piante basse e sassi, che non bloccano il passo
   for (let r = 0; r < ZONA; r++) for (let c = 0; c < ZONA; c++) {
     const i = r * ZONA + c, s = sgombro[i];
-    if (caselle[i] % 2 || caselle[i] === 4) continue;
+    if (caselle[i] % 2 || caselle[i] > 3) continue;
     // Tra le case resta solo qualche ciuffo
     if (s === 3 && (a() > 0.2 || nellaPiazza(insediamentoVicino(C0 + c + 0.5, R0 + r + 0.5), C0 + c + 0.5, R0 + r + 0.5) > -1)) continue;
     const bioma = pescaBioma(C0 + c + 0.5, R0 + r + 0.5, a());
@@ -194,7 +218,8 @@ function creaZona(zc: number, zr: number): Zona {
   const bioma = pesi.indexOf(Math.max(...pesi)), freddo = [2, 9, 10, 11, 12].includes(bioma);
   if (a() < NEMICI_PER_ZONA) for (let prova = 0; prova < 6; prova++) {
     const r = Math.floor(a() * ZONA), c = Math.floor(a() * ZONA);
-    if (!libera(r, c) || insediamentoVicino(C0 + c, R0 + r)) continue;
+    // Le strade sono sicure: nessuno nasce a portata di chi le percorre
+    if (!libera(r, c) || insediamentoVicino(C0 + c, R0 + r) || lontanoDallaStrada(C0 + c, R0 + r) < STRADA_SICURA) continue;
     tane.push({ x: (C0 + c + 0.5) * TILE_SIZE, y: (R0 + r + 0.5) * TILE_SIZE, tipo: freddo ? "draugr" : "bandit", acqua: false });
     break;
   }
@@ -211,7 +236,48 @@ function creaZona(zc: number, zr: number): Zona {
   return { caselle, oggetti, tane, bioma };
 }
 
+// Dice quali figure compongono una scoperta: tipo, variante, spostamento in caselle e ostacolo
+function figureDi(s: Scoperta): [Tipo, number, number, number, number][] {
+  const fatta = giaFatta(s) ? 1 : 0;
+  switch (s.tipo) {
+    case "rovina": {
+      // La pietra è quella del territorio
+      sfuma(s.x, s.y, pesi);
+      return [["rovina", pesi[1] + pesi[13] > 0.5 ? 3 : pesi[2] + pesi[3] + pesi[5] > 0.5 ? 2 : [0, 1, 4, 5][s.seme % 4], 0, 0, 0]];
+    }
+    case "cassa": return [["cassa", fatta, 0, 0, 0]];
+    case "tesoro": return fatta ? [] : [["tesoro", Math.min(PESI_RARITA.length - 1, s.indice), 0, 0, 0]];
+    case "evento": return [["evento", (s.indice % 4) * 2 + fatta, 0, 0, 0]];
+    case "panorama": return [["cerchio", 0, 0, 0, 0]];
+    case "cartello": return [["arredo", 4, 0, 0, 0], ["arredo", 3, 1.1, 0.1, 4]];
+    case "carovana": return [["carro", s.seme % 2, 0, 0, 0], ["arredo", 1, 2.2, 0.1, 1]];
+    case "galleria": return [["galleria", fatta, 0, 0, 0]];
+    case "ponte": return fatta ? [["arredo", 3, 0, 0, 0]] : [["pontile", 0, 0, 0, 0]];
+    default: return [];
+  }
+}
+
 const zone = new Map<number, Zona>();
+
+// Dimentica le zone attorno a un punto, in caselle: verranno rifatte com'è il mondo adesso
+export function rifaiZone(x: number, y: number, raggio = 6) {
+  for (let r = Math.floor((y - raggio) / ZONA); r <= Math.floor((y + raggio) / ZONA); r++) for (let c = Math.floor((x - raggio) / ZONA); c <= Math.floor((x + raggio) / ZONA); c++) zone.delete(r * 4096 + c);
+}
+
+// Prepara il mondo di un personaggio: legge il suo diario e rimette al loro posto ponti, casse e gallerie
+export function preparaMondo(idPersonaggio: string) {
+  if (!apriDiario(idPersonaggio)) return;
+  ripristinaPonti();
+  zone.clear();
+}
+
+// Segna una scoperta come fatta e aggiorna il mondo attorno; un ponte riparato si può subito attraversare
+export function completaScoperta(s: Scoperta) {
+  segnaNelDiario(s.id);
+  if (s.sponde) { apriPonte(...s.sponde); rifaiZone(s.x, s.y, 40); }
+  rifaiZone(s.x, s.y);
+  if (s.uscita) rifaiZone(s.uscita.x, s.uscita.y);
+}
 
 // Restituisce una zona, creandola la prima volta; tiene in memoria solo le ultime usate
 export function zona(zc: number, zr: number): Zona {
@@ -249,6 +315,14 @@ export function immersione(x: number, y: number): number {
 // Quanta velocità resta in un punto (in caselle): 1 all'asciutto e sui ponti, poco più di metà nell'acqua
 export function passoInAcqua(x: number, y: number): number {
   return 1 - FRENO * Math.min(1, immersione(x, y) * 2);
+}
+
+const SU_STRADA = 1.22, SU_SENTIERO = 1.1;       // quanto si va più veloci su una strada e sui sentieri attorno ai borghi
+
+// Quanto aiuta il terreno in un punto (in caselle): sulle strade e sui sentieri si cammina più in fretta
+export function passoInStrada(x: number, y: number): number {
+  if (stradaQui(x, y).d > -0.2) return SU_STRADA;
+  return nelSentiero(insediamentoVicino(x, y), x, y) > 0 ? SU_SENTIERO : 1;
 }
 
 // ── Luoghi ────────────────────────────────────────────────────

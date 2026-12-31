@@ -13,6 +13,7 @@ import { caso } from "./natura";
 import { UNITA } from "./rilievo";
 import { ritrattoPng } from "./ritratto";
 
+export const VIANDANTE = "viandante:"; // inizio dell'id di chi si incontra per strada: non dà missioni e non viene ricordato
 export const NPC = "npc:";        // inizio del tipo di figura di un NPC, per distinguerlo dai nemici
 const VICINO_AL_LUOGO = 56;       // caselle entro cui gli NPC di un luogo sono in gioco
 const PRIMO_GIRO = 3.2;           // caselle tra il centro della piazza e gli NPC più interni
@@ -120,9 +121,17 @@ function tutti(): NpcRecord[] {
   return elenco;
 }
 
+const diPassaggio = new Map<string, NpcRecord>();
+
+// Fa conoscere al disegno un NPC che non sta nel database
+export function registraNpc(n: NpcRecord): NpcRecord {
+  diPassaggio.set(n.id, n);
+  return n;
+}
+
 // Restituisce l'immagine di un NPC dal suo tipo di figura
 export function npcPng(tipo: string): string {
-  const n = tutti().find((q) => NPC + q.id === tipo);
+  const n = diPassaggio.get(tipo.slice(NPC.length)) ?? tutti().find((q) => NPC + q.id === tipo);
   if (!n) return "";
   const { specie, aspetto } = aspettoNpc(n);
   return ritrattoPng(specie, aspetto);

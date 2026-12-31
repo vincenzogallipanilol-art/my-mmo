@@ -259,7 +259,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
           </Pressable>
         </View>
       )}
-      {partenza && <ConfermaViaggio nome={partenza.nome} luogo={arrivo ?? undefined} viaggio={calcolaViaggio(qui ?? partenza, partenza)} livello={personaggioAttivo?.livello ?? 1} argento={personaggioAttivo?.argento ?? 0} visitato conferma={() => teletrasporta(partenza)} annulla={() => setPartenza(null)} />}
+      {partenza && <ConfermaViaggio nome={partenza.nome} luogo={arrivo ?? undefined} viaggio={calcolaViaggio(qui ?? partenza, partenza)} livello={personaggioAttivo?.livello ?? 1} oro={personaggioAttivo?.oro ?? 0} visitato conferma={() => teletrasporta(partenza)} annulla={() => setPartenza(null)} />}
     </View>
   );
 }

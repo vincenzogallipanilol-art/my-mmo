@@ -22,15 +22,15 @@ const STILI: Stile[] = [
 ];
 
 // Limita un tono tra 0 e 5
-const lim = (t: number) => Math.max(0, Math.min(5, Math.round(t)));
+export const lim = (t: number) => Math.max(0, Math.min(5, Math.round(t)));
 
 // Riempie un rettangolo chiedendo il colore di ogni punto; con 0 lascia vuoto
-function campo(f: Figura, x0: number, y0: number, w: number, h: number, c: (x: number, y: number) => number) {
+export function campo(f: Figura, x0: number, y0: number, w: number, h: number, c: (x: number, y: number) => number) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const q = c(x, y); if (q) punto(f, x0 + x, y0 + y, q); }
 }
 
 // Muratura a corsi di pietre irregolari
-function pietre(x: number, y: number, col: Rampa, seme: number, luce = 0): number {
+export function pietre(x: number, y: number, col: Rampa, seme: number, luce = 0): number {
   const alta = 11, r = Math.floor(y / alta), larga = 20, X = x + (r % 2) * 10 + Math.floor(grana(r, 3, seme) * 6), c = Math.floor(X / larga), u = X - c * larga, v = y - r * alta;
   if (u < 1 || v < 1) return col[1];
   const id = grana(c, r, seme), t = id < 0.25 ? 2 : id > 0.82 ? 4 : 3;

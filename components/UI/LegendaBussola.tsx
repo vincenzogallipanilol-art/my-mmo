@@ -8,7 +8,7 @@ import { FinestraScorrevole } from "@/components/UI/Adattivi";
 import { STEMMI } from "@/lib/data/alyseum";
 import { ICONE_LUOGHI, type TipoLuogo } from "@/lib/data/iconeMappa";
 
-const NOMI_LUOGHI: [TipoLuogo, string][] = [["citta", "Città"], ["villaggio", "Villaggio"], ["speciale", "Luogo speciale o dungeon"]];
+const NOMI_LUOGHI: [TipoLuogo, string][] = [["citta", "Città"], ["villaggio", "Villaggio"], ["speciale", "Luogo speciale o dungeon"], ["ignoto", "Luogo in cui non sei ancora entrato"], ["scoperta", "Qualcosa da scoprire"], ["carovana", "Carovana: ti porta in un'altra città"], ["quest", "Dove porta la tua missione"]];
 
 // Finestra che spiega ogni segno della bussola
 export function LegendaBussola({ chiudi }: { chiudi: () => void }) {

@@ -7,11 +7,13 @@ import { ALYSEUM } from "@/lib/data/alyseum";
 // Le distanze sono in unità della mappa di Alyseum
 // ─────────────────────────────────────────────────────────────
 
-const COSTO_BASE = 10;          // argento di partenza di ogni viaggio
-const UNITA_PER_ARGENTO = 5;    // ogni quante unità si aggiunge 1 argento
+const ORO_BASE = 1;             // oro di partenza di ogni viaggio rapido
+const UNITA_PER_ORO = 50;       // ogni quante unità si aggiunge 1 oro
+const CAROVANA_BASE = 6;        // argento per salire su una carovana
+const UNITA_PER_ARGENTO = 4;    // ogni quante unità di strada la carovana chiede 1 argento in più
 const SECONDI_PER_UNITA = 1.73; // a piedi: 8 caselle per unità, alla velocità piena dell'eroe
 
-export type Viaggio = { distanza: number; costo: number; minutiAPiedi: number };
+export type Viaggio = { distanza: number; costo: number; minutiAPiedi: number }; // costo in oro
 export type Fascia = { id: string; nome: string; vale: (livello: number, mio: number) => boolean };
 
 // Fasce del filtro per livello consigliato
@@ -28,10 +30,15 @@ export function doveSiTrova(p: { posizione?: { x: number; y: number }; loc_attua
   return p?.posizione ?? ALYSEUM.regioni.find((r) => r.id === p?.loc_attuale) ?? ALYSEUM.luoghi.find((l) => l.id === p?.loc_attuale) ?? null;
 }
 
-// Calcola costo e durata del viaggio tra due punti della mappa
+// Prezzo in argento di una carovana: cresce con la strada da fare
+export function prezzoCarovana(distanza: number): number {
+  return CAROVANA_BASE + Math.round(distanza / UNITA_PER_ARGENTO);
+}
+
+// Calcola costo e durata del viaggio rapido tra due punti della mappa
 export function calcolaViaggio(da: { x: number; y: number }, a: { x: number; y: number }): Viaggio {
   const distanza = Math.hypot(a.x - da.x, a.y - da.y);
-  return { distanza, costo: COSTO_BASE + Math.round(distanza / UNITA_PER_ARGENTO), minutiAPiedi: Math.max(1, Math.round((distanza * SECONDI_PER_UNITA) / 60)) };
+  return { distanza, costo: ORO_BASE + Math.round(distanza / UNITA_PER_ORO), minutiAPiedi: Math.max(1, Math.round((distanza * SECONDI_PER_UNITA) / 60)) };
 }
 
 // Dice se un luogo entra nella fascia scelta; quelli senza dati di livello compaiono solo in "Tutti"
