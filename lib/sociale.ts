@@ -1,11 +1,12 @@
 import { supabase } from "./supabase";
+import type { Aspetto } from "./data/aspetto";
 
 // ─────────────────────────────────────────────────────────────
 // SOCIALE — chat del mondo, giocatori vicini e codice di recupero dell'account
 // ─────────────────────────────────────────────────────────────
 
 export type Messaggio = { id: number; pg_id: string; nome: string; livello: number; luogo: string | null; testo: string; creato_il: string };
-export type Vicino = { id: string; nome: string; livello: number; id_razza: string; nome_razza: string; archetipo: string | null; x: number; y: number; distanza: number };
+export type Vicino = { id: string; nome: string; livello: number; id_razza: string; nome_razza: string; archetipo: string | null; aspetto?: Aspetto | null; x: number; y: number; distanza: number };
 export type Presenze = { online: number; vicini: Vicino[] };
 
 export const MAX_TESTO = 200;    // lettere in un messaggio
