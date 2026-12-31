@@ -339,8 +339,8 @@ function umanoide(specie: Specie, scelte: Aspetto, o: { dietro?: (t: Tela) => vo
   return t;
 }
 
-// Testa di bestia sopra un corpo umano: minotauri e uomini mannari
-function mannaro(col: string, o: { corna?: string; zanne?: boolean; orecchie?: boolean; muscoli?: number }): Tela {
+// Testa di bestia sopra un corpo umano: minotauri, uomini mannari e uomini ratto
+function mannaro(col: string, o: { corna?: string; zanne?: boolean; orecchie?: boolean; muscoli?: number; ratto?: boolean }): Tela {
   return umanoide("orco", { muscoli: o.muscoli ?? 90, busto: "nessuno", gambe: "gonnellino", gambe_colore: "bruno", piedi: "nessuno", stile: "calvo", barba: "nessuna", testa: "nessuno", accessorio: "nessuno" }, {
     davanti: (t, cima) => {
       const c = rampa(t, col, "pelo"), k = rampa(t, col, "muso"), y = cima + 17, trama = { trama: 0.3 };
@@ -351,6 +351,17 @@ function mannaro(col: string, o: { corna?: string; zanne?: boolean; orecchie?: b
       for (let i = 0; i < t.px.length; i++) { const l = pelle.get(t.px[i]); if (l !== undefined) t.px[i] = c + Math.min(5, Math.round((l / alto) * 5)); }
       for (let i = -3; i <= 3; i++) ciocca(t, [CX + i * 5, y + 10], [CX + i * 8, y + 18], [CX + i * 6, y + 28 - Math.abs(i) * 3], 6, c, trama);
       if (o.corna) for (const l of LATI) ciocca(t, [CX + l * 11, y - 8], [CX + l * 34, y - 6], [CX + l * 27, y - 26], 5.5, rampa(t, o.corna, "corna"));
+      if (o.ratto) {
+        // Orecchie grandi e rosa, muso a punta, baffi e due incisivi
+        const rosa = rampa(t, "#C98A86", "rosa"), dente = rampa(t, "#EFE6CC", "zanne");
+        for (const l of LATI) { ellisse(t, CX + l * 17, y - 13, 10, 11, c); ellisse(t, CX + l * 17, y - 12, 6.5, 7.5, rosa, { bordo: false }); }
+        ellisse(t, CX, y, 15, 14, c, trama);
+        ciocca(t, [CX - 1, y + 1], [CX - 1, y + 10], [CX - 1, y + 21], 9, k, { punta: 3 });
+        for (const l of LATI) { arto(t, [CX - 1 + l * 2, y + 19], 1.4, [CX - 1 + l * 1.6, y + 25], 1, dente); for (const d of [-3, 0, 3]) arto(t, [CX - 1 + l * 5, y + 14 + d * 0.3], 0.5, [CX + l * 19, y + 13 + d * 1.6], 0.5, rampa(t, "#D8D4CC", "baffi"), { bordo: false }); }
+        ellisse(t, CX - 1, y + 18, 3.6, 2.8, rosa);
+        for (const l of LATI) occhio(t, CX - 1 + l * 7, y - 2, "#FF5A3A", 1);
+        return;
+      }
       for (const l of LATI) if (o.orecchie !== false) ciocca(t, [CX + l * 10, y - 8], [CX + l * 15, y - 16], [CX + l * (o.corna ? 24 : 15), y - (o.corna ? 4 : 27)], 5.5, c, { punta: 1.3 });
       else ellisse(t, CX + l * 13, y - 13, 6, 6, c);
       ellisse(t, CX, y, 18, 17, c, trama); ellisse(t, CX - 1, y + 10, 10.5, 9, k, trama); ellisse(t, CX - 1, y + 5, 4.5, 3, rampa(t, "#1C1620", "naso"));
@@ -403,7 +414,7 @@ const CREATURE: { [nome: string]: () => Tela } = {
   "Uomo Orso": () => mannaro("#5E3E28", { orecchie: false, muscoli: 100 }),
   "Uomo Cinghiale": () => mannaro("#6A5444", { zanne: true }),
   "Gnoll": () => mannaro("#9A7A4A", { muscoli: 55 }),
-  "Wererat": () => mannaro("#77706A", { orecchie: false, muscoli: 30 }),
+  "Wererat": () => mannaro("#77706A", { ratto: true, muscoli: 30 }),
   "Naga": () => serpente({ col: "#2F7A78", ventre: "#C8D8A0", busto: "elfo", chioma: "corvino" }),
   "Lamia": () => serpente({ col: "#8A6A2A", ventre: "#E2CB8C", busto: "umano", chioma: "rosso_fuoco" }),
   "Serpente Reale": () => serpente({ col: "#4A6A34", ventre: "#D8C880", cappuccio: true }),
@@ -433,7 +444,7 @@ const CREATURE: { [nome: string]: () => Tela } = {
   "Scheletro": () => scheletro(false),
   "Arciere Scheletro": () => scheletro(true),
   "Zombie": () => umanoide("umano", { ...MORTO, cicatrice_viso: "graffi" }),
-  "Ghoul": () => umanoide("yuanti", { ...MORTO, pelle: "cenere", stile: "calvo", muscoli: 15, busto: "nessuno" }),
+  "Ghoul": () => umanoide("umano", { ...MORTO, pelle: "cenere", occhi: "rossi", stile: "calvo", muscoli: 10, busto: "nessuno", cicatrice_viso: "graffi" }, { davanti: (t) => { for (const l of LATI) for (const d of [-3, 0, 3]) ciocca(t, [CX + l * 20, 84], [CX + l * 21 + d, 89], [CX + l * 20 + d * 1.5, 95], 1.7, rampa(t, "#E2D6B4", "artigli")); } }),
   "Mummia": () => umanoide("umano", { ...MORTO, stile: "calvo", busto: "tunica", busto_colore: "canapa", busto_dettagli: "lino", testa: "bandana", testa_colore: "canapa", mani: "fasce", mani_colore: "canapa", piedi: "fasce", piedi_colore: "canapa", occhi: "ambra" }),
   "Spettro": () => spettro("#7A90A8", "#C8F4FF"),
   "Ombra": () => spettro("#241C30", "#C04AFF"),
@@ -466,4 +477,12 @@ export function creaturaTela(nome: string): Tela {
 // Dice quali creature hanno un disegno proprio
 export function creatureDisegnate(): string[] {
   return Object.keys(CREATURE);
+}
+
+// Creature disegnate di lato, con la testa a sinistra
+const DI_LATO = new Set(["Lupo Grigio", "Orso Bruno", "Cinghiale", "Tigre Denti Sciabola", "Mammut", "Hellhound", "Manticora", "Grifone", "Centauro", "Squalo Bianco"]);
+
+// Dice se una creatura è disegnata di lato: in primo piano si inquadra la testa e non il dorso
+export function diLato(nome: string): boolean {
+  return DI_LATO.has(nome);
 }

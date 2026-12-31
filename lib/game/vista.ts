@@ -7,6 +7,7 @@ import { NPC, npcPng, type Figura } from "./abitanti";
 import { CASELLA_PX, GRANA, immersione, ZONA, zona, type Oggetto } from "./mondo";
 import { TERRA as TERRA_CREATURA } from "./creature";
 import { CREATURA } from "./enemy";
+import { acquatico } from "./fauna";
 import { figura, type Tipo } from "./figure";
 import { camino } from "./edifici";
 import { colore } from "./natura";
@@ -20,6 +21,7 @@ const ZONA_PX = ZONA * CASELLA_PX;
 const TELA_EROE = 240, PIEDI_EROE = 214; // tela su cui viene disegnato l'eroe e altezza dei suoi piedi
 const TEMPO_SUOLO = 5, TEMPO_AVVIO = 24; // millisecondi per fotogramma dedicati a preparare il suolo
 const PARTICELLE = 34;
+const POSTI_CREATURE = 14, CREATURA_W = 136, CREATURA_H = 125; // lo stesso per nemici e animali
 const POSTI_NPC = 16, NPC_W = 84, NPC_H = 120; // NPC tenuti insieme sul foglio e misure di ognuno: quando finiscono si riusa il più vecchio
 
 // Quanto ogni pianta si piega al vento e quanto frusciano le foglie, in pixel; ciò che manca sta fermo
@@ -157,13 +159,14 @@ export function creaVista(canvas: HTMLCanvasElement) {
   const nemici: { [tipo: string]: { dove: Posto; ax: number; ay: number } | undefined } = {}, chiesti = new Set<string>();
   // I posti degli NPC si riservano subito, così non mancano quando il foglio si riempie
   const postiNpc = Array.from({ length: POSTI_NPC }, () => ({ dove: p.spazio(NPC_W, NPC_H), tipo: "" }));
+  const postiCreature = Array.from({ length: POSTI_CREATURE }, () => ({ dove: p.spazio(CREATURA_W, CREATURA_H), tipo: "" }));
 
-  // Dà un posto sul foglio a un NPC, togliendo quello comparso da più tempo
-  const postoNpc = (tipo: string): Posto => {
-    const posto = postiNpc.shift()!;
+  // Dà un posto sul foglio a un NPC o a una creatura, togliendo quello comparso da più tempo
+  const riusaPosto = (posti: typeof postiNpc, tipo: string): Posto => {
+    const posto = posti.shift()!;
     delete nemici[posto.tipo];
     chiesti.delete(posto.tipo);
-    postiNpc.push({ dove: posto.dove, tipo });
+    posti.push({ dove: posto.dove, tipo });
     return posto.dove;
   };
 
@@ -178,9 +181,9 @@ export function creaVista(canvas: HTMLCanvasElement) {
       tela.width = w; tela.height = h;
       const ctx = tela.getContext("2d")!;
       ctx.fillStyle = "rgba(13,15,28,0.4)";
-      ctx.beginPath(); ctx.ellipse(w / 2, h - 13, 25, 9, 0, 0, Math.PI * 2); ctx.fill();
+      if (!acquatico(tipo)) { ctx.beginPath(); ctx.ellipse(w / 2, h - 13, 25, 9, 0, 0, Math.PI * 2); ctx.fill(); }
       ctx.drawImage(foto, Math.round((w - foto.width) / 2), 1);
-      const dove = tipo.startsWith(NPC) ? postoNpc(tipo) : p.spazio(w, h);
+      const dove = tipo.startsWith(NPC) ? riusaPosto(postiNpc, tipo) : creatura ? riusaPosto(postiCreature, tipo) : p.spazio(w, h);
       p.copia(dove, tela);
       nemici[tipo] = { dove, ax: Math.round(w / 2), ay: h - 10 };
     };
