@@ -63,6 +63,11 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
   }, [dati]);
 
+  // Dove si trova il giocatore, se cade nel riquadro di questa regione
+  const qui = doveSiTrova(personaggioAttivo);
+  const nelRiquadro = !!qui && qui.x >= dati.x && qui.y >= dati.y && qui.x <= dati.x + dati.lato && qui.y <= dati.y + dati.lato;
+  const partenzaVista = qui && regioneAlPunto(qui.x, qui.y)?.nome === regione ? qui : centro; // la vista si apre sul giocatore, se è in questa regione
+
   const arrivato = useRef(false);
   const zoom = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -86,12 +91,12 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
     return x > -200 && y > -200 && x < area.w + 200 && y < area.h + 200;
   }
 
-  // Appena l'area è misurata, o cambia ruotando, rimette la vista sul punto scelto o sul centro
+  // Appena l'area è misurata, o cambia ruotando, rimette la vista sul punto scelto, sul giocatore o sul centro
   useEffect(() => {
     if (!area.w) return;
-    vaiA(scelto ?? punto ?? centro, zoom.value, false);
+    vaiA(scelto ?? punto ?? partenzaVista, zoom.value, false);
     // Solo all'arrivo: continua a scendere mentre le nuvole si aprono
-    if (!arrivato.current) { arrivato.current = true; vaiA(centro, ZOOM_ARRIVO, true, 1500); }
+    if (!arrivato.current) { arrivato.current = true; vaiA(partenzaVista, ZOOM_ARRIVO, true, 1500); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [area.w, area.h]);
 
@@ -167,7 +172,6 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
   }
 
   const [partenza, setPartenza] = useState<Meta | null>(null); // viaggio da confermare
-  const qui = doveSiTrova(personaggioAttivo);
 
   // Dopo la conferma paga il viaggio, cade tra le nuvole e ricompare nel luogo scelto
   function teletrasporta(m: Meta) {
@@ -200,6 +204,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
               {luoghi.filter(siVede).map((i) => (
                 <Segno key={`${i.nome} ${i.x}`} luogo={i} da={i.tipo === "Città" ? daCitta : daVillaggi} visitato={!!visitato(i)} x={(i.x - dati.x) * k} y={(i.y - dati.y) * k} zoom={zoom} attivo={scelto === i} />
               ))}
+              {nelRiquadro && <Giocatore x={(qui.x - dati.x) * k} y={(qui.y - dati.y) * k} zoom={zoom} />}
               {/* Punto appena toccato e meta impostata */}
               {punto && <Animated.View pointerEvents="none" style={[s.spillo, { left: (punto.x - dati.x) * k - 13, top: (punto.y - dati.y) * k - 24 }, stileSpillo]}><Ionicons name="location" size={26} color={P.TEXT} style={s.ombra} /></Animated.View>}
               {bandiera && <Animated.View pointerEvents="none" style={[s.spillo, { left: (bandiera.x - dati.x) * k - 13, top: (bandiera.y - dati.y) * k - 24 }, stileSpillo]}><Ionicons name="flag" size={24} color={P.GOLD_LT} style={s.ombra} /></Animated.View>}
@@ -264,6 +269,16 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
   );
 }
 
+// Puntino blu del giocatore: resta della stessa grandezza a ogni zoom
+function Giocatore({ x, y, zoom }: { x: number; y: number; zoom: SharedValue<number> }) {
+  const stile = useAnimatedStyle(() => ({ transform: [{ scale: 1 / zoom.value }] }));
+  return (
+    <Animated.View pointerEvents="none" testID="giocatore" accessibilityLabel="La tua posizione" style={[s.giocatore, { left: x - 16, top: y - 16 }, stile]}>
+      <View style={s.giocatorePunto} />
+    </Animated.View>
+  );
+}
+
 // Nome di una tribù: si legge da lontano e svanisce avvicinandosi ai villaggi
 function NomeTribu({ tribu, x, y, zoom }: { tribu: Tribu; x: number; y: number; zoom: SharedValue<number> }) {
   const stile = useAnimatedStyle(() => ({
@@ -299,6 +314,8 @@ function Segno({ luogo, x, y, zoom, attivo, da, visitato }: { luogo: Insediament
 }
 
 const s = StyleSheet.create({
+  giocatore:      { position: "absolute", width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(30,136,255,0.32)" },
+  giocatorePunto: { width: 16, height: 16, borderRadius: 8, backgroundColor: "#1E88FF", borderWidth: 2.5, borderColor: "#FFFFFF" },
   spillo: { position: "absolute", width: 26, height: 26, alignItems: "center", justifyContent: "flex-end" },
   ombra: { textShadowColor: "#000", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   area:        { flex: 1, overflow: "hidden", backgroundColor: "#16304A" },
