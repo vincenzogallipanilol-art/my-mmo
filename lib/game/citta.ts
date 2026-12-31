@@ -4,6 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { CASE, TIPI_CASA, type Casa } from "../data/Case";
+import { SEDI_PER_GRANDEZZA, type SedeCitta } from "../data/attivita";
 import { MESTIERI_INSEGNE } from "./edifici";
 import type { Tipo } from "./figure";
 import { caso, macchie } from "./natura";
@@ -13,13 +14,17 @@ import { stileDi } from "./stili";
 // Cosa sta in piedi in città: c e r sono la casella in basso a sinistra, largo e fondo le caselle occupate
 export type Edificio = { tipo: Tipo; variante: number; c: number; r: number; largo: number; fondo: number; casa?: string; nome?: string }; // casa e nome: solo per gli edifici del pannello admin
 export type Posto = { x: number; y: number };
+// Un edificio in cui si va a fare qualcosa; "porta" è il punto davanti all'ingresso
+export type Sede = { attivita: SedeCitta; c: number; r: number; largo: number; fondo: number; porta: Posto };
 // porte: dove montano di guardia i soldati; banchi: dove stanno i mercanti
-export type Citta = { edifici: Edificio[]; occupate: Map<number, number>; stile: number; porte: Posto[]; banchi: Posto[]; vie: Uint8Array };
+export type Citta = { edifici: Edificio[]; occupate: Map<number, number>; stile: number; porte: Posto[]; banchi: Posto[]; sedi: Sede[]; vie: Uint8Array };
 
 const RAGGI_CASE = [11, 16, 23];      // caselle dal centro fino alle ultime case: villaggio, città, capitale
 const QUANTE_CASE = [10, 26, 54];
 const BOTTEGHE = [1, 4, 8];           // case con l'insegna
 const LATO = 60;                      // lato della griglia su cui si progetta un insediamento
+const MISURE_SEDI: Record<SedeCitta, [number, number]> = { fucina: [7, 2], banca: [5, 2], gilda: [6, 2], arena: [9, 4], bacheca: [2, 1] }; // caselle occupate: larghezza e profondità
+const DAVANTI_ALLA_SEDE = 3;          // caselle sgombre davanti a ogni ingresso
 const MURA = 1, CITTADELLA = 2, TEMPIO = 8, MERCATO = 16;
 
 // Quanto un punto è dentro l'abitato: positivo tra le case, negativo fuori
@@ -30,7 +35,7 @@ export function nellAbitato(e: Insediamento | null, x: number, y: number): numbe
 // Progetta un insediamento
 function progetta(e: Insediamento): Citta {
   const a = caso(e.x * 31 + e.y * 17), stile = stileDi(e), R = RAGGI_CASE[e.grandezza], C0 = e.x - LATO / 2, R0 = e.y - LATO / 2;
-  const porte: Posto[] = [], banchi: Posto[] = [], laguna = acquaDi(e) === 1; // nella laguna si costruisce sull'acqua, a filo delle passerelle
+  const porte: Posto[] = [], banchi: Posto[] = [], sedi: Sede[] = [], laguna = acquaDi(e) === 1; // nella laguna si costruisce sull'acqua, a filo delle passerelle
   const edifici: Edificio[] = [], occupate = new Map<number, number>(), vie = new Uint8Array(LATO * LATO); // vie: 0 libera, 1 strada o piazza, 2 non costruibile
   for (let r = 0; r < LATO; r++) for (let c = 0; c < LATO; c++) {
     const x = C0 + c + 0.5, y = R0 + r + 0.5;
@@ -110,6 +115,52 @@ function progetta(e: Insediamento): Citta {
   // Gonfaloni della regione ai lati degli ingressi della piazza
   if (e.grandezza) for (const c of [-3, 2]) for (const r of [-piazza - 1, piazza]) if (!occupate.has((M + r) * LATO + M + c)) metti("gonfalone", stile, M + c, M + r, 1, 1, 4);
 
+  // Mette una sede e ricorda dov'è il suo ingresso
+  const apri = (attivita: SedeCitta, c: number, r: number) => {
+    const [largo, fondo] = MISURE_SEDI[attivita];
+    metti(attivita, stile, c, r, largo, fondo);
+    sedi.push({ attivita, c: C0 + c, r: R0 + r, largo, fondo, porta: { x: C0 + c + largo / 2, y: R0 + r + 1.5 } });
+  };
+
+  // Trova alla sede il posto libero più vicino a un punto, con l'ingresso sgombro e raggiungibile
+  const cercaSede = (attivita: SedeCitta, x: number, y: number) => {
+    const [largo, fondo] = MISURE_SEDI[attivita], centro = largo >> 1;
+    let meglio: [number, number] | null = null, d = R * 1.6;
+    for (let r = 6; r < LATO - 6; r++) for (let c = 4; c < LATO - largo - 4; c++) {
+      const q = Math.hypot(c + largo / 2 - x, (r - y) * 1.1);
+      if (q >= d || !libero(c, r, largo, fondo, 1) || !sgombra(c, r + 1, largo, DAVANTI_ALLA_SEDE) || !sgombra(c, r - fondo - 3, largo, 4)) continue;
+      // Nella laguna l'ingresso deve dare su una passerella, altrove su terra asciutta
+      if ([0, 1].some((k) => (laguna ? k === 0 && vie[(r + 1) * LATO + c + centro] !== 1 : vie[(r + 1 + k) * LATO + c + centro] === 2))) continue;
+      if (conMura && Math.max(Math.abs(c - M), Math.abs(c + largo - M), Math.abs(r - M), Math.abs(r - fondo - M)) > R) continue; // dentro le mura
+      d = q; meglio = [c, r];
+    }
+    if (meglio) apri(attivita, ...meglio);
+  };
+
+  // Trova un angolo libero della piazza per la bacheca, fuori dalle vie che la attraversano
+  const cercaBacheca = () => {
+    // Dove le strade riempiono la piazza ci si accontenta di un posto più stretto
+    for (const [discosto, bordo] of [[2.5, -0.6], [1.5, -1.6], [1.5, -3]]) {
+      let meglio: [number, number] | null = null, d = Infinity;
+      for (let r = M - piazza - 2; r <= M + piazza + 2; r++) for (let c = M - piazza - 3; c <= M + piazza + 2; c++) {
+        const q = Math.hypot(c + 1 - (M - lato * piazza * 0.75), r - (M + piazza * 0.55));
+        if (q >= d || Math.abs(c + 1 - M) < discosto || nellaPiazza(e, C0 + c + 1, R0 + r + 0.5) < bordo || vie[r * LATO + c] === 2 || vie[r * LATO + c + 1] === 2) continue;
+        let vuoto = true;
+        for (let j = r - 1; j <= r + 2; j++) for (let i = c - 1; i <= c + 2; i++) if (occupate.has(j * LATO + i)) vuoto = false;
+        if (vuoto) { d = q; meglio = [c, r]; }
+      }
+      if (meglio) return apri("bacheca", ...meglio);
+    }
+  };
+
+  // Edifici delle attività: i più grandi per primi, così trovano posto
+  const presenti = new Set(SEDI_PER_GRANDEZZA[e.grandezza]);
+  if (presenti.has("arena")) cercaSede("arena", M + lato * (piazza + 7), M + piazza + 7);
+  if (presenti.has("gilda")) cercaSede("gilda", M - lato * (piazza + 5), M + piazza + 5);
+  if (presenti.has("banca")) cercaSede("banca", M - lato * (piazza + 5), M + 1);
+  if (presenti.has("fucina")) cercaSede("fucina", M + lato * (piazza + 5), M + 2);
+  cercaBacheca();
+
   // Case: si riempie dal centro verso fuori, lasciando davanti e dietro lo spazio per passare
   const posti: { c: number; r: number; d: number }[] = [];
   for (let r = M - R; r <= M + R; r++) for (let c = M - R; c < M + R - 3; c++) {
@@ -137,7 +188,7 @@ function progetta(e: Insediamento): Citta {
     const bordo = Math.max(stradaQui(x, y).d, nelSentiero(e, x, y));
     if (bordo > -1.4 && libero(c, r, 1, 1, 0) && a() < (laguna ? 0.16 : 0.55)) d > R - 3 ? metti("arredo", 4, c, r, 1, 1, 4) : metti("lampione", stile, c, r, 1, 1, 4);
   }
-  const pianta: Citta = { edifici, occupate, stile, porte, banchi, vie };
+  const pianta: Citta = { edifici, occupate, stile, porte, banchi, sedi, vie };
   for (const k of CASE) if (insediamentoVicino(k.c + larga(k) / 2, k.r) === e) posa(e, pianta, k);
   return pianta;
 }
@@ -173,6 +224,8 @@ export function impedimento(e: Insediamento, pianta: Citta, k: Casa): string | n
     if (via === 2 && (r <= k.r || profondita(c + 0.5, r + 0.5) > 0)) return "Qui il terreno non regge un edificio.";
   }
   const urto = pianta.edifici.find((q) => q.casa !== k.id && (q.casa || !CEDONO.has(q.tipo)) && siToccano(k.c, k.r + 1, largo, 3, q, q.tipo === "casa" ? 1 : 0));
+  // Davanti alle sedi (fucina, banca, bacheca...) restano libere due file, per non murarne l'ingresso
+  if (!urto && pianta.sedi.some((q) => k.c < q.c + q.largo && q.c < k.c + largo && k.r + 1 > q.r - q.fondo && k.r - 1 <= q.r + 2)) return "Qui si chiude l'ingresso di un edificio della città.";
   if (!urto) return null;
   return urto.casa ? `Troppo vicino a ${urto.nome || "un'altra casa"}.` : "Qui c'è già un edificio importante della città.";
 }

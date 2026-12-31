@@ -96,11 +96,11 @@ function Scheda({ p, chiudi }: { p: Personaggio; chiudi: () => void }) {
 }
 
 const s = StyleSheet.create({
-  segno:     { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 56, marginBottom: norm(12), paddingHorizontal: norm(12), paddingVertical: norm(8), borderRadius: norm(8), backgroundColor: P.PANEL, borderWidth: 1, borderColor: "rgba(201,168,76,0.4)" },
+  segno:     { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 56, paddingHorizontal: norm(12), paddingVertical: norm(8), borderRadius: norm(8), backgroundColor: "#14121C", borderWidth: 2, borderColor: P.GOLD },
   simbolo:   { fontSize: norm(21), lineHeight: norm(27) },
   scritte:   { flex: 1 },
-  abilita:   { color: P.TEXT, fontSize: norm(12), fontWeight: "700" },
-  sotto:     { color: "#D3CCBC", fontSize: norm(10.5), marginTop: 1 },
+  abilita:   { color: P.TEXT, fontSize: norm(13.5), fontWeight: "800" },
+  sotto:     { color: "#BDB6A8", fontSize: norm(12), marginTop: 1 },
   velo:      { flex: 1, backgroundColor: "rgba(0,0,0,0.8)", justifyContent: "center", padding: 14 },
   finestra:  { width: "100%", backgroundColor: P.PANEL, borderWidth: 1, borderColor: P.GOLD, borderRadius: 10, padding: 16, gap: 12 },
   testa:     { flexDirection: "row", alignItems: "baseline", gap: 10 },

@@ -3,6 +3,7 @@
 // Mentre l'eroe è dentro prende il posto del mondo di superficie; la stessa galleria è sempre uguale
 // ─────────────────────────────────────────────────────────────
 
+import { NOMI_RACCOLTA } from "../data/attivita";
 import { nelDiario, segnaNelDiario } from "./diario";
 import type { Tipo } from "./figure";
 import { CASELLA_PX, ZONA, type Oggetto, type Zona } from "./mondo";
@@ -24,6 +25,7 @@ export type Sotterraneo = {
   luci: Punto[];                           // torce, in pixel disegnati
   uscite: [Scoperta, Scoperta];            // ovest ed est
   casse: Scoperta[];                       // l'ultima è quella del guardiano
+  vene: Scoperta[];                        // cristalli da raccogliere
   abitatori: Abitatore[];
   esplorate: Uint8Array;                   // caselle già viste, per il radar
   da: 0 | 1;                               // uscita da cui si è entrati
@@ -170,9 +172,20 @@ function costruisci(q: Scoperta, livello: number): Sotterraneo {
   for (const s of [uno, due, due, tre]) ospita(s, comuni[Math.floor(a() * comuni.length)]);
   ospita(forziere, capi[0], true);
 
+  // Una vena di cristalli contro la parete di una stanza, dove non c'è altro
+  const vene: Scoperta[] = [];
+  for (const s of [due, uno, tre]) for (let c = s.x + 1; c < s.x + s.w - 2 && !vene.length; c++) {
+    const r = sottoParete(s, c), posto = [r * LARGO + c, r * LARGO + c + 1];
+    if (r !== sottoParete(s, c + 1) || posto.some((n) => !suolo[n] || vietate[n] || caselle[n]) || [-1, 0, 1, 2].some((i) => occupate.has(r * LARGO + c + i) || occupate.has((r + 1) * LARGO + c + i)) || abitatori.some((q) => Math.hypot(q.x - c0 - c, q.y - r0 - r) < 2)) continue;
+    for (const n of posto) caselle[n] = 4;
+    metti("raccolta", 2, c + 1, r + 0.85);
+    luci.push({ x: (c0 + c + 1) * CASELLA_PX, y: (r0 + r + 0.6) * CASELLA_PX });
+    vene.push({ ...tocca(`${q.id}:vena`, "attivita", NOMI_RACCOLTA.galleria, c0 + c, r0 + r, 0), x: c0 + c + 1, largo: 2, attivita: "raccolta", luogo: "galleria" });
+  }
+
   const da = daOvest ? 0 : 1, arrivo = bocche[1 - da];
   const verso = INSEDIAMENTI.reduce((p, e) => (Math.hypot(e.x - arrivo.x, e.y - arrivo.y) < Math.hypot(p.x - arrivo.x, p.y - arrivo.y) ? e : p)).nome;
-  return { id: q.id, nome: q.nome, tema, c0, r0, suolo, caselle, fissi, luci, uscite, casse, abitatori, esplorate: new Uint8Array(LARGO * ALTO), da, bocche, verso };
+  return { id: q.id, nome: q.nome, tema, c0, r0, suolo, caselle, fissi, luci, uscite, casse, vene, abitatori, esplorate: new Uint8Array(LARGO * ALTO), da, bocche, verso };
 }
 
 // ── Uso ───────────────────────────────────────────────────────

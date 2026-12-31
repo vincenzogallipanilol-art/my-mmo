@@ -3,7 +3,8 @@ import { CREATURA, Enemy } from './enemy';
 import { abitantiVicino, type Abitante } from './abitanti';
 import { abitanteDellaTana, acquatico } from './fauna';
 import { casella, passoInAcqua, passoInSalita, passoInStrada, TILE_SIZE, zona, ZONA, type Tana } from './mondo';
-import { attiva, giaFatta, scoperteTra, type Scoperta } from './scoperte';
+import { raccolteTra } from './raccolta';
+import { attiva, giaFatta, scoperteTra, sediTra, type Scoperta } from './scoperte';
 import { entraNelSotterraneo, lasciaSotterraneo, segnaVinto, sotterraneo, vinto, type Abitatore } from './sotterraneo';
 import { cittadiniVicino } from './cittadini';
 import { davantiACasa, fai } from './routine';
@@ -127,10 +128,10 @@ export class GameEngine {
     return scelto;
   }
 
-  // Trova la scoperta più vicina con cui si può fare qualcosa: casse, rovine, carovane, gallerie...
+  // Trova la scoperta più vicina con cui si può fare qualcosa: casse, rovine, carovane, gallerie, edifici, punti di raccolta...
   scopertaVicina(): Scoperta | null {
     const x = this.player.x / TILE_SIZE, y = this.player.y / TILE_SIZE;
-    const sotto = sotterraneo(), qui = sotto ? [...sotto.uscite, ...sotto.casse.filter((s) => !giaFatta(s))] : scoperteTra(x - 5, y - 5, x + 5, y + 5);
+    const sotto = sotterraneo(), qui = sotto ? [...sotto.uscite, ...sotto.vene, ...sotto.casse.filter((s) => !giaFatta(s))] : [scoperteTra, sediTra, raccolteTra].flatMap((elenca) => elenca(x - 5, y - 5, x + 5, y + 5));
     let scelta: Scoperta | null = null, minima = A_SCOPERTA / TILE_SIZE;
     for (const s of qui) {
       // La distanza si misura dal bordo delle caselle occupate

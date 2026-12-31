@@ -35,7 +35,7 @@ const MOSSO: { [t in Tipo]?: [number, number] } = {
   torcia: [0, 1.1], albero: [5, 0.8], cespuglio: [2.2, 0.7], felce: [3, 0.5], erba: [5, 0], fiori: [3, 0], canne: [6, 0],
 };
 // Chi è alto e può nascondere l'eroe: quando lo copre diventa trasparente
-const ALTI = new Set<Tipo>(["albero", "casa", "torre", "mura", "castello", "tempio", "bancarella", "rovina", "galleria", "carro", "rifugio", "monumento", "pilastro", "puntello"]);
+const ALTI = new Set<Tipo>(["albero", "casa", "torre", "mura", "castello", "tempio", "bancarella", "rovina", "galleria", "carro", "rifugio", "monumento", "fucina", "banca", "gilda", "arena", "pilastro", "puntello"]);
 const ATTORNO_PONTE = 40 * CASELLA_PX;     // suolo da ridisegnare quando un ponte viene riparato
 const MARGINE = 300, MARGINE_SOTTO = 660;  // quanto sporgono le figure più grandi, in pixel disegnati
 const SOPRA = 34;                          // di quanto viene avanti, nell'ordine di disegno, chi è sollevato da terra

@@ -17,6 +17,7 @@ import { ConfermaViaggio } from "@/components/UI/ConfermaViaggio";
 import { calcolaViaggio, doveSiTrova } from "@/lib/logic/viaggio";
 import { getLuogoById } from "@/lib/data/Mappa";
 import { MAPPA_IMG, STEMMI, luoghiVisibili, regioneAlPunto, regionePerNome } from "@/lib/data/alyseum";
+import { SediDelLuogo } from "@/components/UI/SediDelLuogo";
 import { Insediamento, Sottomappa as Dati, sottomappaDi, Tribu } from "@/lib/data/sottomappe";
 
 const ZOOM_ARRIVO = 1.25; // zoom a cui si ferma la caduta tra le nuvole
@@ -251,6 +252,7 @@ function Esplora({ regione, dati }: { regione: string; dati: Dati }) {
             <Text style={s.nome}>{scelto.nome}</Text>
             <Text style={s.tipo}>{scelto.tipo}, {scelto.tribu ? `tribù ${scelto.tribu}` : regione}</Text>
             {tribu && <Text style={s.descr}>{tribu.descrizione}</Text>}
+            <SediDelLuogo nome={scelto.nome} x={scelto.x} y={scelto.y} />
             {meta
               ? <Pressable style={({ pressed }) => [s.teletrasporto, pressed && { opacity: 0.8 }]} onPress={() => setPartenza(meta)} accessibilityRole="button">
                   <Ionicons name="sparkles" size={18} color="#1A1205" />
