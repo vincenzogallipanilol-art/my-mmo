@@ -227,6 +227,22 @@ export function casella(c: number, r: number): number {
   return zona(zc, zr).caselle[(r - zr * ZONA) * ZONA + c - zc * ZONA];
 }
 
+// ── Acqua bassa ───────────────────────────────────────────────
+
+const PIENA = 0.15;                             // profondità a cui l'acqua bassa arriva al ginocchio
+const FRENO = 0.45;                             // quanta velocità toglie l'acqua bassa
+
+// Quanto si è immersi in un punto (in caselle): 0 all'asciutto e sui ponti, 1 fino al ginocchio
+export function immersione(x: number, y: number): number {
+  const p = profondita(x, y);
+  return p <= 0 || stradaQui(x, y).d > 0 ? 0 : Math.min(1, p / PIENA);
+}
+
+// Quanta velocità resta in un punto (in caselle): 1 all'asciutto e sui ponti, poco più di metà nell'acqua
+export function passoInAcqua(x: number, y: number): number {
+  return 1 - FRENO * Math.min(1, immersione(x, y) * 2);
+}
+
 // ── Luoghi ────────────────────────────────────────────────────
 
 const RAGGIO_SPECIALE = 7;                      // unità Azgaar attorno a dungeon, monti e foreste

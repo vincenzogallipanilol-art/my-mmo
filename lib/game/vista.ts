@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { NPC, npcPng, type Figura } from "./abitanti";
-import { casella, CASELLA_PX, GRANA, ZONA, zona, type Oggetto } from "./mondo";
+import { CASELLA_PX, GRANA, immersione, ZONA, zona, type Oggetto } from "./mondo";
 import { TERRA as TERRA_CREATURA } from "./creature";
 import { CREATURA } from "./enemy";
 import { figura, type Tipo } from "./figure";
@@ -34,6 +34,10 @@ const SPOGLIO = 8; // variante dell'albero senza foglie: si piega poco e non fru
 
 const DURATA_SCIA = 1.3, PASSO_SCIA = 11; // secondi di vita di ogni pezzo della scia e pixel percorsi tra uno e l'altro
 const ALTEZZA_SEGNALE = 132;               // quanto sta in alto il segnale sopra la meta, in pixel disegnati
+
+const DURATA_ONDA = 1.5, PASSO_ONDA = 34, ATTESA_ONDA = 1.3; // vita di un cerchio nell'acqua in secondi, pixel tra uno e l'altro, secondi tra due cerchi da fermo
+const CERCHI = [8, 13, 18, 23, 28, 33, 38];                  // raggi dei cerchi nell'acqua, in pixel disegnati
+const DURATA_GOCCIA = 0.45;                                  // secondi di volo degli schizzi
 
 type Aria = { velo: number[]; particella: "foglia" | "secca" | "sabbia" | "neve" | "polline"; quante: number };
 const BOSCO: Aria = { velo: [0.5, 0.64, 0.6], particella: "foglia", quante: 0.5 }, DESERTO: Aria = { velo: [0.86, 0.58, 0.4], particella: "sabbia", quante: 1 };
@@ -115,6 +119,40 @@ export function creaVista(canvas: HTMLCanvasElement) {
     ultimoPezzo = { x: X, y: Y };
   };
 
+  // Cerchi che si allargano nell'acqua e schizzi alzati dai passi, in pixel disegnati
+  const cerchi = CERCHI.map((raggio) => {
+    const w = raggio + 2, h = Math.ceil(raggio * 0.45) + 2, righe: string[][] = Array.from({ length: h }, () => Array(w).fill(""));
+    for (let i = 0; i < 120; i++) {
+      const a = (i / 120) * Math.PI * 2;
+      if (Math.sin(a * 5 + raggio) > 0.72) continue; // il cerchio è un po' spezzato
+      righe[Math.round((h - 1) / 2 + Math.sin(a) * (h / 2 - 1))][Math.round((w - 1) / 2 + Math.cos(a) * (raggio / 2))] = Math.sin(a) < 0 ? "#d8efe6" : "#8dc3c6";
+    }
+    return piccolo(righe);
+  });
+  const goccia = piccolo([["#ecf9f4"], ["#8dc3c6"]]);
+  let onde: { x: number; y: number; nato: number; forza: number }[] = [], gocce: { x: number; y: number; vx: number; vy: number; su: number; nato: number }[] = [];
+  let ultimaOnda = { x: 0, y: 0, t: 0 }, piede = 1, acqua = 0, oraAcqua = 0;
+
+  // Segue l'eroe nell'acqua bassa: quanto è immerso, i cerchi che lascia e gli schizzi a ogni passo
+  const seguiAcqua = (X: number, Y: number, t: number) => {
+    const quanto = immersione(X / CASELLA_PX, Y / CASELLA_PX);
+    acqua += (quanto - acqua) * (1 - Math.exp(-Math.max(0, Math.min(0.1, t - oraAcqua)) * 9));
+    oraAcqua = t;
+    onde = onde.filter((q) => t >= q.nato && t - q.nato < DURATA_ONDA);
+    gocce = gocce.filter((q) => t >= q.nato && t - q.nato < DURATA_GOCCIA);
+    const strada = Math.hypot(X - ultimaOnda.x, Y - ultimaOnda.y), fermo = strada < 3;
+    if (quanto < 0.12 || (fermo ? t - ultimaOnda.t < ATTESA_ONDA : strada < PASSO_ONDA)) return;
+    const dx = (X - ultimaOnda.x) / (strada || 1), dy = (Y - ultimaOnda.y) / (strada || 1);
+    ultimaOnda = { x: X, y: Y, t };
+    // I cerchi non salgono sulla riva né sui ponti
+    const largo = CERCHI[CERCHI.length - 1] / CASELLA_PX, x = X / CASELLA_PX, y = Y / CASELLA_PX;
+    const spazio = [[largo, 0], [-largo, 0], [0, largo * 0.45], [0, -largo * 0.45]].every(([a, b]) => immersione(x + a, y + b) > 0);
+    onde.push({ x: X, y: Y, nato: t, forza: spazio ? (fermo ? 0.5 : 0.9) : 0 });
+    if (fermo || strada > PASSO_ONDA * 4) return;
+    piede = -piede;
+    for (let i = 0; i < 5; i++) gocce.push({ x: X - dy * piede * 9 + dx * 8, y: Y + dx * piede * 4 + dy * 5, vx: dx * 45 + (Math.random() - 0.5) * 80, vy: dy * 25 + (Math.random() - 0.5) * 24, su: 55 + Math.random() * 65, nato: t });
+  };
+
   // Nemici e NPC: l'immagine arriva poco dopo, con la sua ombra già sotto i piedi
   const nemici: { [tipo: string]: { dove: Posto; ax: number; ay: number } | undefined } = {}, chiesti = new Set<string>();
   // I posti degli NPC si riservano subito, così non mancano quando il foglio si riempie
@@ -174,8 +212,8 @@ export function creaVista(canvas: HTMLCanvasElement) {
 
   let velo = [0, 0, 0];
 
-  // Disegna un fotogramma; eroe è il punto dei suoi piedi in unità del mondo, disegnaEroe lo dipinge sulla tela; senza, l'eroe non compare
-  function disegna(ora: number, eroe: Eroe, enemies: Figura[], disegnaEroe: ((ctx: CanvasRenderingContext2D, x: number, piedi: number) => void) | null, aggiunte: Aggiunte = {}) {
+  // Disegna un fotogramma; eroe è il punto dei suoi piedi in unità del mondo, disegnaEroe lo dipinge sulla tela sapendo quanto è immerso; senza, l'eroe non compare
+  function disegna(ora: number, eroe: Eroe, enemies: Figura[], disegnaEroe: ((ctx: CanvasRenderingContext2D, x: number, piedi: number, acqua: number) => void) | null, aggiunte: Aggiunte = {}) {
     const densita = window.devicePixelRatio || 1, w = Math.round(canvas.clientWidth * densita), h = Math.round(canvas.clientHeight * densita);
     if (!w || !h) return;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -217,6 +255,12 @@ export function creaVista(canvas: HTMLCanvasElement) {
     seguiScia(aggiunte.scia, X, Y, t);
     const inPiedi: { y: number; o?: Oggetto; e?: Figura; q?: (typeof scia)[number]; meta?: Eroe }[] = disegnaEroe ? [{ y: Y }] : [];
     if (disegnaEroe) for (const q of scia) inPiedi.push({ y: q.y - 1, q });
+    // I cerchi stanno sul pelo dell'acqua, sotto a tutto ciò che è in piedi
+    seguiAcqua(X, Y, t);
+    if (disegnaEroe) for (const q of onde) {
+      const k = (t - q.nato) / DURATA_ONDA, dove = cerchi[Math.min(cerchi.length - 1, Math.floor(k * cerchi.length))];
+      if (q.forza) p.figura(dove, q.x, q.y, dove.w / 2, dove.h / 2, q.forza * (1 - k));
+    }
     if (aggiunte.segnale) inPiedi.push({ y: Infinity, meta: aggiunte.segnale }); // sempre davanti a tutto
     const su = Y - v.alto - 20, giu = Y + v.basso + MARGINE_SOTTO;
     for (let r = Math.floor(su / ZONA_PX); r <= Math.floor(giu / ZONA_PX); r++) for (let c = Math.floor((X - v.lato - MARGINE) / ZONA_PX); c <= Math.floor((X + v.lato + MARGINE) / ZONA_PX); c++) {
@@ -255,12 +299,13 @@ export function creaVista(canvas: HTMLCanvasElement) {
         p.figura(n.dove, e.x * GRANA, y, n.ax, n.ay, 1, e.strada ? Math.sin(e.strada / 5) * 2.5 : Math.sin(t * 1.4 + e.tana.x) * 0.8, 0, e.sinistra);
       } else if (disegnaEroe) {
         ctxEroe.clearRect(0, 0, TELA_EROE, TELA_EROE);
-        disegnaEroe(ctxEroe, TELA_EROE / 2, PIEDI_EROE);
-        // Nell'acqua bassa i piedi restano sotto la superficie
-        const bagnato = casella(Math.floor(X / CASELLA_PX), Math.floor(Y / CASELLA_PX)) === 2 ? 9 : 0;
-        if (bagnato) ctxEroe.clearRect(0, PIEDI_EROE - bagnato, TELA_EROE, TELA_EROE);
+        disegnaEroe(ctxEroe, TELA_EROE / 2, PIEDI_EROE, acqua);
         p.copia(postoEroe, telaEroe);
-        p.figura(postoEroe, X, Y, TELA_EROE / 2, PIEDI_EROE - bagnato);
+        p.figura(postoEroe, X, Y, TELA_EROE / 2, PIEDI_EROE);
+        for (const g of gocce) {
+          const s = t - g.nato;
+          p.figura(goccia, g.x + g.vx * s, g.y + g.vy * s, goccia.w / 2, goccia.h, 0.9 * (1 - s / DURATA_GOCCIA), 0, 0, false, Math.max(0, g.su * s - 240 * s * s));
+        }
       }
     }
 
