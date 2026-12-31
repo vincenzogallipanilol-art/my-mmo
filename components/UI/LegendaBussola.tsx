@@ -8,7 +8,7 @@ import { FinestraScorrevole } from "@/components/UI/Adattivi";
 import { STEMMI } from "@/lib/data/alyseum";
 import { ICONE_LUOGHI, type TipoLuogo } from "@/lib/data/iconeMappa";
 
-const NOMI_LUOGHI: [TipoLuogo, string][] = [["citta", "Città"], ["villaggio", "Villaggio"], ["speciale", "Luogo speciale o dungeon"], ["ignoto", "Luogo in cui non sei ancora entrato"], ["scoperta", "Qualcosa da scoprire"], ["carovana", "Carovana: ti porta in un'altra città"], ["passo", "Passo di montagna: la via tra le vette"], ["rifugio", "Rifugio: ci si riposa una volta al giorno"], ["quest", "Dove porta la tua missione"]];
+const NOMI_LUOGHI: [TipoLuogo, string][] = [["citta", "Città"], ["villaggio", "Villaggio"], ["speciale", "Luogo speciale o dungeon"], ["ignoto", "Luogo in cui non sei ancora entrato"], ["scoperta", "Qualcosa da scoprire"], ["carovana", "Carovana: ti porta in un'altra città"], ["passo", "Passo di montagna: la via tra le vette"], ["galleria", "Galleria: un dungeon breve che accorcia la strada"], ["rifugio", "Rifugio: ci si riposa una volta al giorno"], ["quest", "Dove porta la tua missione"]];
 
 // Colori del terreno sul radar
 const QUOTE_LEGENDA: [string, string][] = [["#CDB280", "Strada: si cammina più in fretta"], ["#264E70", "Acqua profonda"], ["#5C98AC", "Acqua bassa: si attraversa piano"], ["#94845C", "Pendio: si sale con fatica"], ["#967658", "Alta montagna"], ["#F0F6FA", "Neve"]];
@@ -36,6 +36,7 @@ export function LegendaBussola({ chiudi }: { chiudi: () => void }) {
                 <Riga key={tipo} largo={orizzontale} testo={nome}>
                   {ICONE_LUOGHI[tipo].immagine
                     ? <Image source={ICONE_LUOGHI[tipo].immagine} style={s.stemma} resizeMode="contain" />
+                    : ICONE_LUOGHI[tipo].tracciato ? <Svg width={17} height={17} viewBox="0 0 12 12"><Path d={ICONE_LUOGHI[tipo].tracciato} fill={ICONE_LUOGHI[tipo].colore} stroke="#120E05" strokeWidth={0.8} /></Svg>
                     : <Ionicons name={ICONE_LUOGHI[tipo].simbolo as any} size={17} color={ICONE_LUOGHI[tipo].colore} />}
                 </Riga>
               ))}

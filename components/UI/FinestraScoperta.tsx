@@ -17,8 +17,8 @@ const PONTE_BASE = 20, PONTE_CASELLA = 4;   // argento per riparare un ponte: ba
 const RIPOSO = 9999;                        // un rifugio riporta vita e vigore al massimo
 const EXP_ROVINA = 12, EXP_PANORAMA = 20;
 
-// Ciò che una scoperta cambia nel gioco: ricompensa, argento speso, vita e vigore, viaggio da fare
-export type Esito = { premi?: Drop; costo?: number; hp?: number; vigore?: number; vai?: { x: number; y: number }; viaggio?: string; fatta?: boolean; panorama?: boolean };
+// Ciò che una scoperta cambia nel gioco: ricompensa, argento speso, vita e vigore, viaggio da fare; "entra" fa scendere nella galleria
+export type Esito = { premi?: Drop; costo?: number; hp?: number; vigore?: number; vai?: { x: number; y: number }; entra?: boolean; viaggio?: string; fatta?: boolean; panorama?: boolean };
 type Statistiche = Record<Prova, number>;
 type Props = { scoperta: Scoperta; livello: number; stat: Statistiche; argento: number; vigore: number; compi: (e: Esito) => void; chiudi: () => void };
 
@@ -132,10 +132,10 @@ export function FinestraScoperta({ scoperta: q, livello, stat, argento, vigore, 
         <Scelta testo="Rimettiti in cammino" onPress={chiudi} /></>
     );
     if (q.tipo === "galleria") return gia ? (
-      <><Text style={s.racconto}>Le torce sono ancora accese. Il passaggio sbuca lontano, dall'altra parte.</Text><Scelta testo="Attraversa la galleria" onPress={() => { compi({ vai: q.uscita, viaggio: "Attraversi la galleria" }); chiudi(); }} /><Scelta testo="Resta qui" onPress={chiudi} /></>
+      <><Text style={s.racconto}>Le torce sono accese. Si sente l'aria dell'altra uscita, e qualcosa che si muove nel mezzo.</Text><Scelta testo="Entra nella galleria" nota="dungeon" onPress={() => { compi({ entra: true, viaggio: q.nome }); chiudi(); }} /><Scelta testo="Resta qui" onPress={chiudi} /></>
     ) : (
       <><Text style={s.racconto}>L'ingresso è franato, ma da dentro arriva un filo d'aria: c'è un'altra uscita.</Text>
-        <Scelta testo="Sgombra le macerie" nota={`${VIGORE_GALLERIA} vigore`} spento={vigore < VIGORE_GALLERIA} onPress={() => { compi({ vigore: -VIGORE_GALLERIA, fatta: true }); setFine({ testo: "L'ultima pietra rotola via. Da ora la scorciatoia è tua, in entrambi i versi.", vigore: -VIGORE_GALLERIA }); }} />
+        <Scelta testo="Sgombra le macerie" nota={`${VIGORE_GALLERIA} vigore`} spento={vigore < VIGORE_GALLERIA} onPress={() => { compi({ vigore: -VIGORE_GALLERIA, fatta: true }); setFine({ testo: "L'ultima pietra rotola via. Da ora la galleria è aperta da entrambe le parti: dentro però non sei solo.", vigore: -VIGORE_GALLERIA }); }} />
         <Scelta testo="Lascia perdere" onPress={chiudi} /></>
     );
     if (q.tipo === "ponte" && q.sponde) {
@@ -152,7 +152,7 @@ export function FinestraScoperta({ scoperta: q, livello, stat, argento, vigore, 
       <View style={s.velo}>
         <FinestraScorrevole>
           <View style={s.finestra}>
-            <Text style={s.titolo}>{q.tipo === "galleria" && gia ? "Galleria" : q.tipo === "carovana" ? `Carovana di ${q.insediamento?.nome}` : q.nome}</Text>
+            <Text style={s.titolo}>{q.tipo === "carovana" ? `Carovana di ${q.insediamento?.nome}` : q.nome}</Text>
             {corpo()}
           </View>
         </FinestraScorrevole>

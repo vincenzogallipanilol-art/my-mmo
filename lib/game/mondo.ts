@@ -11,6 +11,7 @@ import { apriDiario, segnaNelDiario } from "./diario";
 import type { Tipo } from "./figure";
 import { caso, macchie } from "./natura";
 import { BASSO, BIOMI, INSEDIAMENTI, UNITA, insediamentoVicino, apriPonte, lontanoDallaStrada, nelSentiero, nellaPiazza, profondita, sfuma, stradaQui, type Insediamento } from "./rilievo";
+import { rinfrescaSotterraneo, sotterraneo, zonaSotto } from "./sotterraneo";
 import { PESI_RARITA, giaFatta, ripristinaPonti, scoperteTra, type Scoperta } from "./scoperte";
 
 export const TILE_SIZE = 32;
@@ -238,11 +239,14 @@ export function completaScoperta(s: Scoperta) {
   segnaNelDiario(s.id);
   if (s.sponde) { apriPonte(...s.sponde); rifaiZone(s.x, s.y, 40); }
   rifaiZone(s.x, s.y);
+  rinfrescaSotterraneo();
   if (s.uscita) rifaiZone(s.uscita.x, s.uscita.y);
 }
 
-// Restituisce una zona, creandola la prima volta; tiene in memoria solo le ultime usate
+// Restituisce una zona, creandola la prima volta; tiene in memoria solo le ultime usate. Dentro una galleria dà il sotterraneo
 export function zona(zc: number, zr: number): Zona {
+  const sotto = sotterraneo();
+  if (sotto) return zonaSotto(sotto, zc, zr);
   const k = zr * 4096 + zc;
   let z = zone.get(k);
   if (z) { zone.delete(k); zone.set(k, z); return z; }
@@ -270,6 +274,7 @@ const FRENO = 0.45;                             // quanta velocità toglie l'acq
 
 // Quanto si è immersi in un punto (in caselle): 0 all'asciutto e sui ponti, 1 fino al ginocchio
 export function immersione(x: number, y: number): number {
+  if (sotterraneo()) return 0;
   const p = profondita(x, y);
   return p <= 0 || stradaQui(x, y).d > 0 ? 0 : Math.min(1, p / PIENA);
 }
@@ -283,6 +288,7 @@ const SU_STRADA = 1.22, SU_SENTIERO = 1.1;       // quanto si va più veloci su 
 
 // Quanto aiuta il terreno in un punto (in caselle): sulle strade e sui sentieri si cammina più in fretta
 export function passoInStrada(x: number, y: number): number {
+  if (sotterraneo()) return 1;
   if (stradaQui(x, y).d > -0.2) return SU_STRADA;
   return nelSentiero(insediamentoVicino(x, y), x, y) > 0 ? SU_SENTIERO : 1;
 }
@@ -291,6 +297,7 @@ const FATICA = 0.42, PASSO_MINIMO = 0.62;       // quanto rallenta la salita e i
 
 // Quanta velocità resta andando in una direzione (dx, dy): in salita si rallenta, in discesa e in piano no
 export function passoInSalita(x: number, y: number, dx: number, dy: number): number {
+  if (sotterraneo()) return 1;
   return Math.max(PASSO_MINIMO, 1 - Math.max(0, altezza(x + dx * 0.6, y + dy * 0.6) - altezza(x, y)) / 0.6 * FATICA);
 }
 

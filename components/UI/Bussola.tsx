@@ -8,7 +8,8 @@ import { STEMMI } from "@/lib/data/alyseum";
 import { ICONE_LUOGHI } from "@/lib/data/iconeMappa";
 import { LegendaBussola } from "@/components/UI/LegendaBussola";
 import { altezza, METRI } from "@/lib/game/altezze";
-import { creaMinimappa, LATI_VISTI } from "@/lib/game/minimappa";
+import { sotterraneo } from "@/lib/game/sotterraneo";
+import { creaMinimappa, latoVisto, LATI_VISTI } from "@/lib/game/minimappa";
 import { gradiDi, luogoDaMostrare, scarto, segniVicini, territorioDavanti, versoMeta, type Rotta, type Segno } from "@/lib/game/rotta";
 
 const CORNICE = norm(13);          // fascia con i punti cardinali
@@ -37,8 +38,8 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
   const [dintorni, setDintorni] = useState<Dintorni | null>(null);
   const [legenda, setLegenda] = useState(false);
   const [ingrandimento, setIngrandimento] = useState(1); // posizione in LATI_VISTI: più è alta, più mondo si vede
-  const lato = LATI_VISTI[ingrandimento], latoRef = useRef(lato);
-  latoRef.current = lato;
+  const lato = latoVisto(ingrandimento), ingrandimentoRef = useRef(ingrandimento);
+  ingrandimentoRef.current = ingrandimento;
 
   // Segue l'eroe: ridisegna la minimappa, gira la freccia con dolcezza e ogni tanto ricontrolla cosa c'è attorno
   useEffect(() => {
@@ -50,7 +51,7 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
       fotogramma = requestAnimationFrame(segui);
       const r = rotta.current;
       if (!r) return;
-      disegna(r.x, r.y, latoRef.current);
+      disegna(r.x, r.y, latoVisto(ingrandimentoRef.current));
       const rivolto = gradiDi(r.dirX, r.dirY);
       const manca: number = gradi === null ? 0 : scarto(gradi, rivolto);
       if (gradi === null || Math.abs(manca) > 0.1) {
@@ -60,7 +61,8 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
       if (ora - controllato < AGGIORNA) return;
       controllato = ora;
       const segni = segniVicini(r, visitati?.current ?? []);
-      const nuovi = { metri: Math.round((altezza(r.x, r.y) * METRI) / 10) * 10, verso: territorioDavanti(r.x, r.y, rivolto), punto: Math.round(rivolto / 45) % 8, segni, luogo: luogoDaMostrare(segni, rivolto), meta: metaRef.current && versoMeta(r, metaRef.current), quest: questRef.current ? versoMeta(r, questRef.current) : null };
+      const sotto = sotterraneo(); // in una galleria: la città più vicina all'altra uscita, e niente quota
+      const nuovi = { metri: sotto ? 0 : Math.round((altezza(r.x, r.y) * METRI) / 10) * 10, verso: sotto ? sotto.verso : territorioDavanti(r.x, r.y, rivolto), punto: Math.round(rivolto / 45) % 8, segni, luogo: luogoDaMostrare(segni, rivolto), meta: sotto ? null : metaRef.current && versoMeta(r, metaRef.current), quest: questRef.current && !sotto ? versoMeta(r, questRef.current) : null };
       // Aggiorna icone e scritte solo se è cambiato qualcosa di visibile
       const impronta = JSON.stringify(nuovi, (_k, v) => (typeof v === "number" ? Math.round(v) : v));
       if (impronta === precedente) return;
@@ -112,7 +114,7 @@ export function Bussola({ rotta, meta, quest, visitati }: { rotta: React.Mutable
         <Ingrandisci segno="+" nome="Ingrandisci" spento={ingrandimento === 0} premi={() => setIngrandimento((n) => Math.max(0, n - 1))} />
       </View>
       <View style={s.righe}>
-        <Text style={s.verso} numberOfLines={1}>{verso}</Text>
+        <Text style={[s.verso, verso.length > NOME_LUNGO && { fontSize: norm((11 * NOME_LUNGO) / verso.length) }]} numberOfLines={1}>{verso}</Text>
         {!!luogo?.nome && <Text style={[s.vicino, luogo.nome.length > NOME_LUNGO && { fontSize: norm((10 * NOME_LUNGO) / luogo.nome.length) }]} numberOfLines={1}>{luogo.nome}</Text>}
         {!!passi && <Text style={s.passi} numberOfLines={1}>{passi}</Text>}
       </View>
@@ -137,6 +139,7 @@ function SegnoMappa({ segno, k: K }: { segno: Segno; k: number }) {
     <View style={[s.segno, { width: lato, height: lato, left: mezzo + x * stringi - lato / 2, top: mezzo + y * stringi - lato / 2, opacity: fuori && segno.tipo !== "quest" ? 0.75 : 1 }]}>
       {immagine
         ? <Image source={immagine} style={s.immagine} resizeMode="contain" />
+        : icona.tracciato ? <Svg width="100%" height="100%" viewBox="0 0 12 12"><Path d={icona.tracciato} fill={icona.colore} stroke="#120E05" strokeWidth={0.8} /></Svg>
         : <Ionicons name={icona.simbolo as any} size={lato} color={icona.colore} style={s.simbolo} />}
     </View>
   );

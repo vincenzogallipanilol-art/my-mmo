@@ -38,6 +38,7 @@ import { expConBonus } from "@/lib/logic/zodiaco";
 import { SPECIE } from "@/lib/data/aspetto";
 import { completaScoperta, luogoAlPunto, piazzaDelLuogo, preparaMondo } from "@/lib/game/mondo";
 import { segnaNelDiario } from "@/lib/game/diario";
+import { sorvegliato, traversata } from "@/lib/game/sotterraneo";
 import { RARITA, chiaveAvvistato, giaFatta, luoghiInVista, type Scoperta } from "@/lib/game/scoperte";
 import { riempi, tesoro } from "@/lib/data/bottino";
 import { UNITA } from "@/lib/game/rilievo";
@@ -50,6 +51,7 @@ const ATTESA_POSIZIONE = 15000;  // millisecondi tra un salvataggio e l'altro de
 const TAPPE = 5;                 // passi del caricamento: quattro raccolte di dati e il primo disegno del mondo
 const BUIO = 380, VIAGGIO = 1300; // millisecondi per oscurare lo schermo e di viaggio in carovana o in galleria
 const MAX_STENDARDI = 3;         // stendardi in attesa: oltre si tengono i più recenti
+const EXP_TRAVERSATA = 25, EXP_LIVELLO = 3; // exp per chi attraversa una galleria da una parte all'altra, una volta al giorno: base e per livello
 const NIENTE: Drop = { exp: 0, argento: 0, oro: 0, oggetti: [] };
 
 // Trasforma quello che è stato trovato in righe di avviso, una per tipo
@@ -302,10 +304,10 @@ export default function Home() {
   }
 
   // Oscura lo schermo, sposta l'eroe e torna alla luce: per carovane e gallerie
-  function viaggia(arrivo: { x: number; y: number }, testo: string) {
+  function viaggia(testo: string, spostamento: () => void) {
     setViaggio(testo);
     Animated.timing(buio, { toValue: 1, duration: BUIO, useNativeDriver: true }).start(() => {
-      sposta(arrivo);
+      spostamento();
       Animated.sequence([Animated.delay(VIAGGIO), Animated.timing(buio, { toValue: 0, duration: BUIO, useNativeDriver: true })]).start(() => setViaggio(null));
     });
   }
@@ -313,12 +315,26 @@ export default function Home() {
   // Tocca una scoperta: casse e tesori danno subito ciò che contengono, le altre aprono la loro finestra
   function scopri(q: Scoperta) {
     if (!p || !aSchermo) return;
+    if (q.tipo === "uscita") return tornaInSuperficie(q);
     if (q.tipo !== "cassa" && q.tipo !== "tesoro") return setScoperta(q);
+    if (sorvegliato(q)) return annuncia([{ chiave: "guardiano", emoji: "💀", nome: "Il guardiano protegge il forziere", colore: "#FF9C94" }]);
     if (giaFatta(q)) return; // doppio tocco
     const trovato = q.tipo === "cassa" ? riempi("grande", p.livello ?? 1) : tesoro(p.livello ?? 1, q.indice), premi = { ...trovato, exp: expConBonus(trovato.exp, p.id_razza) };
     completaScoperta(q);
     aggiungiRaccolto(premi);
     annuncia([...(q.tipo === "tesoro" ? [{ chiave: "tesoro", emoji: "💠", nome: `Tesoro ${RARITA[q.indice].toLowerCase()}`, colore: RARITA_COLOR[RARITA[q.indice]] }] : []), ...righeDrop(premi)]);
+  }
+
+  // Esce da una galleria; chi l'ha attraversata tutta guadagna esperienza
+  function tornaInSuperficie(q: Scoperta) {
+    const arrivo = q.uscita;
+    if (!p || !arrivo) return;
+    if (traversata(q)) {
+      const premi = { ...NIENTE, exp: expConBonus(EXP_TRAVERSATA + (p.livello ?? 1) * EXP_LIVELLO, p.id_razza) };
+      aggiungiRaccolto(premi);
+      annuncia([{ chiave: "traversata", emoji: "⛏️", nome: "Galleria attraversata", colore: P.GOLD_LT }, ...righeDrop(premi)]);
+    }
+    viaggia("Torni alla luce", () => sposta(arrivo));
   }
 
   // Applica al personaggio e al mondo ciò che è successo in una scoperta
@@ -337,7 +353,9 @@ export default function Home() {
       comandiRef.current?.panorama();
       annuncia([{ chiave: "panorama", emoji: "👁️", nome: visti.length === 1 ? "1 luogo avvistato" : `${visti.length} luoghi avvistati`, colore: "#D0B0FF" }, ...(e.premi ? righeDrop(e.premi) : [])]);
     }
-    if (e.vai) viaggia(e.vai, e.viaggio ?? "");
+    const { vai } = e;
+    if (vai) viaggia(e.viaggio ?? "", () => sposta(vai));
+    if (e.entra) viaggia(e.viaggio ?? "", () => comandiRef.current?.entra(q, p.livello ?? 1));
   }
 
   // Segue l'eroe sulla mappa: quando entra in un altro territorio cambiano luogo in alto e drop

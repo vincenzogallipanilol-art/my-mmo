@@ -4,13 +4,20 @@
 // ─────────────────────────────────────────────────────────────
 
 import { altezza, innevato, montagna } from "./altezze";
+import { ALTO, LARGO, esplora, sotterraneo, statoSotto, type Sotterraneo } from "./sotterraneo";
 import { BASSO, BIOMI, nellaStrada, profondita, sfuma, statoPonti } from "./rilievo";
 
 export const LATI_VISTI = [120, 200, 360]; // caselle mostrate da un bordo all'altro a ogni ingrandimento
+const LATI_SOTTO = [36, 56, 84]; // lo stesso dentro una galleria
 const GRANA = 2;                // caselle per ogni punto disegnato
 const PUNTI = 24;               // punti per lato di una tessera
 const TESSERA = GRANA * PUNTI;  // caselle per lato di una tessera
 const MAX_TESSERE = 200;        // oltre, si buttano le più vecchie
+
+// Caselle mostrate a un certo ingrandimento, in superficie o sotto terra
+export function latoVisto(ingrandimento: number): number {
+  return (sotterraneo() ? LATI_SOTTO : LATI_VISTI)[ingrandimento];
+}
 
 // Colore medio di ogni bioma, nello stesso ordine del rilievo (0 è il mare)
 const COLORI = [
@@ -62,16 +69,32 @@ function creaTessera(colonna: number, riga: number): HTMLCanvasElement {
   return tela;
 }
 
+// Disegna la pianta della galleria: solo le parti già viste
+function disegnaPianta(ctx: CanvasRenderingContext2D, s: Sotterraneo, x0: number, y0: number, k: number) {
+  ctx.fillStyle = "#0B0B12";
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  for (let r = 0; r < ALTO; r++) for (let c = 0; c < LARGO; c++) {
+    const i = r * LARGO + c;
+    if (!s.esplorate[i]) continue;
+    ctx.fillStyle = s.suolo[i] ? "#9A8A70" : "#33313C";
+    ctx.fillRect(Math.floor((s.c0 + c - x0) * k), Math.floor((s.r0 + r - y0) * k), Math.ceil(k) + 1, Math.ceil(k) + 1);
+  }
+}
+
 // Prepara la minimappa su una tela; la funzione restituita la ridisegna attorno a un punto, solo se serve; "lato" sono le caselle da mostrare
 export function creaMinimappa(tela: HTMLCanvasElement): (x: number, y: number, lato: number) => void {
   const ctx = tela.getContext("2d")!, tessere = new Map<string, HTMLCanvasElement>();
-  let ultimoX = NaN, ultimoY = NaN, ultimoLato = 0, completa = false, versione = statoPonti.versione;
+  let ultimoX = NaN, ultimoY = NaN, ultimoLato = 0, completa = false, versione = statoPonti.versione, sotto = statoSotto.versione;
 
   return (x, y, LATO_VISTO) => {
     if (versione !== statoPonti.versione) { versione = statoPonti.versione; tessere.clear(); completa = false; }
+    if (sotto !== statoSotto.versione) { sotto = statoSotto.versione; completa = false; }
+    const galleria = sotterraneo();
+    if (galleria && esplora(galleria, x, y)) completa = false;
     if (completa && LATO_VISTO === ultimoLato && Math.abs(x - ultimoX) < 0.5 && Math.abs(y - ultimoY) < 0.5) return;
     ultimoX = x; ultimoY = y; ultimoLato = LATO_VISTO; completa = true;
     const S = tela.width, k = S / LATO_VISTO, x0 = x - LATO_VISTO / 2, y0 = y - LATO_VISTO / 2, lato = Math.ceil(TESSERA * k) + 1;
+    if (galleria) return disegnaPianta(ctx, galleria, x0, y0, k);
     const mancanti: [number, number, number][] = [];
     ctx.clearRect(0, 0, S, S);
     for (let r = Math.floor(y0 / TESSERA); r * TESSERA < y0 + LATO_VISTO; r++) for (let c = Math.floor(x0 / TESSERA); c * TESSERA < x0 + LATO_VISTO; c++) {

@@ -4,6 +4,8 @@
 // ─────────────────────────────────────────────────────────────
 
 import { figura } from "./figure";
+import { coloriGrotta } from "./grotte";
+import { sotterraneo } from "./sotterraneo";
 import { NATURA } from "./mondo";
 import { TAVOLOZZA, caso, colore, grana, macchie, tono, toni, vuota, type Figura, type Rampa } from "./natura";
 import { inPng, nuovaTela } from "./pixel";
@@ -11,6 +13,7 @@ import { BIOMI, UNITA, sfuma } from "./rilievo";
 import { COLORI } from "./terreno";
 
 export const ARENA = -1;        // sfondo dell'arena al posto di un bioma
+export const GROTTA = -2;       // sfondo di una galleria: vale quella in cui ci si trova
 const ORIZZONTE = 0.4;          // altezza a cui finisce il cielo
 
 // Dove poggiano i piedi dei due avversari, in parti della scena
@@ -134,12 +137,21 @@ export function biomaDi(punto?: { x: number; y: number }): number {
   return pesi.indexOf(Math.max(...pesi));
 }
 
-// Disegna lo sfondo della battaglia grande w x h pixel; "bioma" può essere ARENA
+// Disegna lo sfondo della battaglia grande w x h pixel; "bioma" può essere ARENA o GROTTA
 export function sfondoBattaglia(bioma: number, w: number, h: number): string {
   const f = vuota(w, h), y0 = Math.round(h * ORIZZONTE), a = caso(bioma * 31 + 7);
   if (bioma === ARENA) {
     mura(f, y0);
     suolo(f, y0, toni("4a3a2e 6a5440 8a7054 a68a68 bfa47e d6bf98"), toni("3a2c26 5a4638 7a624c 98805f b09874 c8b08c"), 0.18);
+    return inImmagine(f);
+  }
+  if (bioma === GROTTA) {
+    // Parete della galleria con le sue torce
+    const tema = sotterraneo()?.tema ?? 0, [pavimento, pietra] = coloriGrotta(tema), giunta = figura("parete", 0).w - 2;
+    f.px.fill(pietra[0]);
+    for (let x = giunta >> 1, i = 0; x < w + giunta; x += giunta, i++) for (const y of [y0 - 118, y0]) posa(f, figura("parete", tema * 4 + ((i * 3 + (y === y0 ? 0 : 1)) % 4)), x, y);
+    suolo(f, y0, pavimento, pietra, 0.2);
+    for (let x = Math.round(w * 0.12); x < w; x += Math.round(w * 0.38)) posa(f, figura("torcia", tema), x, y0 - 6);
     return inImmagine(f);
   }
   const n = NATURA[bioma] ?? NATURA[4], [erba, terra, quante] = COLORI[bioma] ?? COLORI[4], r = toni(CIELI[bioma] ?? CIELO), aria = r[3], e = toni(erba), fitto = n.fitto > 0.12;
