@@ -55,7 +55,10 @@ export type Personaggio = {
   npc_parlati: string[];
   gilda_id: string | null;
   farming_attivo: { materiale_id: string; started_at: number; durata_minuti: number } | null;
-  lavoro_attivo:  { lavoro_id:    string; started_at: number; durata_minuti: number } | null;
+  lavoro_attivo:  Turno | null;            // turno lungo in corso
+  lavoro_breve?:  Turno | null;            // turno breve in corso
+  mestieri?:      Record<string, number>;  // turni completati per ogni lavoro: danno il grado
+  incarichi_lavoro?: IncarichiLavoro;      // incarichi del giorno delle bacheche
   torneo_attivo:  {
     tier_id:          string;
     round_corrente:   number;
@@ -87,6 +90,8 @@ export type Personaggio = {
   banca_oro?: number;
   banca_diamanti?: number;
   investimenti?: Investimento[];
+  merci?: Record<string, MerceInMagazzino>;  // merci comprate in Borsa (lib/data/merci.ts)
+  movimenti_banca?: MovimentoBanca[];        // ultime operazioni, dalla più recente
 
   // Alias usati da alcuni componenti legacy
   hpMax?: number;
@@ -94,6 +99,13 @@ export type Personaggio = {
   mpMax?: number;
   equipaggiamento?: EquipSlots;
 };
+
+// Turno di lavoro preso a una bacheca (lib/data/lavori.ts)
+export type Turno = { lavoro_id: string; started_at: number; durata_minuti: number; citta?: string };
+
+// Quello che si è fatto oggi per ogni città; "riscossi" sono i numeri degli incarichi già pagati
+export type ContoCitta = { turni: Record<string, number>; prove: number; riscossi: number[] };
+export type IncarichiLavoro = { giorno: string; citta: Record<string, ContoCitta> };
 
 export type Investimento = {
   id: string;
@@ -105,9 +117,13 @@ export type Investimento = {
   started_at: number;       // timestamp ms
   completato: boolean;
   ritirato: boolean;
+  tasso_nascosto?: boolean; // fondi variabili: il tasso si scopre solo alla scadenza
 };
 
-/** Tasso ufficiale di cambio: quanti Argento valgono 1 Oro. Usato da Store (Banca). */
+export type MerceInMagazzino = { quantita: number; spesa: number }; // spesa = argento pagato in tutto
+export type MovimentoBanca = { quando: number; testo: string; voci: { valuta: "argento" | "oro" | "diamanti"; importo: number }[] };
+
+/** Tasso ufficiale di cambio: quanti Argento valgono 1 Oro. Usato dalla Banca. */
 export const ARGENTO_PER_ORO = 500;
 
 // ── Stato locale ──────────────────────────────────────────────

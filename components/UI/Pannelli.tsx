@@ -115,7 +115,7 @@ const s = StyleSheet.create({
   premuto:    { opacity: 0.7 },
   scelta:     { minHeight: norm(34), justifyContent: "center", paddingHorizontal: norm(8), borderWidth: 2, borderColor: M.SPENTO, borderRadius: norm(8), backgroundColor: "rgba(255,255,255,0.05)" },
   sceltaAttiva: { borderColor: P.GOLD, backgroundColor: P.GOLD + "2E" },
-  sceltaTxt:  { color: P.TEXT, fontSize: norm(12), fontWeight: "700" },
+  sceltaTxt:  { color: P.TEXT, fontSize: norm(12), fontWeight: "700", textAlign: "center" },
   schede:     { flexDirection: "row", gap: norm(6), paddingHorizontal: norm(10), paddingVertical: norm(8), backgroundColor: M.FONDO, borderBottomWidth: 2, borderBottomColor: P.GOLD },
   scheda:     { flex: 1, alignItems: "center", justifyContent: "center", gap: norm(2), paddingVertical: norm(5), borderWidth: 2, borderColor: "transparent", borderRadius: norm(8) },
   schedaOrizzontale: { flexDirection: "row", gap: norm(7), paddingVertical: norm(2) },
