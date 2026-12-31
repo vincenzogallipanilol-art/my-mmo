@@ -8,24 +8,24 @@ import { expConBonus } from "@/lib/logic/zodiaco";
 import { fetchAbilitaFromSupabase, getAbilitaNome } from "@/lib/data/abilita";
 import { getCreaturaBoss, getCreaturaByNome, type CreaturaBattaglia } from "@/lib/data/Creature";
 import { getElementoById, getMagiaById } from "@/lib/data/elementi";
-import { ITEMS, fetchItemsFromSupabase } from "@/lib/data/items";
+import { ITEMS, fetchItemsFromSupabase, type Item } from "@/lib/data/items";
 import { QUESTS } from "@/lib/data/Quest";
 import { ARENA, GROTTA, biomaDi } from "@/lib/game/campo";
 import { sotterraneo } from "@/lib/game/sotterraneo";
 import { aggiornaProgressoUccisione } from "@/lib/logic/questLogic";
+import { leggiEffetto, pozioniDiTipo, scegliPozione, tipoPozione, type TipoPozione } from "@/lib/logic/pozioni";
 import { FinestraScorrevole } from "@/components/UI/Adattivi";
 import { CampoBattaglia, DURATA_COLPO, type Evento, type Lato, type Tiro } from "@/components/UI/CampoBattaglia";
-import { ComandiBattaglia, type Fase, type Mossa, type TipoPozione } from "@/components/UI/ComandiBattaglia";
+import { ComandiBattaglia, type Fase, type Mossa, type OggettoRapido } from "@/components/UI/ComandiBattaglia";
 import {
   COSTO_MANA_ABILITA, DANNO_FUGA_FALLITA, aggiungiItem, calcolaDannoBase, calcolaDannoCritico, calcolaExpParziale, calcolaStatTotali,
-  calcolaVigoreLoss, checkLevelUp, confrontaD20, contaItem, fugaRiuscita, generaLoot, isCritico, lanciaD20, rimuoviItem, ventiVincente,
+  calcolaVigoreLoss, checkLevelUp, confrontaD20, fugaRiuscita, generaLoot, isCritico, lanciaD20, usaConsumabile, ventiVincente,
   type LootVittoria,
 } from "@/components/Condivisi/Formulario";
 import { P } from "@/src/theme";
 import { norm, useOrizzontale } from "@/src/schermo";
 
-const POZIONI: Record<TipoPozione, string> = { hp: "itm_02", vig: "itm_14", mana: "itm_03" };
-const NOME_POZIONE: Record<TipoPozione, string> = { hp: "HP", vig: "Vigore", mana: "Mana" };
+const SIGLA: Record<TipoPozione, string> = { hp: "HP", mana: "MP", forza: "FOR" };
 const GIRI_DADO = 4, ATTESA_GIRO = 55; // quante facce si vedono mentre i dadi girano e per quanti millisecondi
 const ATTESA_DADO = 200;     // millisecondi per leggere i numeri usciti
 const ATTESA_AUTO = 150;     // millisecondi tra una mossa automatica e l'altra
@@ -83,6 +83,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
   const occupato = useRef(false);   // blocca subito i doppi tocchi, prima che lo schermo si aggiorni
   const finito = useRef(false);     // scontro concluso o fuga riuscita: non si fanno altre mosse
   const danniFatti = useRef(0);
+  const elisirBevuto = useRef(false); // l'elisir che riempie tutto vale una volta per scontro
   const numero = useRef(0);
   const vivo = useRef(true);
 
@@ -98,8 +99,10 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     if (!auto || fermo || finito.current) return;
     const timer = setTimeout(() => {
       if (fase === "difesa") difendi(stat.vel >= creatura.velocita ? "schivare" : "parare");
-      else if (p.hp / (stat.hp_max || 1) < 0.4 && contaItem(p.inventario, POZIONI.hp) > 0) bevi("hp");
-      else attacca(false);
+      else {
+        const cura = p.hp / (stat.hp_max || 1) < 0.4 ? scegliPozione(pozioniPronte(), "hp", stat.hp_max - p.hp) : null;
+        if (cura) bevi(cura); else attacca(false);
+      }
     }, ATTESA_AUTO);
     return () => clearTimeout(timer);
   }, [auto, fase, fermo]);
@@ -151,7 +154,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     finito.current = true;
     setAuto(false);
     setCaduto("nemico");
-    const bottino = generaLoot(creatura.luk, stat.luk, p.livello), loot = { ...bottino, exp: expConBonus(bottino.exp, p.id_razza) }, stato = checkLevelUp({ ...p, exp: p.exp + loot.exp });
+    const bottino = generaLoot(creatura.luk, stat.luk, p.livello), loot = { ...bottino, exp: expConBonus(bottino.exp, p.id_razza) + (p.effetti?.exp ?? 0) }, stato = checkLevelUp({ ...p, exp: p.exp + loot.exp });
     const salito = (stato.livello ?? p.livello) > p.livello, t = torneo ? p.torneo_attivo : null, turno = (t?.round_corrente ?? 0) + 1, completato = !!t && turno > t.rounds_totali;
     const [salvato] = await Promise.all([
       salva({
@@ -162,6 +165,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
         diamanti: p.diamanti + loot.diamanti,
         // Salendo di livello vigore e mana sono già al massimo
         ...(salito ? {} : { vigore, mana }),
+        ...(p.effetti?.exp ? { effetti: { ...p.effetti, exp: 0 } } : {}), // la Pozione dell'Esperienza vale per una vittoria
         npc_uccisi: (p.npc_uccisi ?? 0) + 1,
         ...(aggiornaProgressoUccisione(p, creatura.nome, QUESTS) ?? {}),
         ...(t ? { torneo_attivo: completato ? { ...t, completato: true } : { ...t, round_corrente: turno } } : {}),
@@ -246,18 +250,35 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     });
   }
 
-  // Beve una pozione tra gli oggetti rapidi: costa il turno
-  function bevi(tipo: TipoPozione) {
+  // Pozioni nello zaino che si possono bere adesso
+  function pozioniPronte(): Item[] {
+    return ITEMS.filter((i) => tipoPozione(i) && p.inventario.some((q) => q.id_item === i.id && q.quantita > 0) && !(elisirBevuto.current && leggiEffetto(i.descrizione).tutto));
+  }
+
+  // Beve una pozione: costa il turno, tranne quando non serve
+  function bevi(oggetto: Item) {
     return mossa(async () => {
-      const posto = p.inventario.findIndex((q) => q.id_item === POZIONI[tipo] && q.quantita > 0), oggetto = ITEMS.find((i) => i.id === POZIONI[tipo]);
-      if (posto < 0 || !oggetto) return setMessaggio(`Nessuna pozione di ${NOME_POZIONE[tipo]}.`);
-      const [campo, massimo, quanto] = ({ hp: ["hp", stat.hp_max, oggetto.cura_hp], vig: ["vigore", stat.vigore_max, oggetto.recupero_vigore], mana: ["mana", stat.mana_max, oggetto.recupero_mana] } as const)[tipo];
-      const nuovo = Math.min(p[campo] + (quanto ?? 0), massimo);
-      if (!(await salva({ inventario: rimuoviItem(p.inventario, posto), [campo]: nuovo }))) return setMessaggio("Connessione assente: riprova.");
-      setMessaggio(`Bevi la pozione: +${Math.max(0, nuovo - p[campo])} ${NOME_POZIONE[tipo]}.`);
-      mostra({ su: "giocatore", tipo: "cura", testo: `+${Math.max(0, nuovo - p[campo])} ${NOME_POZIONE[tipo]}` });
+      const { modifiche, testo } = usaConsumabile(p, oggetto, true);
+      if (!modifiche) return setMessaggio(testo);
+      if (!(await salva(modifiche))) return setMessaggio("Connessione assente: riprova.");
+      if (leggiEffetto(oggetto.descrizione).tutto) elisirBevuto.current = true;
+      setMessaggio(`${oggetto.nome}: ${testo}.`);
+      mostra({ su: "giocatore", tipo: "cura", testo: testo.split(" per ")[0].split(" al ")[0] });
       await attendi(DURATA_COLPO);
       setFase("difesa");
+    });
+  }
+
+  // Prepara i tre oggetti rapidi: quelli scelti in Eroe, e nei posti vuoti una pozione di vita, una di mana e una di forza
+  function preparaRapidi(): OggettoRapido[] {
+    const pronte = pozioniPronte(), scelti = [0, 1, 2].map((i) => pronte.find((x) => x.id === p.quick_slots?.[i]) ?? null);
+    const liberi = (["hp", "mana", "forza"] as const).filter((t) => !scelti.some((x) => x && tipoPozione(x) === t));
+    // Quante ne restano nello zaino tra gli oggetti indicati
+    const quante = (oggetti: Item[]) => p.inventario.filter((q) => oggetti.some((x) => x.id === q.id_item)).reduce((n, q) => n + q.quantita, 0);
+    return scelti.map((scelto, i): OggettoRapido => {
+      const tipo = scelto ? tipoPozione(scelto)! : liberi.shift()!;
+      const manca = tipo === "hp" ? stat.hp_max - p.hp : tipo === "mana" ? stat.mana_max - p.mana : 0, oggetto = scelto ?? scegliPozione(pronte, tipo, manca);
+      return { chiave: `rapido${i}`, icona: tipo, sigla: scelto && leggiEffetto(scelto.descrizione).exp ? "EXP" : SIGLA[tipo], nome: oggetto?.nome ?? `Pozione ${SIGLA[tipo]}`, quante: quante(scelto ? [scelto] : pozioniDiTipo(pronte, tipo)), usa: () => { if (oggetto) bevi(oggetto); } };
     });
   }
 
@@ -304,7 +325,6 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
   }
 
   const sotto = orizzontale || Platform.OS !== "web" ? insets.bottom : Math.max(insets.bottom, norm(10));
-  const pozioni = { hp: contaItem(p.inventario, POZIONI.hp), vig: contaItem(p.inventario, POZIONI.vig), mana: contaItem(p.inventario, POZIONI.mana) };
 
   return (
     <View style={[s.schermata, orizzontale && s.affiancata]}>
@@ -317,10 +337,10 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
       </View>
       <View style={[s.comandi, { paddingBottom: sotto + norm(6) }, orizzontale && s.comandiOrizzontali]}>
         <ComandiBattaglia
-          fase={fase} fermo={fermo} auto={auto} messaggio={messaggio} pozioni={pozioni} mosse={preparaMosse()}
+          fase={fase} fermo={fermo} auto={auto} messaggio={messaggio} rapidi={preparaRapidi()} mosse={preparaMosse()}
           domanda={fase === "attacco" ? `Cosa deve fare ${p.nome}?` : `${creatura.nome} sta per colpire: pari o schivi?`}
           note={{ attacca: `FOR ${stat.for} contro COS ${creatura.costituzione}`, para: `COS ${stat.cos} contro FOR ${creatura.forza}`, schiva: `VEL ${stat.vel} contro VEL ${creatura.velocita}` }}
-          attacca={() => attacca(false)} cambiaAuto={() => setAuto((v) => !v)} difendi={difendi} bevi={bevi} fuggi={fuggi}
+          attacca={() => attacca(false)} cambiaAuto={() => setAuto((v) => !v)} difendi={difendi} fuggi={fuggi}
         />
       </View>
       {esito && <FineScontro esito={esito} creatura={creatura} turni={turni} danni={danniFatti.current} livelloBoss={livelloBoss} torneo={torneo} esci={esci} />}

@@ -10,6 +10,7 @@ import { ITEMS } from "@/lib/data/items";
 import type { Item, EquipSlots } from "@/lib/data/items";
 import { getBonusClasse } from "@/lib/data/classi";
 import type { Personaggio } from "@/lib/personaggi";
+import { bonusPozioni, leggiEffetto } from "@/lib/logic/pozioni";
 import type { DimensionValue } from "react-native";
 
 // ─────────────────────────────────────────────────────────────
@@ -109,11 +110,12 @@ export function calcolaBonusEquip(equip: EquipSlots): {
 export function calcolaStatTotali(p: Personaggio) {
   const bonus  = calcolaBonusEquip(p.equip);
   const classe = getBonusClasse(p.archetipo);
+  const pozioni = bonusPozioni(p);
   return {
-    for: (p.for ?? 0) + bonus.for + classe.for,
+    for: (p.for ?? 0) + bonus.for + classe.for + pozioni.for,
     int: (p.int ?? 0) + bonus.int + classe.int,
     vel: (p.vel ?? 0) + bonus.vel + classe.vel,
-    cos: (p.cos ?? 0) + bonus.cos + classe.cos,
+    cos: (p.cos ?? 0) + bonus.cos + classe.cos + pozioni.cos,
     luk: (p.luk ?? 0) + bonus.luk + classe.luk,
     hp_max:     (p.hp_max     ?? 0) + bonus.hp,
     mana_max:   (p.mana_max   ?? 0) + bonus.mana,
@@ -453,6 +455,44 @@ export function contaItem(
 ): number {
   const slot = inventario.find((s) => s.id_item === itemId);
   return slot?.quantita ?? 0;
+}
+
+/**
+ * Usa un consumabile dell'inventario: calcola cosa cambia nel personaggio e il testo da mostrare.
+ * Se adesso non serve a niente "modifiche" è null e l'oggetto non si consuma.
+ * Usata in Eroe.tsx → usaItem e Battaglia.tsx → bevi.
+ */
+export function usaConsumabile(p: Personaggio, item: Item, inBattaglia = false): { modifiche: Partial<Personaggio> | null; testo: string } {
+  const idx = p.inventario.findIndex((s) => s.id_item === item.id && s.quantita > 0);
+  if (idx < 0) return { modifiche: null, testo: `${item.nome}: non ne hai più.` };
+  const e = leggiEffetto(item.descrizione), stat = calcolaStatTotali(p), ora = Date.now();
+  const modifiche: Partial<Personaggio> = {}, fatto: string[] = [], pieni: string[] = [];
+
+  // Ripristina HP, mana e vigore senza superare il massimo
+  for (const [campo, punti, massimo, nome] of [
+    ["hp", e.tutto ? Infinity : e.hp, stat.hp_max, "HP"], ["mana", e.tutto ? Infinity : e.mana, stat.mana_max, "MP"], ["vigore", e.vigore, stat.vigore_max, "Vigore"],
+  ] as const) {
+    if (!punti) continue;
+    const prima = p[campo] ?? 0, dopo = Math.min(prima + punti, massimo);
+    if (dopo > prima) { modifiche[campo] = dopo; fatto.push(`+${dopo - prima} ${nome}`); } else pieni.push(nome);
+  }
+
+  // Effetti che durano: la stessa pozione bevuta due volte riparte da capo, non si somma
+  const boni = (p.effetti?.boni ?? []).filter((b) => b.fino > ora);
+  if (e.for || e.cos) {
+    modifiche.effetti = { ...p.effetti, boni: [...boni.filter((b) => b.oggetto !== item.id), { oggetto: item.id, for: e.for, cos: e.cos, fino: ora + e.minuti * 60000 }] };
+    fatto.push(`${[e.for && `+${e.for} FOR`, e.cos && `+${e.cos} COS`].filter(Boolean).join(" ")} per ${e.minuti} minuti`);
+  } else if (e.exp) {
+    modifiche.effetti = { ...p.effetti, boni, exp: (p.effetti?.exp ?? 0) + e.exp };
+    fatto.push(`+${e.exp} EXP al prossimo scontro vinto`);
+  } else if (e.invisibile) {
+    if (inBattaglia) return { modifiche: null, testo: "Funziona solo fuori dal combattimento." };
+    modifiche.effetti = { ...p.effetti, boni, invisibile_fino: ora + e.invisibile * 1000 };
+    fatto.push(`Invisibile per ${e.invisibile} secondi`);
+  }
+
+  if (fatto.length === 0) return { modifiche: null, testo: pieni.length ? `${pieni.join(" e ")} già al massimo.` : "Adesso non ti serve." };
+  return { modifiche: { ...modifiche, inventario: rimuoviItem(p.inventario, idx) }, testo: fatto.join(", ") };
 }
 
 // ─────────────────────────────────────────────────────────────

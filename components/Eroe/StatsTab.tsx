@@ -14,6 +14,7 @@ import { CLASSI, getBonusClasse, leggiBonusClasse } from "@/lib/data/classi";
 import type { EquipSlots } from "@/lib/data/items";
 import { ITEMS } from "@/lib/data/items";
 import { calcolaBonusEquip, calcolaLimiteMassimoStat } from "@/components/Condivisi/Formulario";
+import { bonusPozioni } from "@/lib/logic/pozioni";
 import { norm, useOrizzontale } from "@/src/schermo";
 
 
@@ -132,11 +133,12 @@ export default function StatsTab({ personaggio: p }: StatsTabProps) {
   const equip  = calcolaBonusEquip(p.equip);
   const classe = getBonusClasse(p.archetipo);
   const nomeClasse = CLASSI.find((c) => c.id === p.archetipo && c.bonus);
-  // Somma equipaggiamento e classe: stessi totali usati in battaglia
+  const pozioni = bonusPozioni(p);
+  // Somma equipaggiamento, classe e pozioni attive: stessi totali usati in battaglia
   const bonus = {
     ...equip,
-    for: equip.for + classe.for, int: equip.int + classe.int, vel: equip.vel + classe.vel,
-    cos: equip.cos + classe.cos, luk: equip.luk + classe.luk,
+    for: equip.for + classe.for + pozioni.for, int: equip.int + classe.int, vel: equip.vel + classe.vel,
+    cos: equip.cos + classe.cos + pozioni.cos, luk: equip.luk + classe.luk,
   };
 
   const forTot = (p.for ?? 0) + bonus.for;

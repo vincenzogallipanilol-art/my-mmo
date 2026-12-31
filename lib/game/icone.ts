@@ -77,7 +77,7 @@ function lampo(colore: string) {
 
 const ICONE = {
   attacca: spada, para: scudo, schiva: stivale, abilita: stella, fuga: porta,
-  hp: pozione("#C8323A"), vig: pozione("#E08A2A"), mana: pozione("#3A6EDC"),
+  hp: pozione("#C8323A"), forza: pozione("#E08A2A"), mana: pozione("#3A6EDC"),
 };
 const EFFETTI = { taglio, magia: lampo("#8A5AE8"), venti: lampo("#E8C84A") };
 export type Icona = keyof typeof ICONE;
