@@ -1,3 +1,4 @@
+import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import { Platform } from "react-native";
 import { leggiRaccolta, supabase } from "./supabase";
 import type { Aspetto } from "./data/aspetto";
@@ -49,6 +50,15 @@ export function tornaAlPannello(): boolean {
   if (Platform.OS !== "web" || !window.sessionStorage.getItem(RITORNO)) return false;
   window.sessionStorage.removeItem(RITORNO);
   return true;
+}
+
+// Impronta SHA-256 dell'email che vede la voce Admin nel menu: l'email non si scrive qui perché il codice è pubblico
+const IMPRONTA_EMAIL_ADMIN = "84075eb62ed59a03bd6cb40c074ffa6c829638877bdc72f79119a8ba4c455c21";
+
+// Dice se l'email dell'account è quella che deve vedere la voce Admin nel menu di gioco
+export async function vedeVoceAdmin(email: string | null | undefined): Promise<boolean> {
+  if (!email) return false;
+  return (await digestStringAsync(CryptoDigestAlgorithm.SHA256, email.trim().toLowerCase())) === IMPRONTA_EMAIL_ADMIN;
 }
 
 // Chiede al database se l'utente è un amministratore
