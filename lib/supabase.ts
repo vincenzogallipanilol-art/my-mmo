@@ -27,13 +27,13 @@ export async function googleAttivo(): Promise<boolean> {
   return impostazioni?.external?.google === true;
 }
 
-export type User = { uid: string; displayName: string | null };
+export type User = { uid: string; displayName: string | null; email: string | null };
 
 // Converte l'utente Supabase nel formato usato dall'app
 export function convertiUtente(u: UtenteSupabase | null | undefined): User | null {
   if (!u) return null;
   const nome = u.user_metadata?.username ?? u.user_metadata?.full_name ?? null;
-  return { uid: u.id, displayName: nome };
+  return { uid: u.id, displayName: nome, email: u.email ?? null };
 }
 
 type RigaDati = { id: string; dati: Record<string, any> };

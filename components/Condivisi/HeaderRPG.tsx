@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
+import { vedeVoceAdmin } from "@/lib/admin";
 import { eliminaPersonaggio } from "@/lib/personaggi";
 import { leggiRaccolta } from "@/lib/supabase";
 import { RARITA_COLOR, ITEMS, Item, getIconaItem } from "@/lib/data/items";
@@ -49,7 +50,7 @@ export function useAltezzaBarra(): number {
 export default function HeaderRPG({ sopraMondo = false, sinistra = 0 }: { sopraMondo?: boolean; sinistra?: number }) {
   const orizzontale = useOrizzontale();
   const insets = useSafeAreaInsets();
-  const { personaggio: p, signOut, setSlotAttivo } = useAuth();
+  const { utente, personaggio: p, signOut, setSlotAttivo } = useAuth();
 
   const [showSettings, setShowSettings] = useState(false);
   const [suoni,        setSuoni]        = useState(suoniAccesi); // musica delle città accesa o spenta
@@ -73,6 +74,16 @@ export default function HeaderRPG({ sopraMondo = false, sinistra = 0 }: { sopraM
   // Carica i luoghi, per mostrare il nome di quello attuale
   useEffect(() => { fetchMappaFromSupabase().then(() => setLuoghiPronti(true)); }, []);
 
+  const [voceAdmin, setVoceAdmin] = useState(false); // voce Admin visibile nel menu
+
+  // Mostra la voce Admin solo all'account giusto, in base all'email con cui è entrato
+  useEffect(() => {
+    let attivo = true;
+    setVoceAdmin(false);
+    vedeVoceAdmin(utente?.email).then((si) => { if (attivo) setVoceAdmin(si); }).catch(console.error);
+    return () => { attivo = false; };
+  }, [utente?.email]);
+
   const sceltaOrizzontale = useSceltaOrizzontale();
 
   if (!p) return null;
@@ -83,6 +94,12 @@ export default function HeaderRPG({ sopraMondo = false, sinistra = 0 }: { sopraM
   const giraSchermo = async () => {
     await cambiaRotazione();
     setShowSettings(false);
+  };
+
+  // Chiude il menu e apre il pannello admin
+  const apriAdmin = () => {
+    setShowSettings(false);
+    router.push("/admin");
   };
 
   // Chiude la scheda e apre la modalità foto, che sta nella Home
@@ -270,6 +287,13 @@ export default function HeaderRPG({ sopraMondo = false, sinistra = 0 }: { sopraM
                 <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} onPress={() => { cambiaSuoni(!suoni); setSuoni(!suoni); }}>
                   <View style={sm.iconBox}><Ionicons name={suoni ? "musical-notes" : "volume-mute"} size={norm(16)} color={GOLD} /></View>
                   <Text style={sm.rowTxt}>{suoni ? "Musica delle città: accesa" : "Musica delle città: spenta"}</Text>
+                </TouchableOpacity>
+              )}
+
+              {voceAdmin && (
+                <TouchableOpacity style={[sm.row, orizzontale && { paddingVertical: norm(3) }]} onPress={apriAdmin}>
+                  <View style={sm.iconBox}><Ionicons name="shield-checkmark" size={norm(16)} color={GOLD} /></View>
+                  <Text style={sm.rowTxt}>Admin</Text>
                 </TouchableOpacity>
               )}
 
