@@ -68,6 +68,7 @@ export type Personaggio = {
     rounds_totali:    number;
     completato:       boolean;
     prize_riscosso:   boolean;
+    avversari?:       string[]; // un avversario per turno, sorteggiati all'iscrizione
   } | null;
   npc_uccisi:   number;
   morti:        number;

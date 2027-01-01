@@ -1,3 +1,4 @@
+import type { Aspetto } from "./aspetto";
 import { RAZZE, type Razza } from "./razze";
 
 // ─────────────────────────────────────────────────────────────
@@ -14,12 +15,14 @@ export type CreaturaBattaglia = {
   costituzione: number;
   velocita: number;
   luk: number;
+  copia?: { id_razza: string; aspetto?: Aspetto }; // solo nei duelli: la copia di un altro giocatore, da disegnare come lui
 };
 
 // ─────────────────────────────────────────────────────────────
 // CONVERSIONE Razza → CreaturaBattaglia
 // ─────────────────────────────────────────────────────────────
 
+// Trasforma una razza nell'avversario usato in battaglia
 function toCreatura(r: Razza): CreaturaBattaglia {
   return {
     nome:          r.nome,
@@ -93,40 +96,30 @@ export function sortegiaCreatura(luogo_id: string): CreaturaBattaglia | null {
   return toCreatura(candidati[candidati.length - 1]);
 }
 
-/**
- * Genera un boss dinamico da un livello boss.
- * Deterministico: stesso livello → stessa razza.
- */
+// Riassume in un numero quanto è forte una razza: serve solo a metterle in ordine
+export function forzaTotale(r: Razza): number {
+  return r.hp * (r.for + r.cos + r.vel);
+}
+
+// Boss di un livello: solo nemici, dal più debole al più forte, sempre lo stesso per ogni livello
 export function getCreaturaBoss(lv: number): CreaturaBattaglia {
-  if (RAZZE.length === 0) {
-    // RAZZE non ancora caricate: fallback
-    const scala = 1 + (lv - 1) * 0.18;
-    return {
-      nome:         `Boss Lv.${lv}`,
-      emoji:        "💀",
-      hp_max:       Math.round(80  * scala),
-      mana_max:     Math.round(20  * scala),
-      vigore_max:   Math.round(60  * scala),
-      forza:        Math.round(10  * scala),
-      costituzione: Math.round(8   * scala),
-      velocita:     Math.round(9   * scala),
-      luk:          Math.round(4   * scala),
-    };
-  }
-  const idx   = (lv * 7 + 13) % RAZZE.length;
-  const razza = RAZZE[idx];
-  const scala = 1 + (lv - 1) * 0.18;
+  const mostri = RAZZE.filter((r) => r.tipo === "Nemico").sort((a, b) => forzaTotale(a) - forzaTotale(b) || a.id.localeCompare(b.id));
+  const scala = 1 + (lv - 1) * 0.18, base: CreaturaBattaglia = mostri.length
+    ? toCreatura(mostri[(lv - 1) % mostri.length])
+    : { nome: "Mostro", emoji: "💀", hp_max: 80, mana_max: 20, vigore_max: 60, forza: 10, costituzione: 8, velocita: 9, luk: 4 }; // razze non ancora caricate
+  const cresce = (n: number) => Math.round(n * scala);
   return {
-    nome:         `${razza.nome} Boss Lv.${lv}`,
-    emoji:        razza.emoji || "💀",
-    hp_max:       Math.round((razza.hp     || 50) * scala),
-    mana_max:     Math.round((razza.mana   || 10) * scala),
-    vigore_max:   Math.round((razza.vigore || 40) * scala),
-    forza:        Math.round((razza.for    || 5)  * scala),
-    costituzione: Math.round((razza.cos    || 5)  * scala),
-    velocita:     Math.round((razza.vel    || 5)  * scala),
-    luk:          Math.round((razza.luk    || 3)  * scala),
+    nome: `${base.nome} Boss Lv.${lv}`, emoji: base.emoji,
+    hp_max: cresce(base.hp_max), mana_max: cresce(base.mana_max), vigore_max: cresce(base.vigore_max),
+    forza: cresce(base.forza), costituzione: cresce(base.costituzione), velocita: cresce(base.velocita), luk: cresce(base.luk),
   };
+}
+
+export const PASSO_PREMIO_BOSS = 5; // ogni quanti livelli un boss dà il premio più ricco
+
+// Premio in più per un boss: solo ogni 5 livelli, più alto a ogni traguardo
+export function premioBoss(lv: number): { argento: number; diamanti: number } | null {
+  return lv % PASSO_PREMIO_BOSS ? null : { argento: lv * 100, diamanti: Math.ceil(lv / 10) };
 }
 
 /**

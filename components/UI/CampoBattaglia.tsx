@@ -153,7 +153,7 @@ export function CampoBattaglia({ personaggio: p, creatura, bioma, boss, vitaMia,
   const { w, h } = misura, lampo = useRef(new Animated.Value(0)).current;
   const specie = SPECIE[p.id_razza] ?? "umano", aspetto = JSON.stringify(p.aspetto ?? {});
   const sfondo = useMemo(() => (w && h ? sfondoBattaglia(bioma, Math.ceil(w / GRANA_SFONDO), Math.ceil(h / GRANA_SFONDO)) : ""), [bioma, w, h]);
-  const nemico = useMemo(() => [avversario(creatura.nome)], [creatura.nome]);
+  const nemico = useMemo(() => [avversario(creatura)], [creatura]);
   const [pose, setPose] = useState<InCampo[]>([]);
 
   // Disegna il giocatore di spalle, una posa alla volta per non bloccare la schermata
@@ -188,7 +188,7 @@ export function CampoBattaglia({ personaggio: p, creatura, bioma, boss, vitaMia,
       )}
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: ORO, opacity: lampo }]} pointerEvents="none" />
       <View style={s.angoloNemico} pointerEvents="none">
-        <Scheda nome={creatura.nome} etichetta={boss ? "BOSS" : "NEMICO"} vita={vitaNemico} colore="#C8503F" />
+        <Scheda nome={creatura.nome} etichetta={creatura.copia ? "SFIDANTE" : boss ? "BOSS" : "NEMICO"} vita={vitaNemico} colore="#C8503F" />
         <DadoVenti tiro={tiro} lato="nemico" />
       </View>
       <View style={s.angoloMio} pointerEvents="none">

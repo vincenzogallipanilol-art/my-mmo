@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Modal, Platform, StyleSheet, Text, TouchableOpacity, Vibration, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router, useLocalSearchParams, usePathname } from "expo-router";
+import { Redirect, router, useLocalSearchParams, usePathname, type Href } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Personaggio } from "@/lib/personaggi";
 import { expConBonus } from "@/lib/logic/zodiaco";
+import { concludiDuello, getDuello, type Risultato } from "@/lib/arena";
 import { fetchAbilitaFromSupabase, getAbilitaNome } from "@/lib/data/abilita";
-import { getCreaturaBoss, getCreaturaByNome, type CreaturaBattaglia } from "@/lib/data/Creature";
+import { getCreaturaBoss, getCreaturaByNome, premioBoss, type CreaturaBattaglia } from "@/lib/data/Creature";
 import { getElementoById, getMagiaById } from "@/lib/data/elementi";
 import { ITEMS, fetchItemsFromSupabase, type Item } from "@/lib/data/items";
 import { QUESTS } from "@/lib/data/Quest";
@@ -32,9 +33,9 @@ const ATTESA_AUTO = 150;     // millisecondi tra una mossa automatica e l'altra
 const ATTESA_FINE = 600;     // millisecondi per vedere cadere lo sconfitto
 const ROSSO = "#E0655A", VERDE = "#7FCB86";
 
-type Esito = { vinto: boolean; venti: boolean; loot: LootVittoria | null; livello?: number };
+type Esito = { vinto: boolean; venti: boolean; loot: LootVittoria | null; livello?: number; punti?: Risultato | null };
 type Vittoria = { vigore: number; mana: number; venti?: boolean };
-type Parametri = { nome?: string; torneo?: string; boss?: string; boss_lv?: string; scontro?: string };
+type Parametri = { nome?: string; torneo?: string; boss?: string; boss_lv?: string; scontro?: string; pvp?: string; arena?: string };
 
 // Ritarda l'esecuzione di ms millisecondi
 function attendi(ms: number): Promise<void> {
@@ -50,21 +51,23 @@ function quantiDanni(n: number): string {
 export default function Battaglia() {
   const { personaggio } = useAuth();
   const aSchermo = usePathname() === "/menu-principale/Battaglia";
-  const { nome, torneo, boss, boss_lv, scontro } = useLocalSearchParams<Parametri>();
+  const { nome, torneo, boss, boss_lv, scontro, pvp, arena } = useLocalSearchParams<Parametri>();
   if (!aSchermo || !personaggio) return <View style={s.schermata} />;
 
+  // Un duello esiste solo finché l'app resta aperta: dopo un ricaricamento si torna all'Arena
+  if (pvp && !getDuello(pvp)) return <Redirect href="/menu-principale/World/Arena?scheda=pvp" />;
   const livelloBoss = boss === "true" ? parseInt(boss_lv ?? "1", 10) : null;
-  return <Scontro key={`${nome}/${boss_lv}/${scontro}`} nome={nome ?? ""} livelloBoss={livelloBoss} torneo={torneo === "true"} nelMondo={!!scontro} />;
+  return <Scontro key={`${nome}/${boss_lv}/${scontro}/${pvp}`} nome={nome ?? ""} livelloBoss={livelloBoss} torneo={torneo === "true"} nelMondo={!!scontro} duello={pvp ?? null} arena={arena ?? null} />;
 }
 
-// Uno scontro dall'inizio alla fine: turni, dado, danni, ricompense
-function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livelloBoss: number | null; torneo: boolean; nelMondo: boolean }) {
+// Uno scontro dall'inizio alla fine: turni, dado, danni, ricompense. "duello" è l'id di una sfida PvP, "arena" la città dell'Arena da cui si è partiti
+function Scontro({ nome, livelloBoss, torneo, nelMondo, duello, arena }: { nome: string; livelloBoss: number | null; torneo: boolean; nelMondo: boolean; duello: string | null; arena: string | null }) {
   const orizzontale = useOrizzontale();
   const insets = useSafeAreaInsets();
   const { personaggio, aggiornaStat } = useAuth();
   const p = personaggio!, stat = calcolaStatTotali(p), isBoss = livelloBoss !== null;
 
-  const [creatura] = useState<CreaturaBattaglia>(() => (isBoss ? getCreaturaBoss(livelloBoss) : getCreaturaByNome(nome)));
+  const [creatura] = useState<CreaturaBattaglia>(() => (duello ? getDuello(duello)! : isBoss ? getCreaturaBoss(livelloBoss) : getCreaturaByNome(nome)));
   const [bioma] = useState(() => (!nelMondo ? ARENA : sotterraneo() ? GROTTA : biomaDi(p.posizione)));
   const [nemicoHp, setNemicoHp] = useState(creatura.hp_max);
   const [nemicoVigore, setNemicoVigore] = useState(creatura.vigore_max);
@@ -154,9 +157,9 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     finito.current = true;
     setAuto(false);
     setCaduto("nemico");
-    const bottino = generaLoot(creatura.luk, stat.luk, p.livello), loot = { ...bottino, exp: expConBonus(bottino.exp, p.id_razza) + (p.effetti?.exp ?? 0) }, stato = checkLevelUp({ ...p, exp: p.exp + loot.exp });
+    const bottino = generaLoot(creatura.luk, stat.luk, p.livello), premio = isBoss ? premioBoss(livelloBoss) : null, loot = { ...bottino, argento: bottino.argento + (premio?.argento ?? 0), diamanti: bottino.diamanti + (premio?.diamanti ?? 0), exp: expConBonus(bottino.exp, p.id_razza) + (p.effetti?.exp ?? 0) }, stato = checkLevelUp({ ...p, exp: p.exp + loot.exp });
     const salito = (stato.livello ?? p.livello) > p.livello, t = torneo ? p.torneo_attivo : null, turno = (t?.round_corrente ?? 0) + 1, completato = !!t && turno > t.rounds_totali;
-    const [salvato] = await Promise.all([
+    const [salvato, punti] = await Promise.all([
       salva({
         ...stato,
         inventario: loot.item_id ? aggiungiItem(p.inventario, loot.item_id) : p.inventario,
@@ -166,28 +169,30 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
         // Salendo di livello vigore e mana sono già al massimo
         ...(salito ? {} : { vigore, mana }),
         ...(p.effetti?.exp ? { effetti: { ...p.effetti, exp: 0 } } : {}), // la Pozione dell'Esperienza vale per una vittoria
-        npc_uccisi: (p.npc_uccisi ?? 0) + 1,
-        ...(aggiornaProgressoUccisione(p, creatura.nome, QUESTS) ?? {}),
+        // La copia di un giocatore non conta tra i nemici battuti né per le missioni
+        ...(duello ? {} : { npc_uccisi: (p.npc_uccisi ?? 0) + 1, ...(aggiornaProgressoUccisione(p, creatura.nome, QUESTS) ?? {}) }),
         ...(t ? { torneo_attivo: completato ? { ...t, completato: true } : { ...t, round_corrente: turno } } : {}),
         ...(completato ? { tornei_vinti: (p.tornei_vinti ?? 0) + 1 } : {}),
         ...(isBoss ? { boss_livello: livelloBoss + 1 } : {}),
       } as Partial<Personaggio>),
+      duello ? concludiDuello(duello, true) : undefined,
       attendi(ATTESA_FINE),
     ]);
-    setEsito({ vinto: true, venti, loot: salvato ? loot : null, livello: salvato && salito ? stato.livello : undefined });
+    setEsito({ vinto: true, venti, loot: salvato ? loot : null, livello: salvato && salito ? stato.livello : undefined, punti });
   }
 
-  // Chiude lo scontro con la sconfitta: resta un po' di EXP in base ai danni fatti
+  // Chiude lo scontro con la sconfitta: resta un po' di EXP in base ai danni fatti. In un duello non si muore: si resta con 1 HP
   async function perdi(vigore: number, exp: number) {
     finito.current = true;
     setAuto(false);
     setCaduto("giocatore");
     const stato = checkLevelUp({ ...p, exp: p.exp + exp });
-    const [salvato] = await Promise.all([
-      salva({ ...stato, hp: 0, vigore, morti: (p.morti ?? 0) + 1, ...(torneo ? { torneo_attivo: null } : {}) }),
+    const [salvato, punti] = await Promise.all([
+      salva({ ...stato, vigore, ...(duello ? { hp: 1 } : { hp: 0, morti: (p.morti ?? 0) + 1 }), ...(torneo ? { torneo_attivo: null } : {}) }),
+      duello ? concludiDuello(duello, false) : undefined,
       attendi(ATTESA_FINE),
     ]);
-    setEsito({ vinto: false, venti: false, loot: salvato ? { exp, argento: 0, oro: 0, diamanti: 0, item_id: null } : null });
+    setEsito({ vinto: false, venti: false, loot: salvato ? { exp, argento: 0, oro: 0, diamanti: 0, item_id: null } : null, punti });
   }
 
   // Toglie HP al nemico e passa il turno, oppure chiude lo scontro
@@ -290,8 +295,8 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
         finito.current = true;
         setMessaggio("Sei riuscito a fuggire!");
         mostra({ su: "nemico", tipo: "fuga", testo: "" });
-        await attendi(ATTESA_FINE);
-        router.replace("/menu-principale/Home");
+        await Promise.all([duello ? concludiDuello(duello, false) : undefined, attendi(ATTESA_FINE)]); // chi fugge da un duello lo perde
+        esci();
         return;
       }
       const hp = Math.max(0, p.hp - DANNO_FUGA_FALLITA);
@@ -319,9 +324,10 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
     return [...razziali, ...magie];
   }
 
-  // Esce dalla battaglia: tornei nelle arene, tutto il resto nel mondo
+  // Esce dalla battaglia: chi è partito dall'Arena ci torna, sulla stessa scheda; tutti gli altri nel mondo
   function esci() {
-    router.replace(torneo ? "/menu-principale/World/Arena" : "/menu-principale/Home");
+    const scheda = duello ? "pvp" : torneo ? "tornei" : isBoss ? "boss" : "nemico";
+    router.replace((arena === null && !torneo && !duello ? "/menu-principale/Home" : { pathname: "/menu-principale/World/Arena", params: { scheda, ...(arena ? { citta: arena } : {}) } }) as Href);
   }
 
   const sotto = orizzontale || Platform.OS !== "web" ? insets.bottom : Math.max(insets.bottom, norm(10));
@@ -343,7 +349,7 @@ function Scontro({ nome, livelloBoss, torneo, nelMondo }: { nome: string; livell
           attacca={() => attacca(false)} cambiaAuto={() => setAuto((v) => !v)} difendi={difendi} fuggi={fuggi}
         />
       </View>
-      {esito && <FineScontro esito={esito} creatura={creatura} turni={turni} danni={danniFatti.current} livelloBoss={livelloBoss} torneo={torneo} esci={esci} />}
+      {esito && <FineScontro esito={esito} creatura={creatura} turni={turni} danni={danniFatti.current} livelloBoss={livelloBoss} arena={arena} torneo={torneo} duello={!!duello} esci={esci} />}
     </View>
   );
 }
@@ -360,8 +366,8 @@ function RigaBottino({ emoji, nome, valore, colore = P.TEXT }: { emoji: string; 
 }
 
 // Finestra di fine scontro: vittoria o sconfitta, bottino e dove andare dopo
-function FineScontro({ esito, creatura, turni, danni, livelloBoss, torneo, esci }: { esito: Esito; creatura: CreaturaBattaglia; turni: number; danni: number; livelloBoss: number | null; torneo: boolean; esci: () => void }) {
-  const { vinto, venti, loot, livello } = esito, colore = vinto ? P.GOLD_LT : ROSSO, oggetto = loot?.item_id ? ITEMS.find((i) => i.id === loot.item_id) : null;
+function FineScontro({ esito, creatura, turni, danni, livelloBoss, arena, torneo, duello, esci }: { esito: Esito; creatura: CreaturaBattaglia; turni: number; danni: number; livelloBoss: number | null; arena: string | null; torneo: boolean; duello: boolean; esci: () => void }) {
+  const { vinto, venti, loot, livello, punti } = esito, colore = vinto ? P.GOLD_LT : ROSSO, oggetto = loot?.item_id ? ITEMS.find((i) => i.id === loot.item_id) : null;
   const valute = loot ? ([["🥈", "Argento", loot.argento, "#C8C8C8"], ["🪙", "Oro", loot.oro, P.GOLD_LT], ["💎", "Diamanti", loot.diamanti, "#74C0FC"]] as const).filter((v) => v[2] > 0) : [];
   return (
     <Modal visible transparent animationType="fade" onRequestClose={esci}>
@@ -369,20 +375,22 @@ function FineScontro({ esito, creatura, turni, danni, livelloBoss, torneo, esci 
         <FinestraScorrevole>
           <View style={[s.finestra, { borderColor: colore }]}>
             <Text style={[s.titolo, { color: colore }]}>{vinto ? "Vittoria!" : "Sconfitta"}</Text>
-            <Text style={s.sottotitolo}>{!vinto ? `${creatura.nome} ti ha battuto.` : venti ? `Con un 20 ${creatura.nome} è morto sul colpo.` : `${creatura.nome} sconfitto in ${turni} ${turni === 1 ? "turno" : "turni"}.`}</Text>
+            <Text style={s.sottotitolo}>{!vinto ? `${creatura.nome} ti ha battuto.` : venti ? `Con un 20 ${creatura.nome} ${duello ? "cade" : "è morto"} sul colpo.` : `${creatura.nome} sconfitto in ${turni} ${turni === 1 ? "turno" : "turni"}.`}</Text>
             {!loot && <Text style={s.errore}>Connessione assente: il risultato non è stato salvato.</Text>}
+            {punti && <RigaBottino emoji="🏅" nome={`Punti Arena: ${punti.punti}`} valore={`${punti.differenza >= 0 ? "+" : ""}${punti.differenza}`} colore={punti.differenza >= 0 ? VERDE : ROSSO} />}
+            {duello && !punti && <Text style={s.errore}>Connessione assente: i punti dell'Arena non sono stati aggiornati.</Text>}
             {loot && <RigaBottino emoji="✨" nome="EXP" valore={`+${loot.exp}`} colore="#B9A5FF" />}
             {valute.map(([emoji, nome, quanti, c]) => <RigaBottino key={nome} emoji={emoji} nome={nome} valore={`+${quanti}`} colore={c} />)}
             {oggetto && <RigaBottino emoji={oggetto.emoji} nome={oggetto.nome} valore="Trovato" colore={VERDE} />}
             {!!livello && <RigaBottino emoji="🎉" nome={livello === 10 ? "Ora puoi scegliere un elemento da Eroe" : "Sei salito di livello"} valore={`Lv ${livello}`} colore={P.GOLD_LT} />}
             {!vinto && <RigaBottino emoji="⚔️" nome="Danni inflitti" valore={`${Math.min(danni, creatura.hp_max)}/${creatura.hp_max}`} />}
             {vinto && livelloBoss !== null && (
-              <TouchableOpacity style={[s.bottone, { borderColor: colore }]} onPress={() => router.replace(`/menu-principale/Battaglia?boss=true&boss_lv=${livelloBoss + 1}`)} accessibilityRole="button">
+              <TouchableOpacity style={[s.bottone, { borderColor: colore }]} onPress={() => router.replace({ pathname: "/menu-principale/Battaglia", params: { boss: "true", boss_lv: String(livelloBoss + 1), ...(arena !== null ? { arena } : {}) } })} accessibilityRole="button">
                 <Text style={[s.bottoneTxt, { color: colore }]}>Affronta il boss Lv {livelloBoss + 1}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity style={s.bottone} onPress={esci} accessibilityRole="button">
-              <Text style={s.bottoneTxt}>{torneo ? "Torna alle arene" : "Torna alla mappa"}</Text>
+              <Text style={s.bottoneTxt}>{torneo || duello || arena !== null ? "Torna all'Arena" : "Torna alla mappa"}</Text>
             </TouchableOpacity>
           </View>
         </FinestraScorrevole>
