@@ -7,6 +7,7 @@ import { equipIniziale } from "./data/vestitiIniziali";
 import type { IdClasse } from "./data/classi";
 import type { Aspetto } from "./data/aspetto";
 import type { Traccia } from "./logic/traccia";
+import type { DatiGilda } from "./data/gilde";
 
 export type Personaggio = {
   id: string;
@@ -42,6 +43,7 @@ export type Personaggio = {
   equip: EquipSlots;
   slot_permanenti: (string | null)[];
   effetti?: EffettiAttivi;  // pozioni ancora attive (lib/logic/pozioni.ts)
+  esperienza_artigiano?: number; // punti dell'artigiano fatti in fucina (lib/data/crafting.ts); assente finché non si forgia
   contatore_fame: number;
   ultima_fame_update: number;
   ultima_regen_update: number;
@@ -54,6 +56,7 @@ export type Personaggio = {
   quest_progresso: Record<string, number>;
   npc_parlati: string[];
   gilda_id: string | null;
+  gilda_dati?: DatiGilda;   // reputazione, incarichi e storia della gilda (lib/data/gilde.ts)
   farming_attivo: { materiale_id: string; started_at: number; durata_minuti: number } | null;
   lavoro_attivo:  Turno | null;            // turno lungo in corso
   lavoro_breve?:  Turno | null;            // turno breve in corso

@@ -7,6 +7,7 @@ import { SPECIE } from "@/lib/data/aspetto";
 import { LIVELLO_ELEMENTO, getElementoById, getMaestria, MAESTRIA_COLORE, type SlotElemento } from "@/lib/data/elementi";
 import { getElementoNascita } from "@/lib/data/razze";
 import { CLASSI, getBonusClasse, leggiBonusClasse } from "@/lib/data/classi";
+import { GRADI, getBonusGradi, getGildaById, gradoDi } from "@/lib/data/gilde";
 import { calcolaBonusEquip, calcolaExpMax, calcolaLimiteMassimoStat } from "@/components/Condivisi/Formulario";
 import { bonusPozioni } from "@/lib/logic/pozioni";
 import { PannelloSegno } from "@/components/UI/PannelloSegno";
@@ -67,17 +68,17 @@ function ElementoMagico({ slot, livello }: { slot: SlotElemento | undefined; liv
 // Statistiche dell'eroe: una colonna in verticale, due in orizzontale
 export default function StatsTab({ personaggio: p }: { personaggio: Personaggio }) {
   const orizzontale = useOrizzontale();
-  const equip = calcolaBonusEquip(p.equip), classe = getBonusClasse(p.archetipo), pozioni = bonusPozioni(p);
+  const equip = calcolaBonusEquip(p.equip), classe = getBonusClasse(p.archetipo), pozioni = bonusPozioni(p), gradi = getBonusGradi(p), gilda = getGildaById(p.gilda_id);
   const scelta = CLASSI.find((c) => c.id === p.archetipo), nascita = getElementoNascita(p.id_razza);
   const expMax = (p.expMax ?? 0) > 0 ? p.expMax! : calcolaExpMax(p.livello);
 
-  // Equipaggiamento, classe e pozioni attive: stessi totali usati in battaglia
+  // Equipaggiamento, classe, pozioni attive e grado di gilda: stessi totali usati in battaglia
   const voci = [
-    { k: "FOR", nome: "Forza",        base: p.for ?? 0, bonus: equip.for + classe.for + pozioni.for, c: M.ROSSO },
-    { k: "INT", nome: "Intelligenza", base: p.int ?? 0, bonus: equip.int + classe.int,               c: M.BLU },
-    { k: "VEL", nome: "Velocità",     base: p.vel ?? 0, bonus: equip.vel + classe.vel,               c: M.VERDE },
-    { k: "COS", nome: "Costituzione", base: p.cos ?? 0, bonus: equip.cos + classe.cos + pozioni.cos, c: "#C3CBD8" },
-    { k: "LUK", nome: "Fortuna",      base: p.luk ?? 0, bonus: equip.luk + classe.luk,               c: M.GIALLO },
+    { k: "FOR", nome: "Forza",        base: p.for ?? 0, bonus: equip.for + classe.for + pozioni.for + gradi.for, c: M.ROSSO },
+    { k: "INT", nome: "Intelligenza", base: p.int ?? 0, bonus: equip.int + classe.int + gradi.int,               c: M.BLU },
+    { k: "VEL", nome: "Velocità",     base: p.vel ?? 0, bonus: equip.vel + classe.vel + gradi.vel,               c: M.VERDE },
+    { k: "COS", nome: "Costituzione", base: p.cos ?? 0, bonus: equip.cos + classe.cos + pozioni.cos + gradi.cos, c: "#C3CBD8" },
+    { k: "LUK", nome: "Fortuna",      base: p.luk ?? 0, bonus: equip.luk + classe.luk + gradi.luk,               c: M.GIALLO },
   ].map((v) => ({ ...v, tot: v.base + v.bonus }));
 
   return (
@@ -92,11 +93,12 @@ export default function StatsTab({ personaggio: p }: { personaggio: Personaggio 
               <View>
                 <Text style={s.nome} numberOfLines={1}>{p.nome}</Text>
                 <Text style={s.nota}>{[p.nome_razza, scelta?.nome].filter(Boolean).join(", ")}</Text>
+                {gilda && <Text style={s.nota}>{GRADI[gradoDi(p.gilda_dati)].nome}, {gilda.nome}</Text>}
               </View>
               <Barra nome={`Livello ${p.livello}`} val={p.exp ?? 0} max={expMax} colore={P.GOLD_LT} />
-              <Barra nome="Vita" val={p.hp ?? 0} max={(p.hp_max ?? 0) + equip.hp} colore={M.ROSSO} />
-              <Barra nome="Mana" val={p.mana ?? 0} max={(p.mana_max ?? 0) + equip.mana} colore={M.BLU} />
-              <Barra nome="Vigore" val={p.vigore ?? 0} max={(p.vigore_max ?? 0) + equip.vigore} colore={M.VERDE} />
+              <Barra nome="Vita" val={p.hp ?? 0} max={(p.hp_max ?? 0) + equip.hp + gradi.hp_max} colore={M.ROSSO} />
+              <Barra nome="Mana" val={p.mana ?? 0} max={(p.mana_max ?? 0) + equip.mana + gradi.mana_max} colore={M.BLU} />
+              <Barra nome="Vigore" val={p.vigore ?? 0} max={(p.vigore_max ?? 0) + equip.vigore + gradi.vigore_max} colore={M.VERDE} />
             </View>
           </View>
         </Pannello>

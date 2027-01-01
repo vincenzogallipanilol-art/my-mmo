@@ -3,20 +3,21 @@
 // Nasce dai dati veri di ogni insediamento ed è sempre uguale. Provvisoria, finché la mappa di Azgaar non è completa
 // ─────────────────────────────────────────────────────────────
 
+import { CASE, TIPI_CASA, type Casa } from "../data/Case";
 import { SEDI_PER_GRANDEZZA, type SedeCitta } from "../data/attivita";
 import { MESTIERI_INSEGNE } from "./edifici";
 import type { Tipo } from "./figure";
 import { caso, macchie } from "./natura";
-import { acquaDi, insediamentoVicino, nelSentiero, nellaPiazza, profondita, profonditaNaturale, stradaQui, type Insediamento } from "./rilievo";
+import { BASSO, acquaDi, insediamentoVicino, nelSentiero, nellaPiazza, profondita, profonditaNaturale, stradaQui, type Insediamento } from "./rilievo";
 import { stileDi } from "./stili";
 
 // Cosa sta in piedi in città: c e r sono la casella in basso a sinistra, largo e fondo le caselle occupate
-export type Edificio = { tipo: Tipo; variante: number; c: number; r: number; largo: number; fondo: number };
+export type Edificio = { tipo: Tipo; variante: number; c: number; r: number; largo: number; fondo: number; casa?: string; nome?: string }; // casa e nome: solo per gli edifici del pannello admin
 export type Posto = { x: number; y: number };
 // Un edificio in cui si va a fare qualcosa; "porta" è il punto davanti all'ingresso
 export type Sede = { attivita: SedeCitta; c: number; r: number; largo: number; fondo: number; porta: Posto };
 // porte: dove montano di guardia i soldati; banchi: dove stanno i mercanti
-export type Citta = { edifici: Edificio[]; occupate: Map<number, number>; stile: number; porte: Posto[]; banchi: Posto[]; sedi: Sede[] };
+export type Citta = { edifici: Edificio[]; occupate: Map<number, number>; stile: number; porte: Posto[]; banchi: Posto[]; sedi: Sede[]; vie: Uint8Array };
 
 const RAGGI_CASE = [11, 16, 23];      // caselle dal centro fino alle ultime case: villaggio, città, capitale
 const QUANTE_CASE = [10, 26, 54];
@@ -187,13 +188,103 @@ function progetta(e: Insediamento): Citta {
     const bordo = Math.max(stradaQui(x, y).d, nelSentiero(e, x, y));
     if (bordo > -1.4 && libero(c, r, 1, 1, 0) && a() < (laguna ? 0.16 : 0.55)) d > R - 3 ? metti("arredo", 4, c, r, 1, 1, 4) : metti("lampione", stile, c, r, 1, 1, 4);
   }
-  return { edifici, occupate, stile, porte, banchi, sedi };
+  const pianta: Citta = { edifici, occupate, stile, porte, banchi, sedi, vie };
+  for (const k of CASE) if (insediamentoVicino(k.c + larga(k) / 2, k.r) === e) posa(e, pianta, k);
+  return pianta;
+}
+
+// ── Edifici del pannello admin ────────────────────────────────
+
+const CEDONO = new Set<Tipo>(["casa", "insegna", "arredo", "lampione"]); // ciò che si toglie per fare posto a una casa del pannello
+
+// Quante caselle è larga una casa del pannello
+export function larga(k: Pick<Casa, "grande">): number {
+  return k.grande ? 5 : 4;
+}
+
+// Casella della postazione di lavoro davanti a una casa: dal lato opposto alla porta
+export function casellaPostazione(k: Casa): number {
+  return k.c + (!k.grande && k.tinta ? 0 : larga(k) - 1);
+}
+
+// Dice se due rettangoli di caselle si toccano; q ha in più "margine" caselle attorno
+function siToccano(c: number, r: number, largo: number, fondo: number, q: Edificio, margine = 0): boolean {
+  return c < q.c + q.largo + margine && q.c - margine < c + largo && r - fondo < q.r + margine && q.r - q.fondo - margine < r;
+}
+
+// Dice perché una casa non può stare in un punto; null se il posto va bene. Le case generate non contano, perché cedono il posto
+export function impedimento(e: Insediamento, pianta: Citta, k: Casa): string | null {
+  const largo = larga(k), C0 = e.x - LATO / 2, R0 = e.y - LATO / 2;
+  // Due file di muri e una davanti per passare
+  for (let r = k.r - 1; r <= k.r + 1; r++) for (let c = k.c; c < k.c + largo; c++) {
+    const i = c - C0, j = r - R0;
+    if (i < 1 || j < 1 || i >= LATO - 1 || j >= LATO - 1) return "Troppo lontano dal centro abitato.";
+    const via = pianta.vie[j * LATO + i];
+    if (r <= k.r && via === 1) return "Qui passa una strada o c'è la piazza.";
+    if (via === 2 && (r <= k.r || profondita(c + 0.5, r + 0.5) > 0)) return "Qui il terreno non regge un edificio.";
+  }
+  const urto = pianta.edifici.find((q) => q.casa !== k.id && (q.casa || !CEDONO.has(q.tipo)) && siToccano(k.c, k.r + 1, largo, 3, q, q.tipo === "casa" ? 1 : 0));
+  // Davanti alle sedi (fucina, banca, bacheca...) restano libere due file, per non murarne l'ingresso
+  if (!urto && pianta.sedi.some((q) => k.c < q.c + q.largo && q.c < k.c + largo && k.r + 1 > q.r - q.fondo && k.r - 1 <= q.r + 2)) return "Qui si chiude l'ingresso di un edificio della città.";
+  if (!urto) return null;
+  return urto.casa ? `Troppo vicino a ${urto.nome || "un'altra casa"}.` : "Qui c'è già un edificio importante della città.";
+}
+
+const praticabili = new WeakMap<Citta, Uint8Array>();
+
+// Dice se dalla piazza si arriva a piedi davanti a una casa: serve al pannello, per non metterla oltre un fiume o in un angolo chiuso
+export function raggiungibile(e: Insediamento, pianta: Citta, k: Casa): boolean {
+  let arrivi = praticabili.get(pianta);
+  if (!arrivi) {
+    praticabili.set(pianta, (arrivi = new Uint8Array(LATO * LATO)));
+    // Parte da tutta la piazza e si allarga alle caselle vicine
+    const coda: number[] = [], M = LATO / 2;
+    // Aggiunge una casella se ci si può camminare
+    const prova = (c: number, r: number) => {
+      const i = r * LATO + c;
+      if (c < 0 || r < 0 || c >= LATO || r >= LATO || arrivi![i] || (pianta.occupate.get(i) ?? 0) % 2 || (pianta.vie[i] !== 1 && profondita(e.x - M + c + 0.5, e.y - M + r + 0.5) > BASSO)) return;
+      arrivi![i] = 1;
+      coda.push(i);
+    };
+    for (let r = M - 3; r <= M + 3; r++) for (let c = M - 3; c <= M + 3; c++) prova(c, r);
+    for (let n = 0; n < coda.length; n++) { const c = coda[n] % LATO, r = Math.floor(coda[n] / LATO); prova(c + 1, r); prova(c - 1, r); prova(c, r + 1); prova(c, r - 1); }
+  }
+  // La casa può coprire la sua stessa uscita: si guarda la fila sotto quella davanti alla porta
+  const r = k.r + 2 - e.y + LATO / 2;
+  for (let c = k.c; c < k.c + larga(k); c++) if (arrivi[r * LATO + c - e.x + LATO / 2]) return true;
+  return false;
+}
+
+// Aggiunge alla pianta una casa del pannello, togliendo le case generate che le stanno sotto
+function posa(e: Insediamento, pianta: Citta, k: Casa) {
+  if (impedimento(e, pianta, k)) return;
+  const { edifici, occupate } = pianta, C0 = e.x - LATO / 2, R0 = e.y - LATO / 2, largo = larga(k), via = new Set<Edificio>();
+  // Con una casa se ne vanno anche l'insegna o le botti al suo fianco
+  for (const q of edifici) if (!q.casa && CEDONO.has(q.tipo) && siToccano(k.c, k.r + 1, largo + 1, 3, q, q.tipo === "casa" ? 1 : 0)) {
+    via.add(q);
+    if (q.tipo === "casa") for (const v of edifici) if ((v.tipo === "insegna" || v.tipo === "arredo") && v.r === q.r && v.c === q.c + q.largo) via.add(v);
+  }
+  // Libera o occupa le caselle di un edificio
+  const segna = (q: Edificio, valore: number) => {
+    for (let r = q.r - q.fondo + 1; r <= q.r; r++) for (let c = q.c; c < q.c + q.largo; c++) { const i = (r - R0) * LATO + c - C0; if (valore) occupate.set(i, valore); else occupate.delete(i); }
+  };
+  via.forEach((q) => segna(q, 0));
+  pianta.edifici = edifici.filter((q) => !via.has(q));
+  // Mette un pezzo della casa
+  const metti = (q: Edificio, valore: number) => { pianta.edifici.push(q); segna(q, valore); };
+  const { insegna, postazione } = TIPI_CASA[k.tipo], stile = k.stile ?? pianta.stile, mio = { casa: k.id, nome: k.nome };
+  metti({ tipo: "casa", variante: stile * 4 + (k.grande ? 2 : 0) + k.tinta, c: k.c, r: k.r, largo, fondo: 2, ...mio }, 1);
+  const i = k.c + largo - C0, j = k.r - R0;
+  if (insegna !== null && !pianta.vie[j * LATO + i] && !occupate.has(j * LATO + i)) metti({ tipo: "insegna", variante: stile * MESTIERI_INSEGNE + insegna, c: k.c + largo, r: k.r, largo: 1, fondo: 1, ...mio }, 4);
+  if (postazione !== null) metti({ tipo: "postazione", variante: postazione, c: casellaPostazione(k), r: k.r + 1, largo: 1, fondo: 1, ...mio }, 1);
 }
 
 const pronte = new Map<Insediamento, Citta>();
+let caseViste = CASE;
 
 // Restituisce la pianta di un insediamento, progettata la prima volta
 export function citta(e: Insediamento): Citta {
+  if (caseViste !== CASE) { caseViste = CASE; pronte.clear(); } // le case del pannello sono cambiate
   let q = pronte.get(e);
   if (!q) { q = progetta(e); pronte.set(e, q); }
   return q;

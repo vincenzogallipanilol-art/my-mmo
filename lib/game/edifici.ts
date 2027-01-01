@@ -643,6 +643,13 @@ export function camino(variante: number): { x: number; y: number } | null {
   return { x: (s.tetto === "lamiera" || !(variante % 2) ? 1 : -1) * w * 0.3, y };
 }
 
+// Quanto la porta di una casa è spostata dal centro, in pixel disegnati
+export function portaCasa(variante: number): number {
+  const s = STILI[Math.floor(variante / 4)];
+  if (variante % 4 > 1 || s.tetto === "tenda" || s.tetto === "roccia") return 0;
+  return (variante % 2 ? 1 : -1) * Math.round(184 * (s.stretta ?? 1)) * 0.2;
+}
+
 const QUALI = STILI.map((_s, i) => i);
 export const MESTIERI_INSEGNE = MESTIERI.length;
 

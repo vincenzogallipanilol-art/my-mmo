@@ -9,7 +9,7 @@ import ElementiTab from "@/components/Eroe/ElementTab";
 import EquipTab from "@/components/Eroe/EquipTab";
 import InventoryTab from "@/components/Eroe/InventoryTab";
 import { isItemMigliore, usaConsumabile } from "@/components/Condivisi/Formulario";
-import PopUp, { ComingSoonPopUp, ConfirmPopUp, InfoPopUp, ItemPickerPopUp } from "@/components/Condivisi/Pop-Up";
+import PopUp, { ConfirmPopUp, InfoPopUp, ItemPickerPopUp } from "@/components/Condivisi/Pop-Up";
 import { IconaMenu } from "@/components/UI/IconaMenu";
 import { Disegno, M, Schede } from "@/components/UI/Pannelli";
 import { P } from "@/src/theme";
@@ -47,7 +47,7 @@ export default function Eroe() {
   const [tab, setTab] = useState<SubTab>("stats");
   const [itemSel, setItemSel] = useState<Item | null>(null);
   const [slotIdxSel, setSlotIdx] = useState<number>(-1);
-  const [comingSoon, setComingSoon] = useState(false);
+  const [daPotenziare, setDaPotenziare] = useState<Item | null>(null); // oggetto di cui si spiega dove potenziarlo
 
   const [equipSlotModal, setEquipSlotModal] = useState<{
     key: keyof EquipSlots;
@@ -141,11 +141,11 @@ export default function Eroe() {
     setEsito({ item, testo: `Venduto: +${ricavo.testo}` });
   }
 
-  // Avvisa che il potenziamento non è ancora pronto
-  function potenzia() {
+  // Spiega dove si potenzia un oggetto: si fa in fucina, non da qui
+  function potenzia(item: Item) {
     setItemSel(null);
     setEquipItemModal(null);
-    setComingSoon(true);
+    setDaPotenziare(item);
   }
 
   // Oggetti dello zaino adatti a un posto dell'equipaggiamento
@@ -232,7 +232,7 @@ export default function Eroe() {
         azioni={itemSel ? [
           ...(itemSel.consumabile ? [{ label: "Usa", colore: M.VERDE, onPress: () => usaItem(itemSel) }] : []),
           { label: "Vendi",    colore: M.ROSSO, onPress: () => vendiItem(itemSel, slotIdxSel) },
-          { label: "Potenzia", colore: M.VIOLA,   onPress: potenzia },
+          { label: "Potenzia", colore: M.VIOLA,   onPress: () => potenzia(itemSel) },
           ...(SLOT_MAP[itemSel.slot_equip]
             ? [{ label: "Equipaggia", colore: P.GOLD, onPress: () => equipItem(itemSel, slotIdxSel) }]
             : []
@@ -264,7 +264,7 @@ export default function Eroe() {
         onClose={() => setEquipItemModal(null)}
         azioni={equipItemModal ? [
           { label: "Togli", colore: "#A89A7A", onPress: () => desequipaItem(equipItemModal.slotKey) },
-          { label: "Potenzia",  colore: M.VIOLA,   onPress: potenzia },
+          { label: "Potenzia",  colore: M.VIOLA,   onPress: () => potenzia(equipItemModal.item) },
           { label: "Vendi",     colore: M.ROSSO, onPress: () => { setDaVendere(equipItemModal); setEquipItemModal(null); } },
         ] : []}
       />
@@ -320,8 +320,14 @@ export default function Eroe() {
         onAnnulla={() => setDaVendere(null)}
       />
 
-      {/* ══ POTENZIAMENTO NON ANCORA PRONTO ══ */}
-      <ComingSoonPopUp visible={comingSoon} titolo="Potenzia" messaggio="Il potenziamento degli oggetti arriverà in un prossimo aggiornamento." onClose={() => setComingSoon(false)} />
+      {/* ══ DOVE SI POTENZIA UN OGGETTO ══ */}
+      <InfoPopUp
+        visible={!!daPotenziare}
+        titolo="Vai in una fucina"
+        descrizione={`${daPotenziare?.nome ?? ""}: gli oggetti si potenziano al banco Potenzia delle fucine, nelle città e nelle capitali. Le trovi sulla mappa e sul radar.`}
+        item={daPotenziare ?? undefined}
+        onClose={() => setDaPotenziare(null)}
+      />
     </View>
   );
 }

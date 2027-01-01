@@ -14,6 +14,7 @@ import { MAX_DISEGNATI, TELA_COMPAGNO, type Disegnabile } from "./compagni";
 import { camino } from "./edifici";
 import { colore, grana, macchie } from "./natura";
 import { nemicoPng } from "./nemici";
+import { creaFiguranti } from "./figuranti";
 import { creaPittore, type Posto } from "./pittore";
 import { statoPonti } from "./rilievo";
 import { sotterraneo, statoSotto } from "./sotterraneo";
@@ -27,6 +28,7 @@ const TEMPO_SUOLO = 5, TEMPO_AVVIO = 24; // millisecondi per fotogramma dedicati
 const PARTICELLE = 34;
 const PASSO_NUBI = 13 * CASELLA_PX, NUBI_DA = 8, NUBE_W = 340, NUBE_H = 150; // distanza tra i banchi di nebbia delle montagne, altezza (in caselle) da cui compaiono e misure
 const POSTI_CREATURE = 14, CREATURA_W = 136, CREATURA_H = 125; // lo stesso per nemici e animali
+const POSTI_VIVI = 14;                   // NPC con una routine animati insieme: gli altri, se ce ne sono, restano immagini ferme
 const POSTI_NPC = 34, NPC_W = 84, NPC_H = 120; // NPC tenuti insieme sul foglio e misure di ognuno: quando finiscono si riusa il più vecchio
 
 // Quanto ogni pianta si piega al vento e quanto frusciano le foglie, in pixel; ciò che manca sta fermo
@@ -38,6 +40,7 @@ const ALTI = new Set<Tipo>(["albero", "casa", "torre", "mura", "castello", "temp
 const ATTORNO_PONTE = 40 * CASELLA_PX;     // suolo da ridisegnare quando un ponte viene riparato
 const MARGINE = 300, MARGINE_SOTTO = 660;  // quanto sporgono le figure più grandi, in pixel disegnati
 const SOPRA = 34;                          // di quanto viene avanti, nell'ordine di disegno, chi è sollevato da terra
+const CALDERONE = 1;                       // variante della postazione in cui bolle una pozione
 const FUMO = 5;                            // sbuffi per ogni comignolo
 const SPOGLIO = 8; // variante dell'albero senza foglie: si piega poco e non fruscia
 
@@ -68,6 +71,8 @@ const DISEGNI: { [n: string]: string[][] } = {
     ["#5A3A08", "#FFE08A", "#FFE08A", "#F0B53C", "#F0B53C", "#C98A1E", "#5A3A08"], ["", "#5A3A08", "#FFE08A", "#F0B53C", "#C98A1E", "#5A3A08", ""],
     ["", "", "#5A3A08", "#F0B53C", "#5A3A08", "", ""], ["", "", "", "#5A3A08", "", "", ""],
   ],
+  scintilla: [["#fff4b8", "#fcd060"], ["#f49a30", "#e06820"]],
+  bolla: [["", "#94f0b0", ""], ["#48c880", "#e4ffe8", "#48c880"], ["", "#48c880", ""]],
   fumo: [["", "#c8c8c4", "#d8d8d2", ""], ["#b4b4b4", "#d0d0cc", "#e2e2dc", "#c8c8c4"], ["#a4a4a8", "#bcbcbc", "#d0d0cc", "#b4b4b4"], ["", "#a4a4a8", "#b4b4b4", ""]],
 };
 
@@ -199,6 +204,8 @@ export function creaVista(canvas: HTMLCanvasElement) {
   // I posti degli NPC si riservano subito, così non mancano quando il foglio si riempie
   const postiNpc = Array.from({ length: POSTI_NPC }, () => ({ dove: p.spazio(NPC_W, NPC_H), tipo: "" }));
   const postiCreature = Array.from({ length: POSTI_CREATURE }, () => ({ dove: p.spazio(CREATURA_W, CREATURA_H), tipo: "" }));
+
+  const figuranti = creaFiguranti(p, POSTI_VIVI);
 
   // Dà un posto sul foglio a un NPC o a una creatura, togliendo quello comparso da più tempo
   const riusaPosto = (posti: typeof postiNpc, tipo: string): Posto => {
@@ -354,7 +361,8 @@ export function creaVista(canvas: HTMLCanvasElement) {
     for (let r = Math.floor(su / ZONA_PX); r <= Math.floor(giu / ZONA_PX); r++) for (let c = Math.floor((X - v.lato - MARGINE) / ZONA_PX); c <= Math.floor((X + v.lato + MARGINE) / ZONA_PX); c++) {
       for (const o of zona(c, r).oggetti) if (o.y > su && o.y < giu && Math.abs(o.x - X) < v.lato + MARGINE) inPiedi.push({ y: o.y, o });
     }
-    for (const e of enemies) inPiedi.push({ y: (e.y + e.height / 2) * GRANA, e });
+    figuranti.riparti();
+    for (const e of enemies) if (!e.vivo?.dentro) inPiedi.push({ y: (e.y + e.height / 2) * GRANA, e });
     const compagni = aggiunte.compagni ?? [];
     preparaCompagni(compagni);
     for (const c of compagni) inPiedi.push({ y: c.y * GRANA, c });
@@ -381,6 +389,11 @@ export function creaVista(canvas: HTMLCanvasElement) {
         }
         const copre = ALTI.has(o.tipo) && y > Y && y - ay < Y - 30 && Math.abs(o.x - X) < dove.w * 0.45;
         p.figura(dove, o.x, y, ax, ay, copre ? 0.45 : 1, vento, m && !spoglio ? m[1] : 0);
+        // La pozione del calderone ribolle
+        if (o.tipo === "postazione" && o.variante === CALDERONE) for (let i = 0; i < 4; i++) {
+          const q = (t * 0.5 + i / 4) % 1, bolla = particelle.get("bolla")!;
+          p.figura(bolla, o.x + Math.sin(i * 2.3 + Math.floor(t * 0.5 + i / 4)) * 13, y, bolla.w / 2, bolla.h, 1 - q, 0, 0, false, 40 + q * 22);
+        }
         // Fumo dei comignoli: sbuffi che salgono e svaniscono nel vento
         const fuori = o.tipo === "casa" && o.x % 3 ? camino(o.variante) : null, sbuffo = particelle.get("fumo")!;
         if (fuori) for (let i = 0; i < FUMO; i++) {
@@ -388,6 +401,17 @@ export function creaVista(canvas: HTMLCanvasElement) {
           p.figura(sbuffo, o.x + fuori.x + q * q * 34 + Math.sin(t + i * 2) * 3, y, sbuffo.w / 2, sbuffo.h, (copre ? 0.3 : 0.7) * (1 - q), 0, 0, false, fuori.y + q * 74);
         }
       } else if (e) {
+        // Chi ha una routine si vede camminare e lavorare
+        const vivo = e.vivo && y > su && y < giu && Math.abs(e.x * GRANA - X) < v.lato + MARGINE ? figuranti.prendi(e, Date.now()) : null;
+        if (vivo) {
+          p.figura(vivo.dove, e.x * GRANA, y, vivo.ax, vivo.ay);
+          // Scintille a ogni colpo di martello
+          if (vivo.colpo !== null) for (let i = 0; i < 7; i++) {
+            const s = vivo.colpo, dove = particelle.get("scintilla")!, l = Math.sign(Math.sin(e.vivo!.ang)) || 1, a = i * 2.4;
+            p.figura(dove, e.x * GRANA + l * 44 + Math.cos(a) * 62 * s, y, dove.w / 2, dove.h, 1 - s / 0.4, 0, 0, false, 42 + (40 + 60 * Math.abs(Math.sin(a))) * s - 260 * s * s);
+          }
+          continue;
+        }
         const n = nemici[e.type];
         if (!n) { chiediNemico(e.type); continue; }
         p.figura(n.dove, e.x * GRANA, y, n.ax, n.ay, 1, e.strada ? Math.sin(e.strada / 5) * 2.5 : Math.sin(t * 1.4 + e.tana.x) * 0.8, 0, e.sinistra);

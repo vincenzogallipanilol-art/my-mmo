@@ -16,6 +16,8 @@ import type { Soggetto } from "@/lib/game/engine";
 import { giocatoreDiProfilo, soggettoDiFronte, type PrimoPiano } from "@/lib/game/primoPiano";
 import { accettaDaNpc, chiudiQuest, iniziaDialogo, probabilitaPersuasione, questDellNpc, type QuestNpc } from "@/lib/logic/incontri";
 import { getProgressoTesto } from "@/lib/logic/questLogic";
+import { commercia } from "@/lib/logic/scambio";
+import { Scambio } from "@/components/UI/Scambio";
 import { DANNO_FUGA_FALLITA, calcolaStatTotali, fugaRiuscita } from "@/components/Condivisi/Formulario";
 import type { Fotografie } from "@/components/Condivisi/CanvasWrapper";
 
@@ -39,11 +41,12 @@ function Scelta({ testo, nota, colore = P.GOLD_LT, spento = false, onPress }: { 
   );
 }
 
-// Dialogo con un NPC: saluto, racconti sul luogo e missioni
+// Dialogo con un NPC: saluto, racconti sul luogo, missioni e affari
 function DialogoNpc({ npc, personaggio, aggiorna, fine }: { npc: NpcRecord } & Pick<Props, "personaggio" | "aggiorna" | "fine">) {
   const [battuta, setBattuta] = useState(npc.dialogo || "Salute a te, viandante.");
   const [aperta, setAperta] = useState<string | null>(null); // missione di cui si legge il racconto
   const [inCorso, setInCorso] = useState(false);             // true mentre si salva: evita i doppi tocchi
+  const [affari, setAffari] = useState(false);               // true mentre si guarda la sua merce
   const luogo = getLuogoById(npc.luogo_id);
   const quests = adattaQuest(QUESTS, personaggio.id_razza); // la prima missione dipende da dove si nasce
   const missioni = questDellNpc(personaggio, npc, quests);
@@ -90,7 +93,9 @@ function DialogoNpc({ npc, personaggio, aggiorna, fine }: { npc: NpcRecord } & P
           </View>
         );
       })}
+      {affari && <Scambio npc={npc} personaggio={personaggio} aggiorna={aggiorna} dice={setBattuta} />}
       <View style={s.scelte}>
+        {commercia(npc) && <Scelta testo={affari ? "Basta affari" : "Fai affari"} onPress={() => setAffari(!affari)} />}
         {!!luogo?.descrizione && <Scelta testo={`Parlami di ${luogo.nome}`} onPress={() => setBattuta(luogo.descrizione!)} />}
         <Scelta testo="Arrivederci" colore={P.TEXT} onPress={() => fine("saluto")} />
       </View>
